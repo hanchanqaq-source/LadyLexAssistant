@@ -42,9 +42,9 @@ window.GUIDE = (function(){
   const weekly=[
     q('w_wins','出征胜利',20,'win'),q('w_sinks','击沉任意敌舰',60,'sink','w_wins'),
     ...window.CATALOG.chapters.map((name,i)=>q('w_'+(i+1),'第'+(i+1)+'章 · 击沉终点旗舰',3,'flag'+(i+1),i?'w_'+i:'w_sinks',name+(i>=8?' · 战利品 × '+(i===8?7:14):''))),
-    q('w_exercise','参加演习',20,'exercise'),q('w_expedition','完成远征',50,'expedition'),
-    q('w_develop','开发装备',7,'develop'),q('w_build','建造舰船',7,'build'),
-    q('w_enhance','强化舰船',30,'enhance'),q('w_cook','食堂制作料理',5,'cook')
+    q('w_exercise','参加演习',20,'exercise','d_exercise'),q('w_expedition','完成远征',50,'expedition','d_expedition'),
+    q('w_develop','开发装备',7,'develop','d_develop'),q('w_build','建造舰船',7,'build','d_build'),
+    q('w_enhance','强化舰船',30,'enhance','d_enhance'),q('w_cook','食堂制作料理',5,'cook','d_cook')
   ];
   const extra=[
     q('battle','历史战役',8,'battle','','常规每日 8 次，特殊加成以游戏为准'),

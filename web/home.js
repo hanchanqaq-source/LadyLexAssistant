@@ -127,7 +127,7 @@
       handler=btn('data-chapter="'+q.id.slice(2)+'"','选图','Map','link');
     }else if(q.id==='battle'){handler=btn('data-edit="battle"','选战役','Shield','link')}
     const locked=!L.ready(S,q);
-    const hint=(locked?'先完成「'+L.task(S,q.prev).title+'」':q.hint);
+    const hint=locked?(q.id.startsWith('w_')&&q.prev.startsWith('d_')?'本周先完成每日任务「':'先完成「')+L.task(S,q.prev).title+'」':q.hint;
     return `<div class="quest ${full?'completed':''}">
       ${btn('data-complete="'+q.id+'" aria-pressed="'+full+'"','',full?'CircleCheck':'Circle','iconbtn completion',full?'取消完成':'标为完成')}
       <div class="fill"><b>${esc(q.title)}</b>${hint?'<small>'+esc(hint)+'</small>':''}</div>
@@ -141,7 +141,7 @@
     const rows=V.period==='events'?L.events():G[V.period];
     const result=L.summary(S,rows);
     const info={daily:'每日 03:00 刷新。随机讨伐要按游戏实际发放的舰种选择，前置任务完成后再开始计下一环。',
-      weekly:'周一 03:00 刷新。先完成 20 胜、击沉 60 艘，再按章节顺序做终点旗舰。演习、远征等六项需先完成相应日常，按游戏进度校准。',
+      weekly:'周一 03:00 刷新。先完成 20 胜、击沉 60 艘，再按章节顺序做终点旗舰。演习、远征等六项从本周首次完成对应日常后开始计数。若游戏已开放，可直接点数字校准。',
       extra:'演习于 00、12、18 时换对手，战役零点刷新，好友经验按日常时间记录。磁盘兑换于周一零点刷新。',events:'限时任务与日常独立，只有「登记进度」会同步更新同类目标。'};
     return panel(title('任务清单',act('record','登记进度','Plus','btn primary'),'记录保存在本机，不读取游戏账号。'),
       `<div class="row spread filters">${segment('period',periods,V.period)}${tag(result.done+' / '+result.all+' 项完成','blue')}</div>

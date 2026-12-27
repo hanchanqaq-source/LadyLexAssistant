@@ -45,7 +45,17 @@ window.Lex = (function(C,G){
   function get(s,id,now){return bounded(s.counts[progressKey(id,now)],task(s,id,now).max)}
   function set(s,id,value,now){s.counts[progressKey(id,now)]=bounded(value,task(s,id,now).max)}
   const done=(s,id,now)=>get(s,id,now)>=task(s,id,now).max;
-  const ready=(s,t,now)=>!t.prev||done(s,t.prev,now);
+  function ready(s,t,now=Date.now()){
+    if(!t.prev)return true;
+    if(!t.id.startsWith('w_')||!t.prev.startsWith('d_'))return done(s,t.prev,now);
+    // A manually entered weekly count also confirms the quest was available.
+    if(get(s,t.id,now)>0)return true;
+    const {week,day}=clock(now);
+    for(let at=Date.parse(week);at<=Date.parse(day);at+=24*hr){
+      if(s.counts[ymd(at)+'|'+t.prev]>=qIndex[t.prev].max)return true;
+    }
+    return false;
+  }
   const summary=(s,rows,now)=>({all:rows.length,done:rows.filter(t=>done(s,t.id,now)).length});
   function record(s,metric,number=1,now=Date.now()){
     const keys=[metric];

@@ -34,6 +34,38 @@ test('Christmas has four quests, no repeatable farm, and expires at the CN bound
   assert.equal(L.farming(evening),false)
   assert.equal(L.farming('2026-12-15T12:00:00Z'),true)
 })
+test('side weeklies start after their daily prerequisite and stay available across days',()=>{
+  for(const [kind,metric] of Object.entries({exercise:'exerciseWin',expedition:'expedition',build:'build',
+    cook:'cook',develop:'develop',enhance:'enhance'})){
+    const s=L.create(),w='w_'+kind,d='d_'+kind
+    const pre=L.task(s,d).prev
+    if(pre)L.set(s,pre,L.task(s,pre).max,reset)
+    L.record(s,metric,L.task(s,d).max,reset)
+    assert.equal(L.get(s,w,reset),0,'first completion must not also count for '+w)
+    assert.equal(L.done(s,d,reset),true)
+    assert.equal(L.ready(s,L.task(s,w),reset),true)
+    const tomorrow='2026-12-29T09:00:00+08:00'
+    const imported=L.restore(L.backup(s))
+    assert.equal(L.get(imported,d,tomorrow),0)
+    L.record(imported,metric,1,tomorrow)
+    assert.equal(L.get(imported,w,tomorrow),1,w)
+    const next='2027-01-04T03:00:00+08:00'
+    assert.equal(L.ready(imported,L.task(imported,w),next),false,w)
+    assert.equal(L.get(imported,w,next),0)
+  }
+})
+test('weekly side quests respect Monday rollover and an explicit correction',()=>{
+  const s=L.create()
+  L.set(s,'d_cook',1,'2026-12-28T02:30:00+08:00')
+  const w=L.task(s,'w_cook')
+  assert.equal(L.ready(s,w,reset),false)
+  L.set(s,'w_cook',2,reset)
+  assert.equal(L.ready(s,w,reset),true)
+  L.record(s,'cook',1,reset)
+  assert.equal(L.get(s,w.id,reset),3)
+  assert.equal(L.get(s,'x_cook',reset),1)
+  assert.equal(L.ready(s,L.task(s,'w_expedition'),reset),false)
+})
 test('one manual log updates active overlapping goals, never the next stage retroactively',()=>{
   const s=L.create()
   L.record(s,'win',1,evening)
