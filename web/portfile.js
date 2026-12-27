@@ -59,6 +59,22 @@ window.PortFile=(function(L,H){
     if(src.fast!==null)sync('item|快修','stocks',()=>{p.fast=src.fast});
     for(const k in src.items)sync('item|'+k,'stocks',()=>{p.items[k]=src.items[k]});
     if(src.commander)sync('commander|level','stocks',()=>{p.commander=src.commander});
+    for(const kind of ['battle','exercise']){
+      const key='limit|'+kind,stamp=src.observed[key],n=src.limits[kind];
+      if(!stamp||n==null||L.clock(stamp).date!==L.clock(now).date)continue;
+      if(kind==='exercise'&&L.clock(stamp).slot!==L.clock(now).slot)continue;
+      sync(key,'daily',()=>{p.limits[kind]=n});
+    }
+    for(const record of src.repairs){
+      const id='repair|'+record.name,old=p.repairs.find(x=>x.name===record.name);
+      if(record.scrub!=='actual'||record.at>now+300000||record.at+record.minutes*60000<=now||
+         (old&&old.at>record.at)||(!old&&p.repairs.length>=12))continue;
+      sync(id,'repair',()=>{
+        const saved={name:record.name,minutes:record.minutes,at:record.at,scrub:'actual'};
+        if(old)Object.assign(old,saved);
+        else p.repairs.push({...saved,needed:false,substitute:false});
+      });
+    }
     let tasks=0;
     for(const q of [...window.GUIDE.daily,...window.GUIDE.weekly,...window.GUIDE.extra,...L.events(now)]){
       const id=q.id,key='task|'+id,stamp=src.observed[key];

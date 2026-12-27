@@ -13,6 +13,22 @@ function file(){
  p.expected={ships:1,gear:6};p.seen={ships:t,gear:t}
  return Lex.backup(s)
 }
+test('only live timers and current attempt counters enter a port file, intent and fast budget stay local',()=>{
+  const s=Lex.restore(file()),dest=Lex.create()
+  s.port.limits={battle:5,exercise:2}
+  s.port.observed={'limit|battle':t,'limit|exercise':t,'repair|大井':t,'repair|海伦娜':t}
+  s.port.repairs=['大井','海伦娜'].map((name,i)=>({name,at:t,minutes:i?44:3,scrub:'actual',needed:true}))
+  const data=x=>PortFile.preview(dest,Lex.backup(s),x).data.port
+  assert.equal(data(t).limits.battle,5)
+  assert.equal(data(t).limits.exercise,2)
+  assert.deepEqual(data(t+360000).repairs.map(r=>[r.name,r.needed]),[['海伦娜',false]])
+  assert.equal(data(t+360000).cap,0)
+  assert.deepEqual(data(t+13*3600000).repairs,[])
+  assert.equal(data(t+13*3600000).observed['limit|exercise'],undefined)
+  assert.equal(data(t+24*3600000).observed['limit|battle'],undefined)
+  dest.port.repairs=[{name:'海伦娜',at:t+60000,minutes:8,scrub:'actual',needed:false}]
+  assert.equal(data(t+90000).repairs[0].minutes,8)
+})
 test('a daily core quest carries its enemy with the count, respects manual targets and expires at the task reset',()=>{
  const src=Lex.restore(file()),dest=Lex.create()
  Lex.chooseEnemy(src,'d_enemy0','轻母',t)

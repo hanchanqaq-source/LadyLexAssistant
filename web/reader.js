@@ -64,6 +64,12 @@ window.PortReader=(function(C,G,L,H){
     if(labels.some(r=>!r)||values.length!==5||values.some((v,i)=>Math.abs(v.x/k-150-i*150)>42))return true;
     values.forEach((r,i)=>emit('cores','core',i,+r.text,H.cores[i]+'核心',+r.text,
       Math.min(r.score,labels[i].score,difficulty.score,reset.score),'战役 · 顶部库存'));
+    // All five maps share one counter. Never add them together.
+    const slots=rows.filter(r=>Math.abs(r.y/k-610)<31&&/^[0-8]\/8$/.test(r.text)).sort((a,b)=>a.x-b.x);
+    if(slots.length===5&&slots.every((r,i)=>Math.abs(r.x/k-211-i*247)<33&&r.text===slots[0].text)){
+      const left=Number(slots[0].text[0]);
+      emit('daily','limit','battle',left,'历史战役','还可打 '+left+' 次',Math.min(...slots.map(r=>r.score)),'五张战役卡共用次数');
+    }
     return true;
   }
   function readCoreList(rows,k,emit){
@@ -92,6 +98,22 @@ window.PortReader=(function(C,G,L,H){
       const key=[0,2,'快修'][i];
       emit('stocks',i===2?'item':'stock',key,+num.text,i===2?'快修':H.materials[key],+num.text,Math.min(num.score,score),'浴场 · 选择受损舰船');
     }
+  }
+  function readDecisive(rows,k,emit){
+    const header=rows.find(r=>r.text==='沉默战士'&&r.x<320*k&&r.y<85*k);
+    if(!header||!['显示','奖励','说明'].every(t=>rows.some(r=>r.text===t&&r.x>910*k&&r.y<124*k)))return false;
+    const names=rows.filter(r=>r.x>965*k&&r.y>552*k&&r.y<636*k&&/^EX-[1-6]/i.test(r.text));
+    if(names.length===1){
+      const r=names[0],i=Number(r.text[3]);
+      if(r.text.slice(4)===G.stages[i-1])
+        emit('decisive','stage','stage','E'+i,'决战当前选中','E'+i+' '+G.stages[i-1],Math.min(header.score,r.score),'只表示正在浏览这一关，不能据此推断通关情况');
+    }
+    const disks=rows.filter(r=>r.x>278*k&&r.x<446*k&&r.y>613*k&&r.y<707*k&&/^[二-]?(\d{1,2})\/12[+⊕]?$/.test(r.text));
+    if(disks.length===1){
+      const r=disks[0],n=Number(r.text.match(/\d+/)[0]);
+      if(n<=12)emit('decisive','disks','磁盘',n,'磁盘',n+'/12',Math.min(header.score,r.score));
+    }
+    return true;
   }
   function readMapBrowser(rows,k,emit){
     if(!['出征','演习','远征','战役','决战'].every(t=>rows.some(r=>r.y<76*k&&r.text===t)))return;
@@ -148,7 +170,7 @@ window.PortReader=(function(C,G,L,H){
         Math.min(...evidence,bar.score,numbers[0].score),'游戏任务完成度 '+pct+'%');
     }
   }
-  const clean=v=>simple(v).replace(/^[:：]+|[。:：]+$/g,'').replace(/(\d),(?=\d{3}(?:\D|$))/g,'$1');
+  const clean=v=>simple(v).replace(/^[>»]{1,2}(?=(?:普通|困难)难度$)/,'').replace(/^[:：]+|[。:：]+$/g,'').replace(/(\d),(?=\d{3}(?:\D|$))/g,'$1');
   function linesOf(raw){
     if(typeof raw==='string')return raw.slice(0,30000).split(/[\r\n;；]+/).map((text,i)=>({text,score:1,box:[0,i*38,600,24]}));
     if(!raw||!Array.isArray(raw.lines)||raw.lines.length>320)throw Error('请提供一张清晰的游戏截图');
@@ -285,7 +307,7 @@ window.PortReader=(function(C,G,L,H){
         return false;
       }
       if(typeof page!=='string'){
-        if(readCoreList(rows,scale,emit)||readBattleStock(rows,scale,emit))continue;
+        if(readCoreList(rows,scale,emit)||readBattleStock(rows,scale,emit)||readDecisive(rows,scale,emit))continue;
         readQuestCards(rows,scale,emit);
         readBath(rows,scale,emit);
         readMapBrowser(rows,scale,emit);
@@ -450,7 +472,13 @@ window.PortReader=(function(C,G,L,H){
           if(!v.cleared.includes(key))v.cleared.push(key);
           for(const [k,parent] of Object.entries(p.mapLocks))if(k===key||parent===key)delete p.mapLocks[k];
           break;
-        case 'limit':p.limits[key]=d;break;
+        case 'limit':
+          p.limits[key]=d;
+          if(key==='battle'&&d<=8){
+            L.set(v,'battle',Math.max(L.get(v,'battle',now),8-d),now);
+            p.observed['task|battle']=now;
+          }
+          break;
         case 'check':H.mark(v,key,d,now);break;
         case 'task':
           if(d?.enemy)L.chooseEnemy(v,key,d.enemy,now);

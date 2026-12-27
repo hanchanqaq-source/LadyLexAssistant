@@ -6,6 +6,22 @@ const R=PortReader,H=Harbor,L=Lex
 const time=Date.parse('2026-12-27T17:00:00+08:00')
 const frame=(...rows)=>({width:1280,height:720,lines:rows.map(([text,x=10,y=0,w=100,score=.98])=>({text,box:[x,y,w,30],score}))})
 const review=(s,x)=>R.merge(s,R.read(x).filter(row=>row.checked),time)
+test('decisive shelf reads the selected chapter and disks independently from node scores',()=>{
+  const labels=[['沉默战士',94,24],['显示',998,65],['奖励',1090,68],['说明',1180,67],
+    ['20/20',700,294],['0/30',410,247],['9/10',444,211],['重置关卡',610,650]]
+  const shelf=(name='Ex-6 进攻方向',disk='二12/12⊕',score=.99)=>frame(...labels,[name,1046,588,164], [disk,342,648,71,score])
+  const s=review(L.create(),shelf())
+  assert.equal(s.port.stage,'E6')
+  assert.equal(s.port.disks,12)
+  assert.deepEqual(s.cleared,[])
+  const changed=review(s,shelf('EX-1群岛反击','-2/12'))
+  assert.equal(changed.port.disks,2)
+  assert.equal(changed.port.stage,'E1')
+  assert.ok(!R.read(shelf('EX-2群岛反击','15/12')).length)
+  assert.ok(!R.read(frame(['EX-5猎火鸡',1050,588],['12/12',342,648])).length)
+  assert.equal(R.read(shelf('EX-5猎火鸡','二1/12',.76)).find(x=>x.kind==='disks').checked,false)
+  assert.ok(R.read([shelf(),shelf('Ex-2激战海空')]).filter(x=>x.kind==='stage').every(x=>x.conflict&&!x.checked))
+})
 test('map browser reads clear flags and chapter locks without recording the lock requirement as cleared',()=>{
   const tabs=[['出征',220,14],['演习',360,14],['远征',540,14],['战役',720,14],['决战',890,14]]
   const open=frame(...tabs,['7-1/比斯开湾',970,130,135],['已通关',1076,181],['显示',1130,607])
@@ -78,6 +94,15 @@ test('historical battle page identifies all five ordered balances, ignoring rewa
  const strip=[115,75,119,91,67].map((v,i)=>[String(v),150+150*i,92,48])
  const get=rows=>R.read(frame(...rows)).filter(r=>r.kind==='core'&&r.checked).map(r=>r.data)
  assert.deepEqual(get(base.concat(strip)),[115,75,119,91,67])
+ const remaining=H.cores.map((v,i)=>['6/8',211+247*i,594,41])
+ const moved=base.map(r=>r[0]==='困难难度'?['>>困难难度',941,88]:r)
+ assert.deepEqual(get(moved.concat(strip)),[115,75,119,91,67])
+ const actual=review(L.create(),frame(...moved,...strip,...remaining))
+ assert.equal(actual.port.limits.battle,6)
+ assert.equal(L.get(actual,'battle',time),2)
+ for(const counts of [remaining.slice(0,2),remaining.concat([['8/8',210,593]]),remaining.map((r,i)=>i===1?['5/8',458,594]:r)]){
+   assert.equal(R.read(frame(...base,...strip,...counts)).some(r=>r.key==='battle'),false)
+ }
  for(const rows of [base.concat(strip.slice(1)),base.concat(strip,[['19',753,92]]),base.slice(0,-1).concat(strip),base.concat(strip,[['确认',637,493]])]){
    assert.deepEqual(get(rows),[])
  }
