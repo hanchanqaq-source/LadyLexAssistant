@@ -4,7 +4,8 @@
 
 ## 游戏与资料
 
-- 部分掉落和船坞会使用不同舰名。对照[爱宕的图鉴与台词](https://www.zjsnrwiki.com/wiki/爱宕)核对「犬」，对照[高雄的图鉴](https://www.zjsnrwiki.com/wiki/獒)核对「獒」。识别为别名时保留人工核实，不能从名称推断锁定状态。
+- 部分掉落和船坞会使用不同舰名。单字别名对照舰R百科各舰的图鉴条目，包括[犬／爱宕](https://www.zjsnrwiki.com/wiki/爱宕)、[獒／高雄](https://www.zjsnrwiki.com/wiki/獒)、[柿／敷波](https://www.zjsnrwiki.com/wiki/柿)。[神鹰](https://www.zjsnrwiki.com/wiki/神鹰)的别名与潜艇[鹰](https://www.zjsnrwiki.com/wiki/鹰)重名，有舰种时按舰种筛选，缺少舰种时保留候选。别名一律需要核实，不能从名称推断锁定状态。
+- 实机日常中，核心与资源讨伐可以同时出现相同的目标和标题。助手按每行的目标、奖励和百分比分开记录，同一个击沉动作可能同时计入两项。是否完成以任务页为准。
 
 - [国服官网](https://www.jianniang.com/)和[用户协议](https://www.moefantasy.com/yhxy.html)是客户端与使用规则的来源。官方协议限制模拟用户操作，使用前请先读[免责声明](DISCLAIMER.md)。
 - [圣诞更新公告](https://www.jianniang.com/2026-12-23/1798020720d7044.html)、[官方动态](https://www.taptap.cn/moment/884858696830550858)与[任务表](https://www.zjsnrwiki.com/wiki/任务)用于核对四个节日目标。建造与料理两项分别给 12 和 25 个战利品。开始时间按更新完成时间估计，截止时间按 12 月 31 日 24 时。

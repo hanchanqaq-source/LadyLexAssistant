@@ -90,20 +90,29 @@ window.Lex = (function(C,G){
   const enemy=type=>C.maps.flatMap(m=>Object.entries(m.enemies).filter(([,v])=>v[type])
     .map(([node,v])=>({code:m.code,name:m.name,node,min:v[type][0],max:v[type][1],xp:m.xp})))
     .sort((a,b)=>(Number(b.node==='A')-Number(a.node==='A'))||b.min-a.min||b.max-a.max);
-  function huntPlan(s,type,now=Date.now()){
-    if(!own(G.targets,type))return [];
-    const need=new Map();
+  function huntGoals(s,now=Date.now()){
+    const goals=new Map();
+    function include(q,enemy){
+      const goal=goals.get(enemy)||{enemy,remaining:0,ids:[]};
+      // One ship can advance all open cards of this class, even when their counters differ.
+      goal.remaining=Math.max(goal.remaining,q.max-get(s,q.id,now));
+      goal.ids.push(q.id);
+      goals.set(enemy,goal);
+    }
     for(const row of G.daily.filter(q=>q.random)){
       const q=task(s,row.id,now);
       if(!q.enemy||!ready(s,q,now)||done(s,row.id,now))continue;
-      // A kill can count towards more than one open objective.
-      need.set(q.enemy,Math.max(need.get(q.enemy)||0,q.max-get(s,q.id,now)));
+      include(q,q.enemy);
     }
     for(const q of events(now)){
       if(!q.metric.startsWith('kill')||!own(s.counts,progressKey(q.id,now))||done(s,q.id,now))continue;
-      const kind=q.metric.slice(4);
-      need.set(kind,Math.max(need.get(kind)||0,q.max-get(s,q.id,now)));
+      include(q,q.metric.slice(4));
     }
+    return [...goals.values()];
+  }
+  function huntPlan(s,type,now=Date.now()){
+    if(!own(G.targets,type))return [];
+    const need=new Map(huntGoals(s,now).map(g=>[g.enemy,g.remaining]));
     const remaining=need.get(type)||null;
     return G.huntRoutes.flatMap(([code,node,route])=>{
       if(!s.cleared.includes(code))return [];
@@ -111,8 +120,9 @@ window.Lex = (function(C,G){
       const [min,max]=encounters?.[type]||[];
       if(!(min>0&&max>=min))return [];
       const also=[...need.keys()].filter(k=>k!==type&&encounters[k]?.[0]>0);
+      const possible=[...need.keys()].filter(k=>k!==type&&encounters[k]?.[0]===0&&encounters[k][1]>0);
       const visits=remaining?[Math.ceil(remaining/max),Math.ceil(remaining/min)]:null;
-      return [{code,node,route,min,max,remaining,visits,also}];
+      return [{code,node,route,min,max,remaining,visits,also,possible}];
     }).sort((a,b)=>b.min-a.min||b.also.length-a.also.length||b.max-a.max);
   }
   const chestGear=q=>G.chestGear.filter(v=>[v.item,v.ship,v.stages].some(n=>matching(n,q)));
@@ -266,6 +276,6 @@ window.Lex = (function(C,G){
     }
   }
   return {own,uniq,norm,matching,bounded,clock,isActive,events,farming,task,progressKey,get,set,chooseEnemy,done,ready,summary,record,questState,
-    shopMap,gearFor,stats,mapBy,findShips,enemy,huntPlan,chestGear,money,listing,budget,recommend,resources,expeditions,compare,
+    shopMap,gearFor,stats,mapBy,findShips,enemy,huntPlan,huntGoals,chestGear,money,listing,budget,recommend,resources,expeditions,compare,
     maxCount,list,create,validateConfig,plan,backup,restore,prune};
 })(window.CATALOG,window.GUIDE);

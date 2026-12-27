@@ -189,6 +189,16 @@
       <button class="count" data-counter="${q.id}" aria-label="${esc(q.title+' · '+status.label+' · 修改进度')}">${status.label}</button>
       ${btn('data-inc="'+q.id+'"','','Plus','iconbtn plus','增加一次')}</div>`;
   }
+  function sharedHunts(period,filter){
+    if(!['daily','events'].includes(period)||filter==='unknown')return '';
+    const prefix=period==='daily'?'d_':'x_';
+    return L.huntGoals(S).filter(x=>x.ids.length>1&&x.ids.some(id=>id.startsWith(prefix)))
+      .map(({enemy,ids,remaining})=>`<div class="note shared-hunt wraprow">
+        <div class="fill"><b>${esc(enemy)} · ${ids.length} 项一起做，还差 ${remaining} 艘</b>
+          <small>${ids.map(id=>esc(L.task(S,id).title.replace('随机讨伐 · ','').replace(' · '+enemy,''))).join('、')}都计入。每次击沉只需登记一次。</small></div>
+        <div class="row wraprow">${btn('data-find-enemy="'+esc(enemy)+'"','找图','Search','link')}
+        ${btn('data-joint-hunt="'+esc(enemy)+'"','一起登记','Plus','btn secondary')}</div></div>`).join('');
+  }
   renderers.quests=()=>{
     if(V.period==='events'&&!L.events().length)V.period='daily';
     const periods={daily:'每日',weekly:'每周',extra:'港区检查',...(L.events().length?{events:'限时'}:{})};
@@ -203,7 +213,7 @@
     return panel(title('任务清单',act('record','登记进度','Plus','btn primary'),'先读任务页，再点状态校准。未识别的项目暂时没有记录。'),
       `<div class="row spread filters">${segment('period',periods,V.period)}${tag('已完成 '+result.done+' 项 · 共 '+result.all+' 项','blue')}</div>
       <div class="row spread wraprow questfilters">${segment('questfilter',{all:'全部',open:'只看未完成',unknown:'未识别 '+unknown},filter)}${act('profile','识别港区','ScanLine','link')}</div>
-      ${note(info[V.period])}<div class="quests">${shown.map(x=>quest(x.q)).join('')||note(filter==='unknown'?'没有待识别项目':'本栏任务已完成','CircleCheck')}</div>
+      ${note(info[V.period])}${sharedHunts(V.period,filter)}<div class="quests">${shown.map(x=>quest(x.q)).join('')||note(filter==='unknown'?'没有待识别项目':'本栏任务已完成','CircleCheck')}</div>
       <div class="row spread tail">${link('任务','任务与刷新规则')}${link('新手','演习规则')}</div>`);
   };
   on('click','[data-period]',b=>{V.period=b.dataset.period;draw()});
@@ -224,13 +234,19 @@
   });
   function countSave(full){const id=V.counter;L.set(S,id,full?L.task(S,id).max:fromNum('new-count'));close();refresh()}
   action('counterFull',()=>countSave(true));action('counterSave',()=>countSave(false));
-  action('record',()=>{
+  function record(what='win'){
     const list=[['win','出征胜利'],['boss','终点胜利'],['exerciseWin','演习胜利'],['exercise','参加演习（未胜）'],['expedition','完成远征'],['great','远征大成功'],['battle','历史战役'],['build','建造舰船'],['develop','开发装备'],['enhance','强化舰船'],['repair','修理'],['supply','补给'],['cook','制作料理'],['sink','击沉任意敌舰'],
       ...Object.keys(G.targets).map(n=>['kill'+n,'击沉'+n]),...C.chapters.map((n,i)=>['flag'+(i+1),'第 '+(i+1)+' 章 · 终点胜利且击沉旗舰'])];
-    modal('登记实际进度',field('刚完成了什么',select('record-what',list,'win','完成事项'))+
+    modal('登记实际进度',field('刚完成了什么',select('record-what',list,what,'完成事项'))+
       field('本次增加',num('record-num',1,500,1,'完成数量'))+
       note('按本轮已开放的目标一起记。远征大成功包含远征次数，演习胜利包含当期场数，指定舰种包含总击沉数。任务刚解锁时请分批登记。'),
       act('close','取消','','btn secondary')+act('recordSave','登记','Check','btn primary'));
+  }
+  action('record',()=>record());
+  on('click','[data-joint-hunt]',b=>{
+    const enemy=b.dataset.jointHunt;
+    if(!L.huntGoals(S).some(g=>g.enemy===enemy&&g.ids.length>1))return toast('任务已变化，请先核对清单');
+    record('kill'+enemy);
   });
   action('recordSave',()=>{
     const changed=L.record(S,val('record-what'),fromNum('record-num'));

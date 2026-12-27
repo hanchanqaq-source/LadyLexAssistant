@@ -9,6 +9,32 @@ const L=global.Lex
 const evening='2026-12-27T21:24:00+08:00'
 const day='2026-12-28T00:01:00+08:00'
 const reset='2026-12-28T03:00:00+08:00'
+test('one kill counts for overlapping active objectives without adding their quotas',()=>{
+  const s=L.create()
+  s.cleared=['6-2','7-2']
+  L.set(s,'d_first',1,day)
+  L.set(s,'d_boss',1,day)
+  L.chooseEnemy(s,'d_enemy0','战巡',day)
+  L.chooseEnemy(s,'d_enemy1','战列',day)
+  L.chooseEnemy(s,'d_enemy2','战巡',day)
+  assert.deepEqual(L.huntGoals(s,day),[{enemy:'战巡',remaining:5,ids:['d_enemy0']}])
+  L.set(s,'d_wins',10,day)
+  L.set(s,'d_enemy0',3,day)
+  L.set(s,'d_enemy2',1,day)
+  L.set(s,'x_bb',19,day)
+  const snapshot=JSON.stringify(s)
+  assert.deepEqual(L.huntGoals(s,day),[
+    {enemy:'战巡',remaining:4,ids:['d_enemy0','d_enemy2']},
+    {enemy:'战列',remaining:6,ids:['d_enemy1','x_bb']}])
+  const [both,maybe]=L.huntPlan(s,'战列',day)
+  assert.deepEqual([both.code,both.also,both.possible],['7-2',['战巡'],[]])
+  assert.deepEqual([maybe.code,maybe.also,maybe.possible],['6-2',[],['战巡']])
+  assert.equal(JSON.stringify(s),snapshot)
+  L.record(s,'kill战巡',2,day)
+  assert.deepEqual(L.huntGoals(s,day)[1],{enemy:'战巡',remaining:2,ids:['d_enemy2']})
+  assert.deepEqual(L.huntGoals(s,reset),[{enemy:'战列',remaining:6,ids:['x_bb']}])
+  assert.deepEqual(L.huntGoals(s,'2027-01-01T03:00:00+08:00'),[])
+})
 test('a confirmed hunt uses only cleared opening nodes and re-ranks as each goal finishes',()=>{
   const s=L.create()
   L.set(s,'d_first',1,day)

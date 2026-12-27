@@ -22,8 +22,28 @@ window.PortReader=(function(C,G,L,H){
     if(!variants.has(key))variants.set(key,[]);
     variants.get(key).push(name);
   }
-  const alias=new Map([['犬','爱宕'],['獒','高雄']]);
-  const shipName=text=>lookupShip(text)||short.get(canon(text))||alias.get(simple(text));
+  // The same glyph may be both a display alias and a different ship's full name.
+  // Keep both until the roster supplies the class. An alias is always a suggestion.
+  const alias=new Map(Object.entries({
+    犬:'爱宕',獒:'高雄',柿:'敷波',祥:'龙凤',鹰:'神鹰',末:'信浓',獜:'近江',忞:'土佐',獙:'骏河',
+    昔:'武藏',鲞:'陆奥',妱:'榛名',歆:'天城',犽:'鞍马',鬣:'妙高',猋:'鸟海',猨:'最上',狻:'三隈',
+    猁:'熊野',犿:'伊吹',犾:'羽黑',凊:'川内',狔:'香取',淀:'大淀',泂:'阿贺野',狑:'多摩',汄:'仁淀',
+    汏:'大淀(苍青幻影)',浟:'本明',池:'长田',弁:'矢矧',鲕:'吕-34',鲏:'伊-25',蜩:'伊-17',蛠:'伊-400',
+    椛:'秋月',栎:'凉月',萩:'阳炎',莲:'雪风',槁:'高波',松:'睦月',汀:'白露',汐:'村雨',鹃:'初夏',
+    芒:'岛风(岛风型驱逐舰)',杙:'宵月',杺:'初月',雾:'天雾',枮:'冬月',桫:'野分',栩:'雉',栌:'长波',
+    馨:'花信风',樰:'丛云',莹:'岛风(峰风型驱逐舰)',桤:'若月',霁:'初春',杞:'夕雾',析:'狭雾'
+  }));
+  for(const [label,name] of alias){
+    if(!C.shipNames[name])continue;
+    const key=canon(label),names=variants.get(key)||[];
+    if(!names.includes(name))variants.set(key,[...names,name]);
+  }
+  function shipName(text){
+    const key=canon(text);
+    if(!alias.has(simple(text)))return lookupShip(text)||short.get(key);
+    const names=variants.get(key);
+    return names?.length===1?names[0]:undefined;
+  }
   const lookupShop=index([...new Set(C.shop.map(v=>v[2]))]);
   const tasks=[...G.daily,...G.weekly,...G.extra,...G.christmas].filter(t=>!t.random);
   // The game prints percentages separately from the goal. Never infer them from
@@ -148,12 +168,18 @@ window.PortReader=(function(C,G,L,H){
   }
   const huntRewards={驱逐:[200,100],轻巡:[150,150],重巡:[100,250],战列:[200,300],轻母:[150,100],航母:[300,150],战巡:[300,300]};
   const questText=t=>t.replace('帯','带').replace('重型巡洋舰','重巡洋舰').replace('轻型巡洋舰','轻巡洋舰').replace('轻航空母舰','轻型航空母舰');
-  function readQuestCards(rows,k,emit,resourceHunts){
+  function* questLabels(rows,k){
     for(const [title,goal,slot,enemy] of questCards){
-      let key=slot;
       const labels=rows.filter(r=>r.x>240*k&&r.x<500*k&&questText(r.text)===title);
-      if(labels.length!==1)continue;
-      const label=labels[0];
+      // One core and one resource hunt can be on screen together. Reject
+      // overlapping OCR labels. Validate goal, progress and reward per card.
+      if(labels.length!==1&&!(enemy&&labels.length===2&&labels[1].y-labels[0].y>145*k))continue;
+      for(const label of labels)yield {label,title,goal,slot,enemy};
+    }
+  }
+  function readQuestCards(rows,k,emit,resourceHunts){
+    for(const {label,title,goal,slot,enemy} of questLabels(rows,k)){
+      let key=slot;
       const objectives=rows.filter(r=>Math.abs(r.x-label.x)<45*k&&r.y>label.y+22*k&&r.y<label.y+92*k&&questText(r.text.replace(/^任务目标:?/,''))===questText(goal));
       const bars=rows.filter(r=>r.x>870*k&&r.x<1110*k&&Math.abs(r.y-label.y)<34*k&&/^任务完成度:?(?:\d{1,3}%)?$/.test(r.text));
       const rewards=rows.filter(r=>r.text==='领取奖励'&&r.x>945*k&&r.x<1150*k&&Math.abs(r.y-label.y-106*k)<26*k);
@@ -183,8 +209,9 @@ window.PortReader=(function(C,G,L,H){
         evidence.push(reward.score,...amounts.slice(0,2).map(a=>a.score));
       }
       const result=n=>enemy?{enemy,n}:n;
+      const displayTitle=enemy?title+' · '+(key==='d_enemy0'?'核心':'资源'+(key==='d_enemy1'?'一':'二')):title;
       if(rewards.length){
-        emit(key.startsWith('x_')?'events':'daily','task',key,result(max),title,'已完成，奖励可领',
+        emit(key.startsWith('x_')?'events':'daily','task',key,result(max),displayTitle,'已完成，奖励可领',
           Math.min(...evidence,rewards[0].score),'该任务旁有单独的领取按钮');
         continue;
       }
@@ -198,7 +225,7 @@ window.PortReader=(function(C,G,L,H){
       });
       if(possible.length!==1)continue;
       const count=possible[0];
-      emit(key.startsWith('x_')?'events':'daily','task',key,result(count),title,count+' / '+max,
+      emit(key.startsWith('x_')?'events':'daily','task',key,result(count),displayTitle,count+' / '+max,
         Math.min(...evidence,bar.score,numbers[0].score),'游戏任务完成度 '+pct+'%');
     }
   }
@@ -334,7 +361,12 @@ window.PortReader=(function(C,G,L,H){
         }
         if((m=t.match(/^(?:浴室)?(.+?)(?:入浴|修理中?|剩余):?(\d{1,3}):([0-5]\d):([0-5]\d)$/))){
           const name=shipName(m[1]),minutes=+m[2]*60+(+m[3])+Number(+m[4]>0);
-          if(name&&minutes>0){emit('repair','repair',name,minutes,name,minutes+' 分钟',score,'按当前剩余时间记录');return true}
+          if(name&&minutes>0){
+            const alternate=alias.has(m[1]);
+            emit('repair','repair',name,minutes,name,minutes+' 分钟',score,
+              alternate?'别名「'+m[1]+'」，请核对舰船和时间':'按当前剩余时间记录',alternate);
+            return true;
+          }
         }
         if((m=t.match(/^(?:历史)?(战役|演习)剩余(?:次数|场次)?:?(\d{1,2})(?:\/\d+)?$/))){
           const key=m[1]==='战役'?'battle':'exercise';

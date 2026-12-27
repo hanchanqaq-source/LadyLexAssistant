@@ -8,6 +8,9 @@
 .sheet-head h2{flex:1;min-width:0;overflow-wrap:anywhere}
 .sheet-head .iconbtn{flex-shrink:0}
 .questfilters{margin:12px 0}
+.shared-hunt{align-items:center}
+.shared-hunt .fill{flex:1 1 210px}
+.shared-hunt .ico{margin-top:0}
 .quest .count-detail{color:#355879;font-variant-numeric:tabular-nums}
 .quest.status-done .count{color:#086749;background:#e3f7ee}
 .quest.status-blocked .count,.quest.status-unknown .count{background:#f0f4f9;color:#526882}

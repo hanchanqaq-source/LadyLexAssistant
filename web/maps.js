@@ -92,6 +92,7 @@
         ${teams(rows)}
         ${r.visits?`<b>约 ${range(...r.visits)} 场</b>`:''}
         ${r.also.length?`<p>可同时打${esc(r.also.join('、'))}</p>`:''}
+        ${r.possible.length?`<p>有机会遇到${esc(r.possible.join('、'))}，并非每场都有</p>`:''}
         <div class="link">查看海域 ${ic('ChevronRight',15)}</div></button>
         ${rows.filter(x=>x.candidate).map(x=>btn('data-hunt-team="'+x.team+'" data-hunt-code="'+r.code+'" data-hunt-node="'+r.node+'"',
           '用 '+x.team+' 队填写首点方案','ListChecks','btn secondary')).join('')}</div>`;

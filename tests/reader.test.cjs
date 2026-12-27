@@ -75,6 +75,20 @@ test('a censored ship name can suggest the catalog entry but never infer a lock'
   assert.equal(R.read('犬').length,0)
   assert.equal(R.shipName('犬A'),undefined)
 })
+test('short display names require a matching class, and can never turn into a confirmed ship on their own',()=>{
+  const page=rosterPage(['柿','LV.1','copy','驱逐(J国)'],['鹰','LV.73','main','轻母(J国)'],
+    ['鹰','LV.67','main','潜艇'],['柿','LV.30','main','战列'],['鲕','LV.10','unknown','潜艇'])
+  const ships=R.read(page).filter(r=>r.kind==='ship')
+  assert.deepEqual(ships.map(r=>r.data.name),['敷波','神鹰','鹰','吕-34'])
+  assert.ok(ships.every(r=>!r.checked))
+  assert.equal(R.shipName('柿'),'敷波')
+  assert.equal(R.shipName('鹰'),undefined)
+  assert.deepEqual(R.read('鹰 Lv.28').map(r=>r.data.name).sort(),['神鹰','鹰'].sort())
+  assert.ok(R.read('鹰 Lv.28').every(r=>!r.checked&&r.conflict))
+  assert.equal(R.read('鹰 修理 0:11:29').length,0)
+  assert.ok(!R.read('柿 修理 0:11:29').some(r=>r.checked))
+  assert.equal(R.shipName('柿子'),undefined)
+})
 test('ship and development yards keep blueprints apart and exclude the premium balance',()=>{
   const yard=(which,qty,...extra)=>frame(['建造',200,10],['解装',365,13],['开发',525,13],['废弃',694,10],
     [String(qty),878,82,56],['7',1020,84,20],['330',1160,81,50],
@@ -189,6 +203,18 @@ test('resource hunts stay distinct from a core hunt, even across pages or a diff
    card('重型巡洋舰',5,40,'100','250',95,'2')]){
    assert.equal(R.read(frame(...bad)).filter(x=>x.kind==='task').length,0)
  }
+})
+test('two battlecruiser cards on one page have independent rewards, progress and claim status',()=>{
+ const hunt=(y,core,done=false)=>[
+   ['[出征]作战：战列巡洋舰',330,y],['任务目标:舰队出征，击沉5艘敌军舰队中的战列巡洋舰',330,y+55,465],
+   ['奖励',125,y+104],...(core?[['1',260,y+111]]:[['300',260,y+108],['300',379,y+107],['1',495,y+107]]),
+   ...(done?[['领取奖励',1054,y+107]]:[['任务完成度：',982,y+8],[core?'40%':'20%',1100,y+7]])]
+ const tasks=(...lines)=>R.read(frame(...lines)).filter(r=>r.kind==='task'&&r.checked)
+ const assignments=(...lines)=>Object.fromEntries(tasks(...lines).map(r=>[r.key,r.data]))
+ assert.deepEqual(assignments(...hunt(95,false),...hunt(275,true)),{d_enemy0:{enemy:'战巡',n:2},d_enemy1:{enemy:'战巡',n:1}})
+ assert.deepEqual(assignments(...hunt(95,true,true),...hunt(275,false)),{d_enemy0:{enemy:'战巡',n:5},d_enemy1:{enemy:'战巡',n:1}})
+ assert.deepEqual(assignments(...hunt(95,false),...hunt(275,true).slice(0,3)),{d_enemy1:{enemy:'战巡',n:1}})
+ assert.deepEqual(tasks(...hunt(95,false),['[出征]作战：战列巡洋舰',330,97]),[])
 })
 test('historical battle page identifies all five ordered balances, ignoring rewards and the reset button',()=>{
  const base=[...['出征','演习','远征','战役','决战'].map((v,i)=>[v,198+166*i,11]),
