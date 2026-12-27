@@ -4,6 +4,24 @@ import numpy as np
 
 BLOCK=re.compile('是否|确定|确认|取消|立即|购买|钻石|加速|重置|强化素材|解除|快速修理|消费|支付|重连|公告|更换中')
 HEADERS=('选择舰船','船坞容量','排列顺序','快速编队','显示切换','全部舰船')
+ACTIVITIES=('远征中','修理中','入浴中','出征中')
+
+
+def _activity(lines,w,h,left,end):
+    # The banner is centered 202 px above the name strip's lower edge at 1080p.
+    found=[]
+    for r in lines:
+        if r['text'] not in ACTIVITIES or not .88<=r['score']<=1:
+            continue
+        x,y,dx,dy=r['box']
+        if not (0<=x<x+dx<=w and 0<=y<y+dy<=h):
+            continue
+        cx,cy=(x+dx/2)*1920/w,(y+dy/2)*1080/h
+        if (left<=x*1920/w and (x+dx)*1920/w<=left+190 and
+                abs(cx-left-95)<=28 and abs(cy-end+202)<=23 and
+                44<=dx*1920/w<=168 and 12<=dy*1080/h<=65):
+            found.append(r['text'])
+    return found[0] if len(found)==1 else None
 
 
 def _lock(area):
@@ -58,6 +76,9 @@ def read(image,lines,ocr):
             x=86+round(j*211.9)
             card=image[y-118:y,x:x+190]
             cards.append({'lock':_lock(card[4:31,156:190])})
+            activity=_activity(lines,w,h,x,y)
+            if activity:
+                cards[-1]['activity']=activity
             left=j*222+15
             for row,start,end,width in ((5,1,34,190),(50,36,63,82),(90,74,118,190)):
                 y0=i*146+row

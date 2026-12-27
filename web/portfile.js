@@ -39,7 +39,11 @@ window.PortFile=(function(L,H){
       const key=identity(v),old=fresh.get(key)&&previous.get(key);
       const ship={name:v.name,type:v.type,lock:v.lock||'unknown',refit:v.refit||'unknown',
         busy:v.busy,level:v.level,verifiedGear:false};
-      for(const k of ['slots','equipped'])if(v[k]!=null)ship[k]=v[k];
+      for(const k of ['slots','equipped','activity'])if(v[k]!=null)ship[k]=v[k];
+      if(old?.busy&&!v.busy){
+        ship.busy=true;
+        if(old.activity)ship.activity=old.activity;
+      }
       if(old&&old.level<=v.level&&(!v.refit||v.refit==='unknown'||!old.refit||v.refit===old.refit)){
         for(const k of ['skill','skillMax','full'])if(old[k]!=null)ship[k]=old[k];
         if(!v.refit||v.refit==='unknown')ship.refit=old.refit||'unknown';
@@ -47,6 +51,7 @@ window.PortFile=(function(L,H){
       return ship;
     });
     for(const k of ['gear','gearLocks','mounted','inventory','pendingGear'])p[k]=src[k];
+    p.sharedMounts=src.sharedMounts.map(({ship,name,qty})=>({ship,name,qty}));
     for(const area of ['ships','gear']){
       p.expected[area]=expected[area];
       p.seen[area]=seen[area];

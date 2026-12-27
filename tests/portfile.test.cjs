@@ -13,6 +13,27 @@ function file(){
  p.expected={ships:1,gear:6};p.seen={ships:t,gear:t}
  return Lex.backup(s)
 }
+test('shared observations belong to the mounted total, never the spare count',()=>{
+  const s=Lex.restore(file())
+  s.port.sharedMounts=[{ship:'胡德',name:'F-4B',qty:2}]
+  const loaded=PortFile.preview(Lex.create(),Lex.backup(s),t)
+  assert.equal(loaded.gear,6)
+  assert.deepEqual(loaded.data.port.sharedMounts,s.port.sharedMounts)
+  assert.equal(loaded.data.port.ships[0].equipped,undefined)
+  assert.deepEqual(PortFile.preview(loaded.data,file(),t).data.port.sharedMounts,[])
+})
+test('inventory import keeps an existing hold and accepts only explicit, known activities',()=>{
+  const src=Lex.restore(file()),dest=Lex.restore(file())
+  const preview=()=>PortFile.preview(dest,Lex.backup(src),t).data.port.ships[0]
+  dest.port.ships[0].busy=true
+  assert.equal(preview().busy,true)
+  Object.assign(src.port.ships[0],{busy:true,activity:'远征中'})
+  assert.equal(preview().activity,'远征中')
+  src.port.ships[0].busy=false
+  assert.throws(preview)
+  Object.assign(src.port.ships[0],{busy:true,activity:'未知'})
+  assert.throws(preview)
+})
 test('warns before a snapshot hides a protected hull or equipment, lowers a level, or replaces newer readings',()=>{
   const dest=Lex.restore(file()),before=Lex.backup(dest),src=Lex.restore(file())
   assert.deepEqual(PortFile.preview(dest,file(),t).warnings,[])

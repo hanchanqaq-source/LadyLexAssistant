@@ -36,6 +36,22 @@ const rosterPage=(...entries)=>{
   })
   return page
 }
+test('roster protects busy ships and a missing status never clears the existing hold',()=>{
+  const page=rosterPage(['晓','LV.35','main','驱逐(J国)'],['Z31','LV.50','main','驱逐(G国)'],['胡德','LV.110','main','战巡(E国)'])
+  page.cards[0].activity='修理中'
+  page.cards[1].activity='远征中'
+  page.cards[2].activity='远征中？'
+  const read=R.read(page).filter(x=>x.kind==='ship')
+  assert.equal(read.length,3)
+  assert.deepEqual(read.filter(x=>x.data.busy).map(x=>x.label).sort(),['Z31','晓'])
+  assert.match(read.find(x=>x.label==='Z31').hint,/远征中/)
+  const first=review(L.create(),page)
+  delete page.cards[1].activity
+  const s=review(first,page)
+  assert.equal(s.port.ships.find(x=>x.name==='Z31').busy,true)
+  assert.equal(s.port.ships.find(x=>x.name==='Z31').activity,'远征中')
+  assert.equal(s.port.ships.find(x=>x.name==='胡德').busy,false)
+})
 test('seven-column list reads slot identity, explicit lock and capacity with no cross-card stitching',()=>{
   const main=['胡德','LV.110','main','战巡(E国)'],copy=['胡德','LV.1','copy','战巡(E国)']
   const page=rosterPage(main,copy,copy,['Z31','LV.1','unknown','驱逐(G国)'],['大鳳','LV.95','main','装母(J国)'])

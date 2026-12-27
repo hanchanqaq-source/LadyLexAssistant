@@ -133,6 +133,7 @@ public final class Check extends Instrumentation {
                 c.drawRect(20,15,23,22,p);c.drawRect(8,20,23,23,p);
                 c.restore();
             }
+            hit(page,"远征中",782,777);hit(page,"修理中",570,776);hit(page,"出征中",676,344);
             org.json.JSONArray data=ShipCards.read(screen,page.getJSONArray("lines"),sheet->{
                 if(sheet.getWidth()!=1554||sheet.getHeight()!=292)throw new AssertionError("card OCR sheet");
                 JSONObject hits=new JSONObject("{\"lines\":[]}");
@@ -142,6 +143,8 @@ public final class Check extends Instrumentation {
             });
             if(data==null||data.length()!=14||!data.getJSONObject(1).getString("lock").equals("main")||
                !data.getJSONObject(2).getString("lock").equals("copy")||!data.getJSONObject(3).getString("lock").equals("unknown")||
+               !data.getJSONObject(9).getString("activity").equals("修理中")||
+               !data.getJSONObject(10).getString("activity").equals("远征中")||data.getJSONObject(2).has("activity")||
                !data.getJSONObject(1).getJSONObject("name").getString("text").equals("胡德")||
                !data.getJSONObject(9).getJSONObject("name").getString("text").equals("Z31"))throw new AssertionError("ship cards");
             hit(page,"确定",689,522);

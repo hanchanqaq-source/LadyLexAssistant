@@ -7,6 +7,7 @@
   function items(row){
     const fmt=n=>n+'（'+D.rating(n)+' 星）';
     const tips=[];
+    if(row.shared.length)tips.push('同名舰合计 · '+row.shared.map(x=>x.name+' × '+x.qty).join('、')+'。归属待核对。');
     if(row.key!=='main'&&row.start.length)tips.push((row.ship.refit==='yes'?'改后标配':'初始可能携带')+' · '+row.start.map(fmt).join('、'));
     if(row.r&&row.reward.length&&row.ship.refit!=='yes'){
       tips.push('改造至 Lv.'+row.r.level+' · '+row.reward.map(fmt).join('、'));
@@ -36,8 +37,8 @@
     const rows=ship?D.hulls(S):D.equipment(S);
     const tests={protect:v=>v.protect&&v.lock!=='locked',shop:v=>v.shop,excess:v=>v.excess>0,gold:v=>v.goldReview>0,
       locked:v=>v.lock==='locked',unknown:v=>v.lock==='unknown',train:v=>v.key==='train',
-      torpedo:v=>v.key==='train'&&v.priority};
-    const filtered=rows.filter(v=>(!q||L.matching([v.name,v.canonical,...(v.reward||[]),...(v.start||[]),v.priority].join(' '),q))&&
+      shared:v=>v.shared?.length,torpedo:v=>v.key==='train'&&v.priority};
+    const filtered=rows.filter(v=>(!q||L.matching([v.name,v.canonical,...(v.reward||[]),...(v.start||[]),...(v.shared||[]).map(x=>x.name),v.priority].join(' '),q))&&
       (filter==='all'||(tests[filter]?tests[filter](v):v.key===filter)));
     if(ship)filtered.sort((a,b)=>Object.keys(labels).indexOf(a.key)-Object.keys(labels).indexOf(b.key)||
       (a.key==='train'?Number(!a.priority)-Number(!b.priority)||a.need-b.need||a.r.cores-b.r.cores:0)||b.ship.level-a.ship.level||a.i-b.i);
@@ -50,7 +51,7 @@
     const ship=view==='ships',rows=ship?D.hulls(S):D.equipment(S);
     V.reviewView=view;V.reviewLimit=24;
     const candidates=ship?rows.filter(x=>x.key==='train'&&x.priority==='彩鱼雷'&&!x.ship.trainCopy&&x.ship.refit==='no'&&UI.C.refits[x.canonical]):[];
-    const list=ship?[['all','全部舰船'],['torpedo','金 / 彩鱼雷'],...Object.entries(labels).map(([k,v])=>[k,v+' · '+counts(rows,k)])]:
+    const list=ship?[['all','全部舰船'],['torpedo','金 / 彩鱼雷'],['shared','同名舰装备'],...Object.entries(labels).map(([k,v])=>[k,v+' · '+counts(rows,k)])]:
       [['all','全部装备'],['protect','建议核对锁标'],['shop','兑换装'],['locked','已锁定'],['unknown','未知锁标'],['excess','普通装备余量'],['gold','金装多件复核']];
     const intro=ship?'上锁、唯一和不确定的舰船优先保留。初始装备仅供对照，先核对实际携带。强化和分解只列候选。':
       '优先保留兑换装、彩装、已锁和收藏。常见普通装备留 6 件备用。多件金装仅列至少 5 种舰船初始携带的型号，另留 24 件或与上舰数等量，取较大值。请核对实际获取难度，不自动拆解。';

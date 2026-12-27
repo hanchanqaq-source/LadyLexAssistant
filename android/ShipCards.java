@@ -58,6 +58,26 @@ final class ShipCards {
         return result;
     }
 
+    // Match the status banner to this card only, in the same 1080p space as the name strip.
+    private static String activity(JSONArray labels,int w,int h,int left,int end)throws Exception{
+        String found=null;
+        for(int i=0;i<labels.length();i++){
+            JSONObject hit=labels.getJSONObject(i);
+            String text=hit.getString("text");
+            if(!Arrays.asList("远征中","修理中","入浴中","出征中").contains(text))continue;
+            double score=hit.getDouble("score");
+            if(score<.88||score>1)continue;
+            JSONArray box=hit.getJSONArray("box");
+            double x=box.getDouble(0)*1920/w,y=box.getDouble(1)*1080/h;
+            double dx=box.getDouble(2)*1920/w,dy=box.getDouble(3)*1080/h;
+            if(x<left||x+dx>left+190||y<0||y+dy>1080||dx<44||dx>168||dy<12||dy>65||
+               Math.abs(x+dx/2-left-95)>28||Math.abs(y+dy/2-end+202)>23)continue;
+            if(found!=null)return null;
+            found=text;
+        }
+        return found;
+    }
+
     static JSONArray read(Bitmap src,JSONArray labels,Read ocr)throws Exception{
         int w=src.getWidth(),h=src.getHeight();
         if(h<640||h>4320||Math.abs(w/(double)h-16.0/9)>.018)return null;
@@ -84,7 +104,8 @@ final class ShipCards {
                 }
                 for(int j=0;j<7;j++){
                     int left=86+(int)Math.round(j*211.9),at=j*222+15;
-                    cards.put(new JSONObject().put("lock",lock(band,1920*4+left+156,1920)));
+                    cards.put(new JSONObject().put("lock",lock(band,1920*4+left+156,1920))
+                        .put("activity",activity(labels,w,h,left,ends.get(i))));
                     sheet.setPixels(band,1920+left,1920,at,i*146+5,190,33);
                     sheet.setPixels(band,1920*36+left,1920,at,i*146+50,82,27);
                     sheet.setPixels(band,1920*74+left,1920,at,i*146+90,190,44);

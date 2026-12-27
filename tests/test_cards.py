@@ -35,6 +35,19 @@ def sample():
 
 
 class CardTest(unittest.TestCase):
+    def test_current_activity_requires_a_unique_label_in_the_same_slot(self):
+        marks=[('修理中',604,792),('远征中',816,793),('远征中',393,361),
+               ('出征中',710,360),('修理中',1241,156),('修理中',1452,360)]
+        for w,h in [(1920,1080),(1280,720)]:
+            frame=sample()[(np.arange(h)*1080//h)[:,None],np.arange(w)*1920//w]
+            labels=ui()+[{'text':name,'box':[round((x-48)*w/1920),round((y-15)*h/1080),
+                                                round(96*w/1920),round(30*h/1080)],
+                           'score':.79 if x==1452 else .97} for name,x,y in marks]
+            data=cards.read(frame,labels,lambda _:[])
+            self.assertEqual({i:r['activity'] for i,r in enumerate(data) if 'activity' in r},
+                             {1:'远征中',9:'修理中',10:'远征中'})
+            self.assertNotIn('activity',cards.read(frame,labels+[labels[-4]],lambda _:[])[1])
+
     def test_two_rows_are_read_in_order_with_separate_fields(self):
         seen=[]
         def recognize(b):

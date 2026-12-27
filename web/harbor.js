@@ -3,6 +3,7 @@
 window.Harbor=(function(C,G){
   const cores=Object.keys(G.cores);
   const materials=['燃料','弹药','钢材','铝材'];
+  const activities=['远征中','修理中','入浴中','出征中'];
   const resources=['自动','综合',...materials,'快修','快建','建造图纸','开发图纸'];
   const classes=['未指定','驱逐','轻巡','重巡','战巡','战列','航母','轻母','装母','潜艇','航战','重炮','补给','导驱','导巡','防驱','导战','炮潜','航巡','防巡','雷巡','大巡','导潜','防战','其他'];
   const mapCodes=C.maps.map(x=>x.code);
@@ -14,7 +15,7 @@ window.Harbor=(function(C,G){
     cores:Array(5).fill(null),targets:Array(5).fill(0),enabled:Array(5).fill(true),mode:'lowest',coreDate:'',
     chapter:1,teams:1,leaders:Array(4).fill(null),comps:Array(4).fill(''),stocks:Array(4).fill(null),
     resource:'自动',interval:60,horizon:240,assigned:[],notes:{},repairs:[],fast:null,reserve:0,cap:0,depart:0,natural:30,
-    ships:[],gear:{},gearLocks:{},inventory:{},pendingGear:[],mounted:{},currentMap:'',boss:{},suppressed:[],daily:{...daily},checks:{},train:'',shipGoal:'首通',
+    ships:[],gear:{},gearLocks:{},inventory:{},pendingGear:[],mounted:{},sharedMounts:[],currentMap:'',boss:{},suppressed:[],daily:{...daily},checks:{},train:'',shipGoal:'首通',
     fleetSource:['manual','manual','manual','manual'],sessionMinutes:45,recipe:'low',buildRequestedAt:0,buildReserve:1,buildHeld:0,returns:[],mapLocks:{},
     seen:{},verified:{},expected:{},observed:{},quotes:{},items:{},special:[],stage:'',disks:null,limits:{},repeatBuild:false,commander:null,lootEnd:0
   });
@@ -45,6 +46,7 @@ window.Harbor=(function(C,G){
     ok(Array.isArray(p.repairs)&&p.repairs.length<=12&&p.repairs.every(x=>obj(x)&&str(x.name,40)&&time(x.at)&&int(x.minutes,1,43200)&&bool(x.needed)&&(x.substitute===undefined||bool(x.substitute))&&['todo','done','skip','actual'].includes(x.scrub)));
     ok(Array.isArray(p.ships)&&p.ships.length<=1200&&p.ships.every(x=>obj(x)&&str(x.name,50)&&x.name&&classes.includes(x.type)&&int(x.level,1,130)&&bool(x.busy)));
     ok(p.ships.every(x=>(x.lock===undefined||['main','copy','unknown'].includes(x.lock))&&
+      (x.activity===undefined||x.busy&&activities.includes(x.activity))&&
       (x.refit===undefined||['unknown','yes','no','none'].includes(x.refit))&&
       (x.skill===undefined||x.skill===null||int(x.skill,0,3))&&(x.skillMax===undefined||int(x.skillMax,0,3))&&
       (x.full===undefined||bool(x.full))&&(x.verifiedGear===undefined||bool(x.verifiedGear))&&
@@ -61,6 +63,15 @@ window.Harbor=(function(C,G){
     ok(obj(p.gearLocks)&&Object.entries(p.gearLocks).every(([k,v])=>own(C.gear,k)&&['locked','open','unknown'].includes(v)));
     ok(obj(p.inventory)&&Object.entries(p.inventory).every(([k,n])=>own(C.gear,k)&&int(n,0,9999)));
     ok(obj(p.mounted)&&Object.entries(p.mounted).every(([k,n])=>own(C.gear,k)&&int(n,0,9999)));
+    // A shared observation is a subset of the mounted total, never another stock entry.
+    ok(Array.isArray(p.sharedMounts)&&p.sharedMounts.length<=6000);
+    const groups=new Set(),counts=new Map();
+    for(const v of p.sharedMounts){
+      ok(obj(v)&&str(v.ship,50)&&own(C.shipNames,v.ship)&&str(v.name,90)&&own(C.gear,v.name)&&int(v.qty,1,6000));
+      const pair=JSON.stringify([v.ship,v.name]),total=(counts.get(v.name)||0)+v.qty;
+      ok(!groups.has(pair)&&total<=p.mounted[v.name]);
+      groups.add(pair);counts.set(v.name,total);
+    }
     ok(Array.isArray(p.pendingGear)&&p.pendingGear.length<=800&&p.pendingGear.every(x=>obj(x)&&str(x.name,80)&&int(x.qty,1,9999)&&['locked','open','unknown'].includes(x.lock)));
     ok(arr(p.fleetSource,4,x=>['manual','observed','suggested','training','preset'].includes(x)));
     ok([45,120,240,480].includes(p.sessionMinutes)&&typeof p.recipe==='string'&&own(G.recipes,p.recipe));
@@ -261,5 +272,5 @@ window.Harbor=(function(C,G){
     warnings.push('这是按舰种、等级与库存排的草案。请查看路线图，核对带路、舰速、索敌、装备适配与实际空槽。');
     return {ships,warnings};
   }
-  return {cores,materials,resources,classes,dailyNames,areas,create,read,stateOf,mark,coreRank,parseComp,canRun,weights,routes,assign,support,returnStats,baths,progress,lineup};
+  return {cores,materials,resources,classes,activities,dailyNames,areas,create,read,stateOf,mark,coreRank,parseComp,canRun,weights,routes,assign,support,returnStats,baths,progress,lineup};
 })(window.CATALOG,window.GUIDE);

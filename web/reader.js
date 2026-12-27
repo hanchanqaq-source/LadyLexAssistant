@@ -274,10 +274,13 @@ window.PortReader=(function(C,G,L,H){
       const key=group+(position>1&&lock!=='main'?'|'+position:'');
       const score=Math.min(card.name.score,card.level.score,card.type.score);
       const state={main:'金锁 · 保留',copy:'灰锁 · 核对副本',unknown:'锁标待核对'}[lock];
+      const activity=H.activities.includes(card.activity)?card.activity:'';
       const hint=['第 '+(Math.floor(i/7)+1)+' 行第 '+(i%7+1)+' 格',type,
+        activity&&activity+'，暂不配队',
         alias.has(shown)?'别名「'+shown+'」，请核对':names.length>1?'同名舰，请选舰号':''].filter(Boolean).join(' · ');
       for(const name of names){
-        const ship={name,level:value,type,busy:false,lock,refit:'unknown'};
+        const ship={name,level:value,type,busy:!!activity,lock,refit:'unknown'};
+        if(activity)ship.activity=activity;
         const row=emit('ships','ship',key,ship,name,'Lv.'+value+' · '+state,score,hint,
           lock!=='main'||names.length!==1||alias.has(shown)||score<.90);
         row.fromGrid=true;
@@ -389,12 +392,13 @@ window.PortReader=(function(C,G,L,H){
             emit('events','special',title,{title,end,progress:+p,max:+max},title,p+' / '+max+(end?' · '+end:''),score);return true;
           }
         }
-        if((m=t.match(/^(?:舰名:?)?(.{1,42}?)(改)?(?:Lv\.?|等级):?(\d{1,3})(已锁定|未锁定|上锁|未上锁)?(远征中|入浴中|出征中)?$/i))&&+m[3]>=1&&+m[3]<=130){
+        if((m=t.match(/^(?:舰名:?)?(.{1,42}?)(改)?(?:Lv\.?|等级):?(\d{1,3})(已锁定|未锁定|上锁|未上锁)?(远征中|修理中|入浴中|出征中)?$/i))&&+m[3]>=1&&+m[3]<=130){
           const match=shipName(m[1]),names=match?[match]:variants.get(canon(m[1]));
           if(!names?.length)return false;
           const lock=!m[4]?'unknown':m[4].startsWith('未')?'copy':'main';
           for(const name of names){
             const ship={name,level:+m[3],busy:!!m[5],lock,refit:m[2]?'yes':'unknown',type:C.shipNames[name]};
+            if(m[5])ship.activity=m[5];
             const key=(match||m[1])+'|'+(lock==='main'?'main':m[3]);
             const alternate=alias.has(m[1]);
             const hint=alternate?'别名「'+m[1]+'」，请核对舰种和锁标':names.length>1?'同名舰，请选择舰号':m[5]||'';
@@ -642,6 +646,7 @@ window.PortReader=(function(C,G,L,H){
             changedShips.add(existing);
             existing.level=d.level;
             if(d.busy)existing.busy=true;
+            if(d.activity)existing.activity=d.activity;
             if(d.lock!=='unknown')existing.lock=d.lock;
             if(d.refit!=='unknown')existing.refit=d.refit;
             for(const field of ['full','skill','skillMax','slots'])if(d[field]!==undefined)existing[field]=d[field];

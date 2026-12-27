@@ -35,6 +35,11 @@ const executablePath=process.env.LEX_BROWSER||['C:/Program Files (x86)/Microsoft
         UI.S.selected=['exercise'];UI.refresh()
         const s=Lex.create(),p=s.port
         p.ships=['胡德','U-47','海伦娜','U-96','Z1','晓','响','无敌'].map((name,i)=>({name,type:CATALOG.shipNames[name],level:75+i,busy:false,lock:'main'}))
+        p.ships.push({...p.ships[5],level:1,lock:'copy'})
+        Object.assign(p.ships[5],{busy:true,activity:'远征中'})
+        const item='日本12.7厘米连装炮'
+        p.mounted={[item]:2}
+        p.sharedMounts=[{ship:'晓',name:item,qty:2}]
         p.gear={'F-4B':4}
         p.gearLocks={'F-4B':'locked'}
         p.expected={ships:p.ships.length,gear:4}
@@ -48,11 +53,12 @@ const executablePath=process.env.LEX_BROWSER||['C:/Program Files (x86)/Microsoft
       await page.locator('#port-file-source').setInputFiles({name:'review.json',mimeType:'application/json',buffer:Buffer.from(file)})
       await page.locator('dialog [data-action="applyPort"]').waitFor()
       await layout('review')
+      assert.match(await page.locator('dialog').innerText(),/上舰装备 2 件.*同名舰/)
       await modal('applyPort')
       const after=await state()
       assert.equal(after.port.natural,22)
       assert.equal(after.port.daily.mail,false);assert.equal(after.port.cap,0)
-      assert.equal(after.port.ships.length,8)
+      assert.equal(after.port.ships.length,9)
       assert.deepEqual(after.selected,['exercise'])
       await page.evaluate(raw=>{
         const a=Lex.restore(raw)
@@ -67,6 +73,11 @@ const executablePath=process.env.LEX_BROWSER||['C:/Program Files (x86)/Microsoft
       assert.equal((await state()).port.gearLocks['F-4B'],'locked')
       await modal('close')
       await act('reviewHull')
+      await select('review-filter','shared')
+      await page.locator('#review-query').fill('日本12.7')
+      assert.match(await page.locator('#review-rows').innerText(),/同名舰合计.*日本12.7厘米连装炮 × 2/)
+      await layout('shared mounts')
+      await page.locator('#review-query').fill('')
       await select('review-filter','main')
       assert.match(await page.locator('#review-rows').innerText(),/胡德/)
       await layout('hulls')
@@ -74,6 +85,16 @@ const executablePath=process.env.LEX_BROWSER||['C:/Program Files (x86)/Microsoft
       await select('review-filter','locked')
       assert.match(await page.locator('#review-rows').innerText(),/F-4B/)
       await layout('gear')
+      await page.evaluate(()=>UI.go('fleet','yard'))
+      await select('owned-type','busy')
+      assert.match(await page.locator('#owned-list').innerText(),/远征中/)
+      await click('#owned-list [data-hull="5"]')
+      assert.match(await page.locator('dialog').innerText(),/已计入上舰总数/)
+      await layout('occupied hull')
+      await page.locator('#hull-busy').uncheck()
+      await modal('saveHull')
+      assert.equal((await state()).port.ships[5].busy,false)
+      assert.equal((await state()).port.ships[5].activity,undefined)
       await page.evaluate(()=>UI.go('home','today'))
       await click('[data-edit="exercise"]')
       await select('op-enemy','carriers')

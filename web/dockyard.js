@@ -12,6 +12,7 @@
     const entries=p.ships.map((s,i)=>({s,i,info:F.status(s)})).filter(({s,info})=>{
       if(!L.matching(s.name,V.ownedSearch||''))return false;
       return !V.ownedView||V.ownedView==='all'||s.lock===V.ownedView||V.ownedView==='unknown'&&!s.lock||
+        V.ownedView==='busy'&&s.busy||
         V.ownedView==='trained'&&info.trained&&s.lock==='main'||V.ownedView==='graduate'&&info.graduated&&s.lock==='main'||
         V.ownedView==='train'&&s.lock==='main'&&!info.trained;
     });
@@ -22,7 +23,7 @@
         const lead=s.lock==='main',duplicates=lead&&p.ships.filter(t=>t.lock==='main'&&t.name===s.name).length>1;
         const why=duplicates?'同名锁定冲突，请先核对':lead?info.next:s.lock==='copy'?s.trainCopy?'临时培养 · '+refits[s.refit||'unknown']:'受保护，未加入培养':'先核对锁定状态';
         return `<div class="menurow hull-row"><button data-hull="${i}" class="fill hull-detail"><b>${esc(s.name)} <span>Lv.${s.level}</span></b>
-          <div class="row gap wraprow">${tag(F.typeOf(s))}${tag(locks[s.lock||'unknown'],lead?'blue':'')}${s.busy?tag('占用','gold'):''}
+          <div class="row gap wraprow">${tag(F.typeOf(s))}${tag(locks[s.lock||'unknown'],lead?'blue':'')}${s.busy?tag(s.activity||'占用','gold'):''}
             ${lead&&info.trained?tag(info.graduated?'已毕业':'养成完成','green'):''}</div>
           <small>${esc(why)}</small></button>
           ${lead&&!duplicates&&!s.busy?btn('data-fitship="'+i+'"','配装','SlidersHorizontal','link'):btn('data-hull="'+i+'"','核对','Pencil','link')}</div>`;
@@ -39,7 +40,7 @@
   };
   renderers.yard=()=>`<div class="split rightwide"><div>${panel(title('我的舰船',act('newHull','登记','Plus','link'),'本机档案，锁定状态请对照游戏。未确认的舰船不参与自动排队。'),
     `<div class="port-actions">${act('profile','识别港区','ScanLine','btn primary')}${act('gearStock','我的库存','Boxes','btn secondary')}${act('planFleet','配队配装','Ship','btn secondary')}</div>
-    <div class="row filters">${search('owned-search',V.ownedSearch||'','搜索我的舰船')}${select('owned-type',[['all','全部'],['main','主力'],['train','需培养'],['trained','养成完成'],['graduate','已毕业'],['copy','未锁定'],['unknown','待核对']],V.ownedView||'all','舰船状态')}</div>
+    <div class="row filters">${search('owned-search',V.ownedSearch||'','搜索我的舰船')}${select('owned-type',[['all','全部'],['main','主力'],['train','需培养'],['trained','养成完成'],['graduate','已毕业'],['copy','未锁定'],['busy','占用中'],['unknown','待核对']],V.ownedView||'all','舰船状态')}</div>
     <div id="owned-list">${roster()}</div>`)}</div><aside>${UI.trainingReport()}</aside></div>`;
   UI.sections.ships=()=>go('fleet','yard');
   on('input','#owned-search',e=>{V.ownedSearch=e.value;V.ownedLimit=30;$('owned-list').innerHTML=roster()});
@@ -61,15 +62,19 @@
     const selectF=(label,id,items,selected)=>field(label,select('hull-'+id,items,selected,label));
     const skill=[['','未核对'],0,1,2,3];
     const summary=F.status(v);
+    const name=i<0?'':DockReview.identify(v)||v.name;
+    const shared=S.port.sharedMounts.filter(x=>x.ship===name);
     modal(i===-1?'登记舰船':'核对 '+v.name,`${i>=0?note(summary.graduated?'养成与配装已核对完成':summary.steps.join(' · ')):''}
       <div class="formgrid">${field('舰名',text('hull-name',v.name,'shipLookup','图鉴名称'))}${field('等级',num('hull-level',v.level,130,1,'等级'))}
       ${selectF('锁定','lock',Object.entries(locks),v.lock||'unknown')}${selectF('舰种','type',H.classes,v.type)}
       ${selectF('改造','refit',Object.entries(refits),v.refit||'unknown')}${selectF('实际装备格','slots',[['','未核对'],1,2,3,4,5],v.slots||'')}
       ${selectF('技能当前等级','skill',skill,v.skill??'')}${selectF('技能上限','max',[[0,'无技能'],1,2,3],v.skillMax??3)}
       ${check('id="hull-full"',v.full,'当前强化已满')}${check('id="hull-busy"',v.busy,'占用或暂不出战')}
+      ${v.activity?'<p class="muted">上次识别为'+esc(v.activity)+'。确认归队后，取消勾选「占用或暂不出战」并保存，即可重新参与配队。</p>':''}
       ${check('id="hull-temp"',v.trainCopy,'指定这艘副本临时练级取装备','span2')}</div>
       <div id="hull-hint"></div>
       <h3>当前装备</h3><p>这里填写已装备的物品，闲置仓库数量请单独更新。</p>
+      ${shared.length?note('上次盘点的同名舰合计 · '+shared.map(x=>x.name+' × '+x.qty).join('、')+'。已计入上舰总数，请核对这艘舰的实际槽位。','Info','warm'):''}
       <div class="formgrid">${Array.from({length:5},(_,j)=>field('第 '+(j+1)+' 格',text('hull-kit'+j,v.equipped?.[j]||'','eqLookup','输入装备名'))).join('')}</div>
       ${check('id="hull-ok"',v.verifiedGear,'已在游戏里核对适配、槽位和毕业配装')}
       ${shipList+gearList}
@@ -102,6 +107,8 @@
       skill:val('hull-skill')===''?null:+val('hull-skill'),skillMax:+val('hull-max'),full:$('hull-full').checked,
       verifiedGear:$('hull-ok').checked,equipped,trainCopy:lock==='copy'&&!!F.torpedoes[name]?.cost&&$('hull-temp').checked};
     if(slots)row.slots=slots;
+    const previous=S.port.ships[V.hull];
+    if(row.busy&&previous?.name===name&&previous.activity)row.activity=previous.activity;
     if(row.skill>row.skillMax)throw Error('技能等级高于所选上限，请检查');
     if(C.retros[name]&&row.refit==='none')throw Error('图鉴收录了该舰改造，请先确认改造状态');
     if(row.verifiedGear&&!F.status(row).filled)throw Error('请先核对实际装备格、适配类型并填齐装备');

@@ -39,6 +39,11 @@ window.DockReview=(function(A,C,H,L,R){
     const resting=new Set(H.baths(p,now).filter(x=>x.remaining>0).map(x=>x.name));
     const drafted=new Set(s.fleets.flatMap(rows=>rows.map(x=>x.ship)).filter(Boolean));
     const reserved=new Set();
+    const byName=new Map();
+    for(const group of p.sharedMounts||[]){
+      if(!byName.has(group.ship))byName.set(group.ship,[]);
+      byName.get(group.ship).push(group);
+    }
     const preferred=new Map();
     for(let i=0;i<p.ships.length;i++){
       const ship=p.ships[i],id=ids[i],previous=preferred.get(id);
@@ -55,7 +60,8 @@ window.DockReview=(function(A,C,H,L,R){
       const prize=best(reward);
       const priority=prize&&C.gear[prize]?.[0]==='潜艇鱼雷'&&rating(prize)>=5?(rating(prize)===6?'彩鱼雷':'金鱼雷'):'';
       const need=r?Math.max(0,r.level-ship.level):0;
-      const row=(key,why)=>({key,why,i,name:ship.name,canonical:name,ship,base,start,r,reward,need,prize,priority,important});
+      const shared=byName.get(name)||byName.get(ship.name)||[];
+      const row=(key,why)=>({key,why,i,name:ship.name,canonical:name,ship,base,start,r,reward,need,prize,priority,important,shared});
       if(ship.lock==='main')return row('main',main.get(name)>1?'同名多艘上锁，全部保留':'已上锁，保留主力');
       if(ship.lock!=='copy')return row('hold','锁定状态未核实');
       if(!facts||!base)return row('hold','舰名、型号或舰种需要核对');
@@ -72,6 +78,8 @@ window.DockReview=(function(A,C,H,L,R){
       }
       if(ship.trainCopy||ship.level>1)return row('hold','已投入练度或指定培养，保留');
       if(drafted.has(ship.name))return row('hold','编队中有同名舰，需核对身份');
+      if(shared.some(({name:n})=>store.has(n)||rating(n)>=4||special.has(n)||p.gearLocks[n]==='locked'||s.favorites.includes(n)))
+        return row('collect','同名舰上有需保留的装备，先核对所在舰及装备锁');
       const stock=idle>=6?prize+' 已闲置 '+idle+' 件。':kept?'同种改造装备已有备选。':'';
       if(important.length)return row('collect',stock+'核对初始装备，确认已卸下并保留所需件数');
       if(facts.stars>=5)return row('hold','高稀有度副本，先核对获取途径');

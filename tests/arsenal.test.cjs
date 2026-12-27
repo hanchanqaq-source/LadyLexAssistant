@@ -6,6 +6,27 @@ for(const f of ['catalog','arsenal','guide','harbor','model','reader','fitting',
 const C=CATALOG,A=ARSENAL,R=DockReview
 const ship=(name,lock='main',level=1,extra={})=>({name,type:C.shipNames[name],level,lock,busy:false,...extra})
 const record=(...ships)=>{const s=Lex.create();s.port.ships=ships;return s}
+test('shared equipment protects same-name copies without assigning it, duplicating stock or losing a training goal',()=>{
+  const s=record(ship('安东尼'),ship('安东尼','copy'),ship('Z21'),ship('Z21','copy'),ship('U-96'),ship('U-96','copy'))
+  const common='美国单装5英寸炮',rare='G7eT10线导鱼雷（潜艇）'
+  const shop=C.shop.find(x=>x[0]==='战利品'&&C.gear[x[2]])[2]
+  s.port.mounted={[common]:3,[rare]:3,[shop]:1}
+  s.port.sharedMounts=[{ship:'安东尼',name:common,qty:3},{ship:'U-96',name:rare,qty:2},{ship:'Z21',name:shop,qty:1}]
+  const first=R.hulls(s)
+  assert.deepEqual(first.map(v=>v.key),['main','feed','main','collect','main','train'])
+  assert.equal(first[1].shared[0].qty,3)
+  assert.equal(first[5].priority,'彩鱼雷')
+  s.port.gearLocks[common]='locked'
+  assert.equal(R.hulls(s)[1].key,'collect')
+  assert.equal(R.equipment(s).find(x=>x.name===common).wear,3)
+  assert.ok(s.port.ships.every(x=>!x.equipped))
+  assert.deepEqual(Lex.restore(Lex.backup(s)).port.sharedMounts,s.port.sharedMounts)
+  s.port.sharedMounts[0].qty=4
+  assert.throws(()=>Harbor.read(s.port))
+  s.port.sharedMounts[0].qty=1
+  s.port.sharedMounts.push({...s.port.sharedMounts[0]})
+  assert.throws(()=>Harbor.read(s.port))
+})
 test('only high-stock gold with multiple initial sources enters a separate review group',()=>{
   const s=record(),name='美国三联16英寸炮（MK6）',rare='英国274型雷达'
   s.port.gear={[name]:80,[rare]:80}
