@@ -295,14 +295,19 @@ def guarded_io(tasker,guard):
     return read,send
 
 
-def tour(emit):
+def tour(emit,*,supplies=False):
     from .inspection import inspect, TourPaused
     guard=Guard()
     tasker=connect(guard)
     read,send=guarded_io(tasker,guard)
     pages=[]
     try:
-        inspect(lambda:read()[0],send,pages,lambda m:emit('step',m))
+        def report(message):
+            emit('step',message)
+        inspect(lambda:read()[0],send,pages,report,supplies=supplies)
+        if supplies:
+            from .repair import inspect_stock
+            inspect_stock(read,send,pages,report)
     except TourPaused as exc:
         if not pages:
             raise

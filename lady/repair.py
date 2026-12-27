@@ -96,7 +96,31 @@ def lineup(p):
 def bath(p):
     return bool(scrub._rows(p)) and not any(re.search('搓背|放弃|放棄|箭头|选择受损',r['text']) for r in p['lines'])
 
+def _stock(page):
+    header=[r for r in page['lines'] if r['text'] in {key for key,_,_ in ANCHORS}]
+    numbers=sorted(((x,r) for t,x,y,r in _panel_rows(page) if 116<x<692 and
+                   130<y<189 and re.fullmatch('[0-9]{1,7}',t)),key=lambda pair:pair[0])
+    if (len(header)!=4 or len(numbers)!=3 or
+            any(abs(x-expected)>48 or r['score']<.84 for (x,r),expected in zip(numbers,(161,369,539)))):
+        raise inspection.TourPaused('没能核对快修数量，已停止检查')
+    return dict(width=page['width'],height=page['height'],lines=header+[r for x,r in numbers])
+
+
+def inspect_stock(read,send,pages,report,pause=time.sleep):
+    """Read-only route. Only a verified empty list allows further navigation."""
+    if not isinstance(pages,list):
+        raise ValueError('缺少库存记录')
+    try:
+        _visit(read,send,report,pause,pages)
+    except ValueError as exc:
+        raise inspection.TourPaused(str(exc)) from exc
+
+
 def run(read,send,report,pause=time.sleep):
+    return _visit(read,send,report,pause,None)
+
+
+def _visit(read,send,report,pause,pages):
     page,pic=read()
     w,h=page['width'],page['height']
     def fresh():
@@ -123,12 +147,25 @@ def run(read,send,report,pause=time.sleep):
             raise ValueError('未发现空名单的关闭标记，已停止')
         tap(*target,lambda p,b:dismiss(p,b)==target)
 
-    report('检查自然修理')
+    report('核对快修库存' if pages is not None else '检查自然修理')
     tap(1574,1012,lambda p,b:inspection.action('quests',p) is not None)
     tap(1760,43,lambda p,b:lineup(p))
     previous=[page]
     previous.append(tap(1769,77,lambda p,b:bath(p)))
     state=panel(page,pic)
+    if pages is not None:
+        if state not in ('normal','empty'):
+            raise inspection.TourPaused('未确认快修库存页，请核对游戏画面')
+        first=_stock(page)
+        page,pic=fresh()
+        if panel(page,pic)!=state:
+            raise inspection.TourPaused('受损名单已变化，已停止检查')
+        again=_stock(page)
+        if [r['text'] for r in first['lines'][-3:]]!=[r['text'] for r in again['lines'][-3:]]:
+            raise inspection.TourPaused('库存前后不一致，请重新识别')
+        pages.append(again)
+        if state!='empty':
+            raise inspection.TourPaused('已读到库存和受损舰船，停在名单页，没有提交修理')
     if state=='empty':
         report('当前没有可入浴的舰船')
         close_empty()
@@ -161,5 +198,5 @@ def run(read,send,report,pause=time.sleep):
         tap(65,60,lambda p,b:lineup(p))
     if not inspection.action('quests',page):
         raise ValueError('已结束浴场检查，请核对是否回到母港')
-    report('已回到母港，免费减时成功 '+str(count)+' 次')
+    report('库存核对完毕，已回到母港' if pages is not None else '已回到母港，免费减时成功 '+str(count)+' 次')
     return count

@@ -28,13 +28,14 @@
     if(!available())return;
     file='';prior='';
     try{
-      const {ships,gear,at,changes,tasks,data}=P.preview(S,raw);
+      const {ships,gear,at,changes,tasks,data,warnings}=P.preview(S,raw);
       const stamp=new Date(L.clock(at).t).toISOString().slice(0,16).replace('T',' ');
       file=raw;prior=L.backup(S);
       const main=data.port.ships.filter(x=>x.lock==='main').length;
       const copies=data.port.ships.filter(x=>x.lock==='copy').length;
       modal('核对本机盘点',`<p>北京时间 ${esc(stamp)}</p><div class="statgrid">${UI.tile('舰船',ships+' 艘')}${UI.tile('已锁',main+' 艘')}${UI.tile('未锁',copies+' 艘')}${UI.tile('闲置装备',gear+' 件')}</div>
         <p>替换当前舰船和装备档案，更新有时间记录的新资源和核心。${tasks?'同步本期 '+tasks+' 项任务进度。':''}${changes.length?'补入空白的第 '+changes.join('、')+' 队。':'保留已有编队。'}</p>
+        ${warnings.length?note(warnings.join('。'),'TriangleAlert','warm')+UI.check('id="replacePort"',false,'我已核对这些变化，仍要替换本机档案','consent'):''}
         ${note('只保存本机资料，不启动任务。勾选、消耗上限与手配队伍保留。导入前自动存一份可撤回的备份。') }`,
         act('close','取消','','btn secondary')+act('applyPort','保存盘点','Check','btn primary'));
     }catch(e){toast('未能核对盘点，请检查格式、总数和时间')}
@@ -42,7 +43,8 @@
   action('applyPort',()=>{
     if(!available()||!file)return;
     if(prior!==L.backup(S))return window.onPortFile(file);
-    const {data}=P.preview(S,file);
+    const {data,warnings}=P.preview(S,file);
+    if(warnings.length&&!UI.$('replacePort')?.checked)return toast('有较旧的读数或保护记录发生变化，请先核对');
     const raw=L.backup(data);
     try{localStorage.setItem(undo,prior);localStorage.setItem(key,raw)}
     catch{toast('本机空间不足，未写入新盘点');return}

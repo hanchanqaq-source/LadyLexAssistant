@@ -54,6 +54,18 @@ const executablePath=process.env.LEX_BROWSER||['C:/Program Files (x86)/Microsoft
       assert.equal(after.port.daily.mail,false);assert.equal(after.port.cap,0)
       assert.equal(after.port.ships.length,8)
       assert.deepEqual(after.selected,['exercise'])
+      await page.evaluate(raw=>{
+        const a=Lex.restore(raw)
+        a.port.ships[0].lock='copy'
+        a.port.gearLocks['F-4B']='open'
+        window.onPortFile(Lex.backup(a))
+      },file)
+      await layout('protection preview')
+      assert.match(await page.locator('dialog').innerText(),/锁定舰船.*胡德/)
+      await modal('applyPort')
+      assert.equal((await state()).port.ships[0].lock,'main')
+      assert.equal((await state()).port.gearLocks['F-4B'],'locked')
+      await modal('close')
       await act('reviewHull')
       await select('review-filter','main')
       assert.match(await page.locator('#review-rows').innerText(),/胡德/)

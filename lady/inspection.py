@@ -10,10 +10,21 @@ STOCK=re.compile(RULE['stock'])
 RATIO=re.compile(RULE['ratio'])
 RIGHT=re.compile(RULE['right'])
 FOOTER=re.compile(RULE['battleFooter'])
+YARDS={'shipStock':'建造','gearStock':'开发'}
 
 
 class TourPaused(ValueError):
     pass
+
+
+def _row_index(y,first):
+    return next((i for i in range(4) if abs(y-first-211*i)<42),None)
+
+
+def _slot(t,x,y):
+    if not (1185<x<1820 and 99<y<186 and re.fullmatch('[0-9]{1,6}',t)):
+        return None
+    return next((i for i in range(3) if abs(x-1319-210*i)<60),-1)
 
 
 def _rows(frame,kind=''):
@@ -31,6 +42,10 @@ def _rows(frame,kind=''):
             if (kind=='battle' and 15<x*1920/w<105 and 956<y*1080/h<1032
                     and r['score']>=.86 and FOOTER.fullmatch(t)):
                 continue
+            # Station headings only. The route touches tabs and the back arrow only.
+            if (kind in YARDS and t=='点击开始'+YARDS[kind] and r['score']>=.86
+                    and 1380<x*1920/w<1550 and _row_index(y*1080/h,232) is not None):
+                continue
             raise TourPaused('画面变化或出现弹窗，已停止检查')
         out.append((t,x*1920/w,y*1080/h,r))
     return out
@@ -45,6 +60,31 @@ def _match(rows,kind):
                 return False
         return True
 
+    if kind in ('menu','submenu','openSidebar'):
+        if not all(group(k) for k in ('home','top','menu')):
+            return False
+        if any(t in ('资源产量','任务目标','开始建造','开始开发') for t,_,_,_ in rows):
+            return False
+        extra=any(t=='特别船坞' or (t=='建造' and x>475) for t,x,_,_ in rows)
+        return kind in (('submenu','openSidebar') if extra else ('menu','openSidebar')) and (not extra or group('submenu'))
+    if kind in YARDS:
+        if not group('yard'):
+            return False
+        counts=set()
+        buttons=set()
+        for t,x,y,r in rows:
+            slot=_slot(t,x,y)
+            if slot is not None:
+                if slot<0 or slot in counts or r['score']<.86:
+                    return False
+                counts.add(slot)
+            if t.startswith(('开始建造','开始开发')):
+                index=_row_index(y,318)
+                if (t!='开始'+YARDS[kind] or not 1422<x<1608 or r['score']<.86
+                        or index is None or index in buttons):
+                    return False
+                buttons.add(index)
+        return len(counts)==3 and bool(buttons)
     if kind in ('home','stock'):
         if not group('home') or not group('top'):
             return False
@@ -97,6 +137,9 @@ def cleaned(kind,frame):
     for t,x,y,r in rows:
         if kind=='stock':
             keep=t=='资源产量' or (1130<x<1430 and 62<y<339 and RATIO.fullmatch(t))
+        elif kind in YARDS:
+            keep=((y<70 and t in ('建造','解装','开发','废弃')) or _slot(t,x,y) is not None
+                  or t=='开始'+YARDS[kind])
         elif kind=='quests':
             keep=(96<y<934 and ((420<x<645 and not t.isdigit() and t!='奖励') or
                   (1390<x<1822 and (RIGHT.fullmatch(t) or t=='领取奖励')) or
@@ -111,7 +154,7 @@ def cleaned(kind,frame):
     return dict(width=frame['width'],height=frame['height'],lines=lines)
 
 
-def inspect(read,send,pages,report,pause=time.sleep):
+def inspect(read,send,pages,report,pause=time.sleep,*,supplies=False):
     """Recheck the surface immediately before every move. Keep only validated review data."""
     page=read()
     size=(page['width'],page['height'])
@@ -122,13 +165,20 @@ def inspect(read,send,pages,report,pause=time.sleep):
             raise TourPaused('屏幕大小改变，已停止检查')
         return p
 
-    def move(name):
+    def move(name,record=None):
         nonlocal page
         a=action(name,page)
-        if not a or a!=action(name,fresh()):
+        if not a or a!=action(name,again:=fresh()):
             raise TourPaused('未连续确认同一页面，已暂停，请核对游戏画面')
+        if record:
+            def quantities(p):
+                return sorted((_slot(t,x,y),t) for t,x,y,_ in _rows(p,record) if _slot(t,x,y) is not None)
+            if quantities(page)!=quantities(again):
+                raise TourPaused('图纸或快建库存前后不同，请重新检查')
+            pages.append(cleaned(record,again))
         send(*a)
-        pause(2.1 if name=='sail' else 1.55 if name in ('quests','scroll','backFromQuest','backFromBattle') else 1.12)
+        pause(2.1 if name=='sail' else 1.55 if name in ('quests','scroll','backFromQuest','backFromBattle',
+                                                       'enterYard','backFromYard','closeMenu') else 1.12)
         page=fresh()
 
     report('检查母港资源')
@@ -158,4 +208,17 @@ def inspect(read,send,pages,report,pause=time.sleep):
     move('backFromBattle')
     if not action('resources',page):
         raise TourPaused('已读完，请核对是否回到母港')
-    report('已回到母港，等待你核对读数')
+    if supplies:
+        report('核对建造图纸、开发图纸和快建库存')
+        move('openMenu')
+        move('yardPanel')
+        move('enterYard')
+        move('develop','shipStock')
+        move('buildTab','gearStock')
+        move('backFromYard')
+        if action('closeMenu',page):
+            move('closeMenu')
+        if not action('resources',page):
+            raise TourPaused('已读图纸，请确认是否回到母港')
+    else:
+        report('已回到母港，等待你核对读数')

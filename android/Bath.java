@@ -15,7 +15,7 @@ import org.json.JSONObject;
 final class Bath {
     private static final Pattern STOP=Pattern.compile("立即|确认|确定|是否|加速|取消|购买|充值|使用|消耗|支付|付费|钻石|验证码|登录|隐私|聊天|邮件|重连|公告|网络异常|退出|删除|用户协议|不足");
     private static final Pattern BOARD=Pattern.compile("搓背|放弃|放棄|成功|失败|箭头|选择受损");
-    private static final Pattern TIMER=Pattern.compile("([0-9]{2})[:.：]([0-9]{2})[:.：]([0-9]{2})$");
+    private static final Pattern TIMER=Pattern.compile("(?<![0-9])([0-9]{1,2})[:.：]([0-9]{2})[:.：]([0-9]{2})[.。]?$");
     private static final String KEYS="RDLU";
     private static int sx(int v,int width){return Math.round(v*width/1920f);}
     private static int sy(int v,int height){return Math.round(v*height/1080f);}
@@ -326,6 +326,52 @@ final class Bath {
             device.stage("ok".equals(outcome)?"减时10%":"搓背未成功");
             tap(960,634);SystemClock.sleep(1350);fresh();
         }
+    }
+    static JSONObject stock(JSONObject p)throws Exception{
+        int w=p.getInt("width"),h=p.getInt("height");
+        JSONArray lines=p.getJSONArray("lines"),head=new JSONArray();
+        JSONObject[] values=new JSONObject[3];
+        int[] xs={161,369,539};
+        for(int n=0;n<lines.length();n++){
+            JSONObject line=lines.getJSONObject(n);
+            Row r=new Row(line,w,h);
+            if(r.text.matches("选择受损舰船|快速修理|全部入浴|全部修理"))head.put(line);
+            if(r.x<=116||r.x>=692||r.y<=130||r.y>=189||!r.text.matches("[0-9]{1,7}"))continue;
+            int slot=-1;
+            for(int j=0;j<3;j++)if(Math.abs(r.x-xs[j])<=48)slot=j;
+            if(slot<0||values[slot]!=null||r.score<.84)throw new IllegalStateException("快修库存读数不清");
+            values[slot]=line;
+        }
+        if(head.length()!=4)throw new IllegalStateException("请核对快修库存页");
+        for(JSONObject v:values){
+            if(v==null)throw new IllegalStateException("缺少快修库存读数");
+            head.put(v);
+        }
+        return new JSONObject().put("width",w).put("height",h).put("lines",head);
+    }
+    void inspectStock(JSONArray pages)throws Exception{
+        try{
+            device.stage("核对快修库存");
+            fresh();step("port");step("dock");step("choose");
+            String state=panel(page,image);
+            if(!"empty".equals(state)&&!"normal".equals(state))
+                throw new IllegalStateException("未确认快修库存页");
+            JSONObject first=stock(page);
+            fresh();
+            if(!state.equals(panel(page,image)))throw new IllegalStateException("受损名单已变化");
+            JSONObject again=stock(page);
+            for(int i=4;i<7;i++){
+                String before=first.getJSONArray("lines").getJSONObject(i).getString("text");
+                if(!before.equals(again.getJSONArray("lines").getJSONObject(i).getString("text")))
+                    throw new IllegalStateException("库存前后不一致，请重新识别");
+            }
+            pages.put(again);
+            if(!"empty".equals(state))
+                throw new IllegalStateException("已读到库存和受损舰船，停在名单页，没有提交修理");
+            step("close");step("leaveRoom");
+            if(lineup(page))step("leaveDock");
+            if(inspection.action("quests",page)==null)throw new IllegalStateException("请核对是否回到母港");
+        }finally{if(image!=null)image.recycle();}
     }
     void run()throws Exception{
         try{

@@ -29,6 +29,28 @@ public final class Check extends Instrumentation {
         hit(p,"特定用户名",42,20);
         if(i.action("resources",p)[0]!=997||i.action("quests",p)[0]!=1358||
             i.action("scroll",p)!=null||i.action("claim",p)!=null)throw new AssertionError("tour ports");
+        JSONObject side=new JSONObject(p.toString());
+        hit(side,"商城",100,63);hit(side,"活动",102,208);hit(side,"建造",102,345);
+        hit(side,"图鉴",100,619);hit(side,"好友",100,762);
+        if(i.action("yardPanel",side)[0]!=152||i.action("enterYard",side)!=null)
+            throw new AssertionError("inventory sidebar");
+        hit(side,"建造",730,375);hit(side,"特别船坞",696,488);
+        if(i.action("enterYard",side)[0]!=780||i.action("yardPanel",side)!=null||
+            i.action("closeMenu",side)[0]!=73)throw new AssertionError("inventory submenu");
+        for(String op:new String[]{"建造","开发"}){
+            JSONObject yard=new JSONObject().put("width",1920).put("height",1080).put("lines",new JSONArray());
+            int x=300;
+            for(String tab:new String[]{"建造","解装","开发","废弃"}){hit(yard,tab,x,20);x+=248;}
+            hit(yard,"32",1318,122);hit(yard,"14",1530,128);hit(yard,"270",1738,121);
+            hit(yard,"点击开始"+op,1464,232);hit(yard,"开始"+op,1506,320);hit(yard,"未开放",1516,692);
+            boolean build=op.equals("建造");
+            String step=build?"develop":"buildTab";
+            if(i.action(step,yard)[0]!=(build?837:343)||i.action(build?"buildTab":"develop",yard)!=null||
+               i.action("startBuild",yard)!=null||i.cleaned(build?"shipStock":"gearStock",yard).getJSONArray("lines").length()!=8)
+                throw new AssertionError("read inventory only");
+            hit(yard,"点击开始"+op,802,460);
+            if(i.action(step,yard)!=null)throw new AssertionError("misplaced station prompt");
+        }
         hit(p,"资源产量",960,94);
         for(int n=0;n<4;n++)hit(p,"52607/61000",1216,86+60*n);
         if(i.action("resources",p)!=null||i.action("closeResources",p)==null||
@@ -98,8 +120,13 @@ public final class Check extends Instrumentation {
         hit(pool,"1号浴场",80,198);hit(pool,"2号浴场",80,312);
         hit(pool,"00:15:00",776,595);
         JSONObject after=new JSONObject(pool.toString());
-        hit(after,"01:03:04",323,713);
+        hit(after,"01:03:04.",323,713);
         if(Bath.eligible(Arrays.asList(pool),after).size()!=1)throw new AssertionError("new occupants");
+        JSONObject same=new JSONObject(pool.toString());
+        hit(same,"1:03:03",323,712);
+        if(!Bath.eligible(Arrays.asList(after),same).isEmpty())throw new AssertionError("punctuated timer is not new");
+        hit(same,"01:05:01.2",710,712);
+        if(Bath.targets(same).size()!=2)throw new AssertionError("fractional timer");
         hit(after,"确认",570,421);
         if(Bath.targets(after).size()!=0)throw new AssertionError("bath popup");
         JSONObject page=new JSONObject(pool.toString());
@@ -132,6 +159,10 @@ public final class Check extends Instrumentation {
             if(Bath.panel(list,b)!=null)throw new AssertionError("unknown quick switch");
             p.setColor(Color.rgb(194,194,196));c.drawRect(872,165,952,198,p);
             if(!"normal".equals(Bath.panel(list,b))||Bath.dismiss(list,b)!=null)throw new AssertionError("no closing on injured ships");
+            hit(list,"61000",163,152);hit(list,"77000",364,155);hit(list,"87",536,154);
+            JSONArray strip=Bath.stock(list).getJSONArray("lines");
+            if(strip.length()!=7||strip.toString().contains("耗时")||
+                !"87".equals(strip.getJSONObject(6).getString("text")))throw new AssertionError("read fast inventory");
             list.getJSONArray("lines").remove(5);list.getJSONArray("lines").remove(4);
             if(!"empty".equals(Bath.panel(list,b))||Bath.dismiss(list,b)==null)throw new AssertionError("empty close");
         }finally{b.recycle();}

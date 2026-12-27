@@ -9,6 +9,10 @@ from lady import native
 class NativeTest(unittest.TestCase):
     def test_tour_can_only_start_from_a_fixed_confirmed_request(self):
         self.assertEqual(native.parse({'cmd':'tour','confirmed':True}),'tour')
+        self.assertEqual(native.parse({'cmd':'supplies','confirmed':True}),'supplies')
+        for params in [{},{'confirmed':1},{'confirmed':True,'click':'build'},{'confirmed':True,'plan':{}}]:
+            with self.assertRaises(ValueError):
+                native.parse({'cmd':'supplies',**params})
         for raw in [{'cmd':'tour'},{'cmd':'tour','confirmed':1},{'cmd':'tour','confirmed':False},
                     {'cmd':'tour','confirmed':True,'x':7},{'cmd':'tour','confirmed':True,'plan':{}}]:
             with self.assertRaises(ValueError):

@@ -33,6 +33,18 @@ final class Inspection {
             x=a*1920.0/w;y=b*1080.0/h;
         }
     }
+    private static String yardType(String kind){
+        return kind.equals("shipStock")?"建造":kind.equals("gearStock")?"开发":null;
+    }
+    private static int rowIndex(double y,int first){
+        for(int i=0;i<4;i++)if(Math.abs(y-first-211*i)<42)return i;
+        return -1;
+    }
+    private static int slot(Line r){
+        if(!(r.x>1185&&r.x<1820&&r.y>99&&r.y<186&&r.text.matches("[0-9]{1,6}")))return -1;
+        for(int i=0;i<3;i++)if(Math.abs(r.x-1319-210*i)<60)return i;
+        return -2;
+    }
     private List<Line> rows(JSONObject p,String kind)throws Exception{
         int w=p.getInt("width"),h=p.getInt("height");
         JSONArray data=p.getJSONArray("lines");
@@ -44,6 +56,8 @@ final class Inspection {
             if(stop.matcher(r.text).find()){
                 if(kind.equals("battle")&&r.x>15&&r.x<105&&r.y>956&&r.y<1032&&r.score>=.86&&
                     battleFooter.matcher(r.text).matches())continue;
+                if(yardType(kind)!=null&&r.text.equals("点击开始"+yardType(kind))&&r.score>=.86&&
+                    r.x>1380&&r.x<1550&&rowIndex(r.y,232)>=0)continue;
                 throw new IllegalArgumentException("画面变化或出现弹窗，已停止检查");
             }
             out.add(r);
@@ -70,6 +84,29 @@ final class Inspection {
         return r.x>1130&&r.x<1430&&r.y>62&&r.y<339&&ratio.matcher(r.text).matches();
     }
     private boolean match(List<Line> rows,String kind)throws Exception{
+        if(kind.equals("menu")||kind.equals("submenu")||kind.equals("openSidebar")){
+            if(!group(rows,"home")||!group(rows,"top")||!group(rows,"menu"))return false;
+            boolean extra=false;
+            for(Line r:rows){
+                if(r.text.matches("资源产量|任务目标|开始建造|开始开发"))return false;
+                if(r.text.equals("特别船坞")||r.text.equals("建造")&&r.x>475)extra=true;
+            }
+            return extra?!kind.equals("menu")&&group(rows,"submenu"):!kind.equals("submenu");
+        }
+        if(yardType(kind)!=null){
+            if(!group(rows,"yard"))return false;
+            Set<Integer> counts=new HashSet<>(),buttons=new HashSet<>();
+            for(Line r:rows){
+                int s=slot(r);
+                if(s!= -1&&(s<0||r.score<.86||!counts.add(s)))return false;
+                if(r.text.startsWith("开始建造")||r.text.startsWith("开始开发")){
+                    int i=rowIndex(r.y,318);
+                    if(!r.text.equals("开始"+yardType(kind))||r.x<=1422||r.x>=1608||
+                        r.score<.86||i<0||!buttons.add(i))return false;
+                }
+            }
+            return counts.size()==3&&!buttons.isEmpty();
+        }
         if(kind.equals("home")||kind.equals("stock")){
             if(!group(rows,"home")||!group(rows,"top"))return false;
             boolean title=false,menu=false;
@@ -131,6 +168,7 @@ final class Inspection {
             double x=r.x,y=r.y;
             boolean keep=false;
             if(kind.equals("stock"))keep=t.equals("资源产量")||balance(r);
+            if(yardType(kind)!=null)keep=y<70&&t.matches("建造|解装|开发|废弃")||slot(r)>=0||t.equals("开始"+yardType(kind));
             if(kind.equals("quests"))keep=y>96&&y<934&&(
                 x>420&&x<645&&!t.matches("[0-9]+")&&!t.equals("奖励")||
                 x>1390&&x<1822&&(right.matcher(t).matches()||t.equals("领取奖励"))||
@@ -156,13 +194,37 @@ final class Inspection {
             return result;
         }finally{b.recycle();}
     }
-    private void step(String name)throws Exception{
+    private String[] quantities(JSONObject p,String kind)throws Exception{
+        String[] counts=new String[3];
+        for(Line r:rows(p,kind)){
+            int s=slot(r);
+            if(s>=0)counts[s]=r.text;
+        }
+        return counts;
+    }
+    private void step(String name)throws Exception{step(name,null,null);}
+    private void step(String name,String record,JSONArray pages)throws Exception{
         int[] m=action(name,current);
-        if(m==null||!Arrays.equals(m,action(name,fresh())))throw new IllegalStateException("未连续确认同一页面，已暂停检查");
+        JSONObject again;
+        if(m==null||!Arrays.equals(m,action(name,again=fresh())))throw new IllegalStateException("未连续确认同一页面，已暂停检查");
+        if(record!=null){
+            if(!Arrays.equals(quantities(current,record),quantities(again,record)))
+                throw new IllegalStateException("图纸或快建库存前后不同，请重新检查");
+            pages.put(cleaned(record,again));
+        }
         boolean ok=m.length==2?device.move(m[0],m[1],m[0],m[1],0):device.move(m[0],m[1],m[2],m[3],m[4]);
         if(!ok)throw new IllegalStateException("导航被中断，已停止检查");
-        SystemClock.sleep(name.equals("sail")?2100:name.matches("quests|scroll|backFromQuest|backFromBattle")?1550:1120);
+        SystemClock.sleep(name.equals("sail")?2100:name.matches("quests|scroll|backFromQuest|backFromBattle|enterYard|backFromYard|closeMenu")?1550:1120);
         current=fresh();
+    }
+    void yard(JSONArray pages)throws Exception{
+        device.stage("建造、开发图纸与快建");
+        step("openMenu");step("yardPanel");step("enterYard");
+        step("develop","shipStock",pages);
+        step("buildTab","gearStock",pages);
+        step("backFromYard");
+        if(action("closeMenu",current)!=null)step("closeMenu");
+        if(action("resources",current)==null)throw new IllegalStateException("已读图纸，请确认是否回到母港");
     }
     void run(Vision v,Vision.Device d,JSONArray pages)throws Exception{
         vision=v;device=d;

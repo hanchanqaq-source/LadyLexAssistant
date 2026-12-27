@@ -20,6 +20,21 @@ window.PortFile=(function(L,H){
       return keys;
     }
     const previous=unique(p.ships),fresh=unique(src.ships);
+    const warnings=[];
+    for(const area of ['ships','gear']){
+      if(p.seen[area]>seen[area])warnings.push('本机'+(area==='ships'?'舰船':'装备')+'记录较新');
+    }
+    const missing=[],lower=[];
+    for(const [key,old] of previous){
+      if(!old)continue;
+      const row=fresh.get(key);
+      if(!row)missing.push(old.name);
+      else if(old.level>row.level)lower.push(row.name);
+    }
+    const unprotected=Object.keys(p.gearLocks).filter(name=>p.gearLocks[name]==='locked'&&src.gearLocks[name]!=='locked');
+    for(const [text,names] of [['锁定舰船缺失或不再唯一',missing],['等级降低',lower],['未保留装备锁定记录',unprotected]]){
+      if(names.length)warnings.push(text+' · '+names.slice(0,3).join('、')+(names.length>3?' 等 '+names.length+' 项':''));
+    }
     p.ships=src.ships.map(v=>{
       const key=identity(v),old=fresh.get(key)&&previous.get(key);
       const ship={name:v.name,type:v.type,lock:v.lock||'unknown',refit:v.refit||'unknown',
@@ -112,7 +127,7 @@ window.PortFile=(function(L,H){
     p.returns=[...returned.values()].sort((a,b)=>b.at-a.at).slice(0,150);
     if(src.cores.every(v=>v!==null)&&src.cores.every((v,i)=>v===p.cores[i])&&src.coreDate)p.coreDate=src.coreDate;
     H.read(p);
-    return {ships,gear,changes,tasks,at:Math.min(seen.ships,seen.gear),data};
+    return {ships,gear,changes,tasks,warnings,at:Math.min(seen.ships,seen.gear),data};
   }
   return {preview};
 })(window.Lex,window.Harbor);

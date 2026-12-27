@@ -36,9 +36,70 @@ FIRST=quests('首轮')
 DAY=quests('日常任务')
 WEEK=quests('周常任务')
 EVENT=quests('限时任务',False)
+YARD=screen(('建造',298,15),('解装',548,21),('开发',788,15),('废弃',1040,21),
+            ('28',1320,125),('16',1532,127),('100',1740,121))
+SHIP=extend(YARD,('点击开始建造',1464,226),('开始建造',1504,309),('测试账户',311,220))
+GEAR=extend(YARD,('点击开始开发',1464,240),('开始开发',1506,325),('未开放',1516,692))
+MENU=extend(PORT,('商城',100,63),('活动',102,208),('建造',102,345),('图鉴',100,619),('好友',100,762))
+SUB=extend(MENU,('建造',730,375),('特别船坞',696,488))
 
 
 class InspectionTests(unittest.TestCase):
+    def test_extended_route_only_reads_inventory_tabs_then_returns(self):
+        self.assertIsNone(action('enterYard',MENU))
+        self.assertIsNone(action('yardPanel',SUB))
+        self.assertIsNone(action('closeMenu',PORT))
+        self.assertIsNone(action('yardPanel',extend(MENU,('特别船坞',696,488))))
+        self.assertIsNone(action('enterYard',extend(SUB,('登录',310,516))))
+        base=[PORT,STOCK,PORT,FIRST,DAY,DAY,WEEK,WEEK,EVENT,PORT,SEA,BATTLE,PORT]
+        for last in ([SUB,PORT],[MENU,PORT],[PORT]):
+            frames=base+[MENU,SUB,SHIP,GEAR,SHIP]+last
+            calls=[];pages=[]
+            inspect(lambda:frames[len(calls)],lambda *a:calls.append(a),pages,lambda m:None,
+                    pause=lambda _:None,supplies=True)
+            self.assertEqual(len(pages),7)
+            self.assertEqual([c[1:] for c in calls[12:18]],
+                             [(86,975),(152,363),(780,397),(837,46),(343,46),(61,57)])
+            self.assertEqual(len(calls),17+len(last))
+            if len(last)==2:self.assertEqual(calls[-1][1:],(73,988))
+        for wrong in [extend(SHIP,('购买',718,385)),GEAR,extend(SHIP,('开始建造',1504,309))]:
+            frames=base+[MENU,SUB,wrong]
+            calls=[];pages=[]
+            with self.assertRaises(TourPaused):
+                inspect(lambda:frames[len(calls)],lambda *a:calls.append(a),pages,lambda m:None,
+                        pause=lambda _:None,supplies=True)
+            self.assertEqual(len(pages),5)
+            self.assertEqual(len(calls),15)
+        changed=copy.deepcopy(SHIP)
+        changed['lines'][4]['text']='27'
+        calls=[];pages=[]
+        frames=iter([f for f in base+[MENU,SUB] for _ in range(2)]+[SHIP,changed])
+        with self.assertRaisesRegex(TourPaused,'前后不同'):
+            inspect(lambda:next(frames),lambda *a:calls.append(a),pages,lambda m:None,
+                    pause=lambda _:None,supplies=True)
+        self.assertEqual(len(pages),5)
+        self.assertEqual(len(calls),15)
+
+    def test_yard_inventory_is_read_only_and_excludes_unrelated_labels(self):
+        self.assertEqual(action('develop',SHIP),('tap',837,46))
+        self.assertEqual(action('buildTab',GEAR),('tap',343,46))
+        self.assertEqual(action('backFromYard',SHIP),('tap',61,57))
+        self.assertIsNone(action('develop',GEAR))
+        self.assertIsNone(action('buildTab',SHIP))
+        self.assertIsNone(action('startBuild',SHIP))
+        for label,frame in [('shipStock',SHIP),('gearStock',GEAR)]:
+            review=cleaned(label,frame)
+            self.assertEqual(len(review['lines']),8)
+            self.assertNotIn('测试账户',str(review))
+            self.assertNotIn('未开放',str(review))
+            self.assertNotIn('点击开始',str(review))
+        for item in [('是否购买',633,529),('点击开始建造',684,480),('点击开始开发',1464,432),
+                     ('开始开发',1506,538),('开始建造',600,530),('开始建造',1504,309),
+                     ('点击开始建造',1464,432,.61),('101',1753,127),('钻石',1104,507)]:
+            self.assertIsNone(action('develop',extend(SHIP,item)),item)
+        self.assertIsNone(action('develop',YARD))
+        self.assertIsNone(action('quests',extend(PORT,('点击开始建造',1464,226))))
+
     def test_campaign_footer_is_only_an_explanation_on_confirmed_battle_page(self):
         line='战役中获得B胜及以上结算评分将消耗战役挑战次数以及获得奖励'
         self.assertEqual(action('backFromBattle',extend(BATTLE,(line,52,988))),('tap',61,57))

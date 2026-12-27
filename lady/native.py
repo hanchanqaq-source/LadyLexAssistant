@@ -4,7 +4,7 @@ from . import device
 from .plan import compile_plan
 
 SCHEMA = {'status':set(),'open':set(),'check':set(),'scan':set(),'tour':{'confirmed'},'exit':{'confirmed'},
-          'preview':{'plan'},'run':{'plan','confirmed'}}
+          'supplies':{'confirmed'},'preview':{'plan'},'run':{'plan','confirmed'}}
 
 
 def parse(data):
@@ -63,6 +63,8 @@ def dispatch(data,emit):
         emit('recognition',engine.scan())
     elif cmd=='tour':
         engine.tour(emit)
+    elif cmd=='supplies':
+        engine.tour(emit,supplies=True)
     elif cmd=='check':
         guard=engine.Guard()
         ok=engine.check_port(engine.connect(guard),guard)

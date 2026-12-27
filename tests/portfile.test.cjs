@@ -13,6 +13,20 @@ function file(){
  p.expected={ships:1,gear:6};p.seen={ships:t,gear:t}
  return Lex.backup(s)
 }
+test('warns before a snapshot hides a protected hull or equipment, lowers a level, or replaces newer readings',()=>{
+  const dest=Lex.restore(file()),before=Lex.backup(dest),src=Lex.restore(file())
+  assert.deepEqual(PortFile.preview(dest,file(),t).warnings,[])
+  src.port.seen.gear=t-60000
+  src.port.ships[0].level=13
+  src.port.gearLocks['F-4B']='open'
+  const check=()=>PortFile.preview(dest,Lex.backup(src),t).warnings.join(' ')
+  assert.match(check(),/较新/)
+  assert.match(check(),/等级.*胡德/)
+  assert.match(check(),/装备.*F-4B/)
+  src.port.ships[0].lock='copy'
+  assert.match(check(),/锁定舰船.*胡德/)
+  assert.equal(Lex.backup(dest),before)
+})
 test('only live timers and current attempt counters enter a port file, intent and fast budget stay local',()=>{
   const s=Lex.restore(file()),dest=Lex.create()
   s.port.limits={battle:5,exercise:2}

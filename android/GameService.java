@@ -40,7 +40,7 @@ public final class GameService extends AccessibilityService implements Main.Link
     }
     @Override public boolean busy(){return current!=null;}
     @Override public void start(String type,JSONObject plan)throws Exception{
-        if(current!=null||Main.service!=this||!("run".equals(type)||"scan".equals(type)||"tour".equals(type)))throw new IllegalStateException();
+        if(current!=null||Main.service!=this||!("run".equals(type)||"scan".equals(type)||"tour".equals(type)||"supplies".equals(type)))throw new IllegalStateException();
         if(!Main.verified(getPackageManager(),Main.GAME,Main.GAME_CERT))throw new IllegalStateException();
         final boolean tasks="run".equals(type);
         if(!tasks&&plan.length()!=0)throw new IllegalArgumentException();
@@ -143,7 +143,7 @@ public final class GameService extends AccessibilityService implements Main.Link
     }
 
     private final class Session implements Runnable,Vision.Device {
-        final boolean read,tour;
+        final boolean read,tour,supplies;
         final int budget;
         final long startAt,untilTime;
         final List<Jobs.Job> jobs;
@@ -161,7 +161,8 @@ public final class GameService extends AccessibilityService implements Main.Link
         Session(String type,List<Jobs.Job> jobs,int budget,JSONObject rotation,int minutes){
             sessionMinutes=minutes;
             expires=now()+minutes*60000L;
-            read="scan".equals(type);tour="tour".equals(type);this.jobs=jobs;this.budget=budget;
+            read="scan".equals(type);supplies="supplies".equals(type);tour=supplies||"tour".equals(type);
+            this.jobs=jobs;this.budget=budget;
             startAt=rotation==null?0:rotation.optLong("startAt");
             untilTime=rotation==null?Long.MAX_VALUE:rotation.optLong("until");
             long currentTime=System.currentTimeMillis();
@@ -280,7 +281,12 @@ public final class GameService extends AccessibilityService implements Main.Link
                 try(Vision v=new Vision(GameService.this,this,budget)){
                     if(read)collect(v,pages);
                     else if(tour){
-                        new Inspection(GameService.this).run(v,this,pages);
+                        Inspection inspector=new Inspection(GameService.this);
+                        inspector.run(v,this,pages);
+                        if(supplies){
+                            inspector.yard(pages);
+                            new Bath(GameService.this,v,this).inspectStock(pages);
+                        }
                         if(live()){reopen=true;stop("已回到母港");}
                     }
                     else{

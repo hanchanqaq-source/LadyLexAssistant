@@ -37,6 +37,7 @@
       <div class="stack"><b>先看港区资源</b><span>查看燃料、弹药、钢材和铝材的精确数量。</span>
       <b>读日常、周常和限时</b><span>每类最多翻 4 页。合并重复的任务，读不清的留给你核对。</span>
       <b>查看五种核心和战役次数</b><span>完成后返回母港。保存前可以取消勾选。</span></div>
+      ${ready?check('id="tourStock"',false,'顺便查看舰船蓝图、装备蓝图、快建和快修库存','consent')+note('加查库存会打开建造、开发和浴场页面。不会启动建造、开发或修理。若受损名单不为空，将停在名单上。'):''}
       ${note('仅自动切页和滑动，不领奖、不出战、不建造。自动操作有账号风险，遇到异常请立即停止。','ShieldAlert','warm')}
       ${ready?check('id="tourAgree"',false,'允许本轮在游戏前台读屏、点击和翻页','consent'):needAccess()}`,
       act('backSheet','返回','','btn secondary')+(ready?act('beginTour','开始检查','ListChecks','btn primary'):''));
@@ -46,8 +47,9 @@
     if(V.busy)return toast('上一项操作正在进行');
     if(!win&&!connected())return tour();
     if(!$('tourAgree')?.checked)return toast('请先确认本轮翻页检查');
-    if(win){close();request('tour',{confirmed:true});log();return}
-    if(android.startLocal(JSON.stringify({type:'tour',confirmed:true,plan:{}})))UI.backSheet();
+    const type=$('tourStock')?.checked?'supplies':'tour';
+    if(win){close();request(type,{confirmed:true});log();return}
+    if(android.startLocal(JSON.stringify({type,confirmed:true,plan:{}})))UI.backSheet();
     else toast('未能开始检查，请核对游戏和联动服务');
   });
   action('beginScan',()=>{
@@ -88,7 +90,7 @@
     if(V.busy&&cmd!=='stop')return toast('上一项操作正在进行');
     if(cmd!=='stop'){
       V.busy=cmd;
-      if(cmd!=='status')addLog({check:'只读检查母港',scan:'正在识别当前游戏画面',tour:'检查母港资源和任务',run:'准备执行任务',open:'正在打开游戏',exit:'请求退出游戏'}[cmd]||'检查设备');
+      if(cmd!=='status')addLog({check:'只读检查母港',scan:'正在识别当前游戏画面',tour:'检查母港资源和任务',supplies:'检查日常和道具库存',run:'准备执行任务',open:'正在打开游戏',exit:'请求退出游戏'}[cmd]||'检查设备');
     }
     win.postMessage({cmd,...body});dock();
   }
@@ -97,7 +99,7 @@
     if(type==='receipt'){
       if(V.busy==='run')window.onLadyReceipt(text);
     }else if(type==='recognition'){
-      if(V.busy==='scan'||V.busy==='tour')UI.showScan(text);
+      if(['scan','tour','supplies'].includes(V.busy))UI.showScan(text);
     }else if(type==='device'){
       V.device=text;
       if(V.device.state!=='front')V.ready=false;

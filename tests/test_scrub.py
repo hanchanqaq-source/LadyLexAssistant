@@ -92,6 +92,10 @@ class ScrubTest(unittest.TestCase):
             self.assertEqual(scrub.targets(bad),[])
         self.assertEqual(scrub.targets(room(one,one)),[])
         self.assertEqual(scrub.targets(game(one)),[])
+        for t in ('01:45:12.','01:45:12。','01.45.12','1:44:25.','0:44:25'):
+            self.assertEqual(scrub.targets(room((t,298,720,160,.918))),[(375,889)])
+        for t in ('01:45:12.5','01:45:12..','01:45:12?','01:45:12.购买','01:60:12.','01:45:6.','001:45:12'):
+            self.assertEqual(scrub.targets(room((t,298,720,160,.918))),[])
 
     def test_only_a_verified_success_not_a_passive_countdown_counts(self):
         def result(*extra):

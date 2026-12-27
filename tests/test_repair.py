@@ -29,6 +29,35 @@ PORT=frame(('任务',1328,998,64,.98),('船坞',1540,996,71,.98),('出征',1814,
 LINE=frame(('编队',296,23,98,.99),('补给',548,23,98,.99),('装备',792,23,98,.99),
            ('修理舰船',1706,27,141,.99),('第一舰队',1082,145,128,.97),('火力',224,810,70,.99))
 class RepairTests(unittest.TestCase):
+    def test_supply_scan_retains_only_the_header_and_never_starts_a_repair(self):
+        data=[('61237',166,170,90,.99),('72123',365,174,90,.99),('1368',540,171,91,.99)]
+        pic=screen()
+        for empty in (True,False):
+            page=selector(*data,*([] if empty else HULL))
+            seq=[PORT,PORT,LINE,LINE,room(),room(),page,page]
+            if empty:seq.extend([page,room(),room(),LINE,LINE,PORT])
+            taps=[];pages=[]
+            def scan():
+                repair.inspect_stock(lambda:(seq.pop(0),pic),lambda *a:taps.append(a),pages,lambda m:None,pause=lambda x:None)
+            with patch('lady.repair.scrub.play') as play:
+                if empty:scan()
+                else:
+                    with self.assertRaisesRegex(repair.inspection.TourPaused,'受损'):
+                        scan()
+                play.assert_not_called()
+            self.assertEqual(len(taps),6 if empty else 3)
+            self.assertNotIn(('tap',1340,182),taps)
+            self.assertEqual(len(pages),1)
+            self.assertEqual({r['text']for r in pages[0]['lines']},{'快速修理','全部入浴','全部修理','选择受损舰船','61237','72123','1368'})
+            self.assertFalse(seq)
+    def test_inventory_disagreement_cannot_change_plan_or_report_stock(self):
+        data=[('600',163,173,70,.99),('300',364,171,70,.99)]
+        pages=[];taps=[]
+        seq=[PORT,PORT,LINE,LINE,room(),room(),selector(*data,('77',540,171,50,.99)),selector(*data,('70',540,171,50,.99))]
+        with self.assertRaises(repair.inspection.TourPaused):
+            repair.inspect_stock(lambda:(seq.pop(0),screen()),lambda *a:taps.append(a),pages,lambda m:None,pause=lambda x:None)
+        self.assertEqual(len(taps),3)
+        self.assertEqual(pages,[])
     def test_must_see_the_close_cross_and_empty_list(self):
         img=screen()
         self.assertEqual(repair.dismiss(selector(),img),(1835,96))
