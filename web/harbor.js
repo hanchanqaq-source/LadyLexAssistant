@@ -4,7 +4,7 @@ window.Harbor=(function(C,G){
   const cores=Object.keys(G.cores);
   const materials=['燃料','弹药','钢材','铝材'];
   const resources=['自动','综合',...materials,'快修','快建','建造图纸','开发图纸'];
-  const classes=['未指定','驱逐','轻巡','重巡','战巡','战列','航母','轻母','装母','潜艇','航战','重炮','补给','导驱','导巡','防驱','导战','其他'];
+  const classes=['未指定','驱逐','轻巡','重巡','战巡','战列','航母','轻母','装母','潜艇','航战','重炮','补给','导驱','导巡','防驱','导战','炮潜','航巡','防巡','雷巡','大巡','导潜','防战','其他'];
   const mapCodes=C.maps.map(x=>x.code);
   const areas={stocks:'资源与道具',cores:'改造核心',maps:'海域进度',expedition:'远征',ships:'舰船',gear:'装备仓库',repair:'入浴修理',daily:'日常与周常',events:'限时任务',shop:'兑换商店',decisive:'舰队决战'};
   const daily={sign:false,mail:false,friend:false,develop:false,enhance:false,cook:false,shop:false};

@@ -187,17 +187,21 @@ def expedition_items():
     return items
 
 
-def ship_names():
+def ship_names(retro=False):
     types=dict(ap='补给',av='装母',bb='战列',bbg='导战',bbv='航战',bc='战巡',bm='重炮',ca='重巡',
-               cg='导巡',cl='轻巡',cv='航母',cvl='轻母',dd='驱逐',ddg='导驱',ddgaa='防驱',ss='潜艇')
+               cg='导巡',cl='轻巡',cv='航母',cvl='轻母',dd='驱逐',ddg='导驱',ddgaa='防驱',ss='潜艇',
+               sc='炮潜',cav='航巡',cgaa='防巡',clt='雷巡',cbg='大巡',ssg='导潜',bbgaa='防战')
     names={}
     for t in read('舰娘图鉴').xpath('.//table[not(.//table)]'):
         pics=t.xpath('.//img/@src')
         titles=t.xpath('.//a/@title')
         if not pics or not titles or 'No. ' not in text(t):continue
-        # The first card is the base hull. After retrofit its class may change.
+        # Separate ordinary 1xxx conversions from the 8xxx special cards.
+        number=int(re.search(r'No\. (\d+)',text(t))[1])
+        if retro and not 1000<number<2000:
+            continue
         names.setdefault(titles[0],types.get(Path(pics[-1]).stem,'其他'))
-    if len(names)<600:raise ValueError('Check ship index layout')
+    if len(names)<(230 if retro else 600):raise ValueError('Check ship index layout')
     return names
 
 
@@ -217,7 +221,7 @@ def build():
     chests = next(rows(t)[1:] for t in battle.xpath('.//table') if '随机舰娘箱列表' in text(t)[:23])
     data = dict(updated=date.today().isoformat(), chapters=CHAPTERS, fields=FIELDS,
                 maps=parse_maps(), shop=shop(), gear=gear(), expeditions=expeditions(), chests=chests,
-                expeditionItems=expedition_items(),shipNames=ship_names(),refits=retrofit_costs(),
+                expeditionItems=expedition_items(),shipNames=ship_names(),retros=ship_names(True),refits=retrofit_costs(),
                 sources=SOURCES, credit='舰R百科贡献者 · 数据摘取及重组 · CC BY-NC-SA 4.0',
                 license='https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh-hans')
     if len(data['maps']) < 43 or len(data['gear']) < 600 or len(data['shop']) < 300:

@@ -68,7 +68,9 @@
       `<div class="row filters">${search('chest-query',V.chest,'搜 MK6、早春、穿甲弹…')}${select('chest-stage',['全部',...G.stages.map((n,i)=>['E'+(i+1),'E'+(i+1)+' '+n])],k,'筛选关卡')}</div>
       ${note('奖励是随机舰娘箱。表中装备由对应舰船携带，不能指定掉落。箱子分组与已核实的装备来源分开展示。')}
       <div id="chest-results">${chestResults()}</div>`)}</div>
-      <aside>${panel(title('选择重打关卡'),
+      <aside>${panel(title('我的决战',act('profile','更新','ScanLine','link')),`<p class="muted">进度 ${S.port.stage||'未核对'} · 磁盘 ${S.port.disks??'未知'} · 本轮快修最多 ${DayPlan.budget(S)} 次</p>
+        <div class="stack">${act('copies','潜艇副本轮换','Ship','btn secondary')}${btn('data-manage="repair"','管理快修预算','Bath','link')}</div>`)}
+        ${panel(title('选择重打关卡'),
         G.stages.map((name,i)=>`<button data-stage="E${i+1}" class="mapbtn ${k==='E'+(i+1)?'sel':''}"><b>E${i+1}</b><span class="fill">${name}</span>${i<3?tag('手动'):i>=4?tag('困难','gold'):tag('普通','blue')}</button>`).join('')+
         (['E1','E2','E3'].includes(k)?note('E1 至 E3 仅提供资料，请手动挑战。'):
         btn('data-edit="decisive" data-from="decisive"','配置 '+(k==='全部'?S.config.decisive.stage:k)+' 决战','Flag','btn primary full')))}
@@ -121,21 +123,28 @@
   action('manageRuns',runs);
   on('click','[data-delrun]',b=>{S.sessions.splice(+b.dataset.delrun,1);refresh();runs()});
   function categories(){
-    return ['全部',...L.uniq(C.shop.filter(r=>r[0]===V.coin).map(r=>r[1]))];
+    return ['全部',...L.uniq(shopRows().filter(r=>r[0]===V.coin).map(r=>r[1]))];
+  }
+  function shopRows(){
+    const ids=Object.keys(S.port.quotes).filter(k=>!L.shopMap.has(k));
+    return [...ids.map(id=>L.listing(S,id)).filter(Boolean),...C.shop.map(r=>L.listing(S,r[0]+'|'+r[2]))];
   }
   function product(row,reason=''){
     const [coin,type,name,price,cap]=row;
     const id=coin+'|'+name,owned=S.owned[id]||0,n=S.wish[id]||0,limit=cap||99;
     const maxed=owned+n>=limit;
+    const inventory=Fitting.count(S,name),at=S.port.quotes[id]?.at;
+    const quote=at&&Date.now()>=at&&Date.now()-at<=7*86400000?' · 已核价 '+L.clock(at).date.slice(5):' · 图鉴标价';
     return `<article class="card product"><div class="row spread"><b>${esc(name)}</b><strong class="price">${ic('Coins',16)}${price}</strong></div>
-      <small>${esc(type==='装备'?L.gearFor(name)?.[0]||type:type)} · ${cap?'限 '+cap:'限额请查游戏'}${owned?' · 已兑 '+owned:''}</small>
+      <small>${esc(type==='装备'?L.gearFor(name)?.[0]||type:type)} · ${cap?'限 '+cap:'限额请查游戏'}${owned?' · 已兑 '+owned:''}${quote}</small>
+      ${inventory.total?tag('已登记 '+inventory.total+' 件 · 闲置 '+inventory.idle+' · 已装备 '+inventory.used,'green'):''}
       ${type==='装备'?'<p>'+esc(L.stats(name)||'属性请看游戏内图鉴')+'</p>':''}${reason?'<p class="why">'+esc(reason)+'</p>':''}
       <div class="row spread tail">${btn('data-owned="'+esc(id)+'"','已兑 '+owned,'Pencil','link subdued')}
       ${btn('data-wish="'+esc(id)+'"'+(maxed?' disabled':''),n?'计划中 × '+n:owned>=limit?'已兑满':'加入计划',maxed?'Check':'Plus','link')}</div></article>`;
   }
   function shopList(){
-    const rows=C.shop.filter(([coin,category,name])=>coin===V.coin&&(V.category==='全部'||V.category===category)&&L.matching(name,V.shopQ));
-    const rec=V.coin==='战利品'&&['全部','装备'].includes(V.category)&&!V.shopQ?L.recommend(S,S.goal):[];
+    const rows=shopRows().filter(([coin,category,name])=>coin===V.coin&&(V.category==='全部'||V.category===category||V.shopQ&&category==='新商品')&&L.matching(name,V.shopQ));
+    const rec=V.coin==='战利品'&&['全部','装备'].includes(V.category)&&!V.shopQ?Fitting.exchange(S,S.goal,V.forShip??-1):[];
     const budget=S.bank[V.coin];
     const ranked=[...rec].sort((a,b)=>Number(b[3]<=budget)-Number(a[3]<=budget));
     return `${ranked.length?'<h3>按「'+esc(S.goal)+'」补缺</h3><div class="cardgrid pair">'+ranked.map(r=>product(r,r[5])).join('')+'</div>':''}
@@ -148,35 +157,37 @@
     return `<div class="highlight budgetbox"><span>计划总计 ${b.cost} ${V.coin}</span><strong>${b.short?'还差 '+b.short:!b.cost?'尚未选择商品':'可兑换 · 余 '+(S.bank[V.coin]-b.cost)}</strong></div>
       ${b.rows.map(r=>`<div class="menurow"><span class="fill"><b>${esc(r.name)}</b><small>${r.price} × ${r.qty} = ${r.price*r.qty}</small></span>
       ${btn('data-lesswish="'+esc(r.id)+'"','','Minus','iconbtn','减少一件')}</div>`).join('')}
-      <p class="muted tail">按已兑换数量扣除限购。这里只做计划，余额、限购和在售状态请在游戏中核对。</p>`;
+      <p class="muted tail">限购按已兑换数量扣除。核对过的标价保留 7 天，过期后回到图鉴价。仅截图收录的过期商品不计合计，请先更新。</p>`;
   }
   function redrawShop(){ $('budget').innerHTML=budget();$('shop-results').innerHTML=shopList() }
   renderers.shop=()=>`<div class="split rightwide shop-layout">
     <div class="shop-browser">${panel(title('兑换商店',link('商店','价格参考')),segment('coin',Object.fromEntries(L.money.map(x=>[x,x])),V.coin)+
       `<div class="row filters">${search('shop-query',V.shopQ,'搜装备或商品名')}${select('category',categories(),V.category,'商品类型')}</div>
-      ${V.coin==='战利品'?'<div class="row gap"><b>我缺</b>'+select('role',Object.keys(G.priorities),S.goal,'配装目标')+'</div>':''}<div id="shop-results">${shopList()}</div>`)}</div>
+      ${V.coin==='战利品'?'<div class="formgrid">'+field('配装需求',select('role',Object.keys(G.priorities),S.goal,'配装目标'))+field('目标舰船',select('shop-for',[[-1,'按全港库存'],...S.port.ships.map((s,i)=>[i,s.name+' · Lv.'+s.level])],V.forShip??-1,'为哪艘舰补装备'))+'</div>':''}<div id="shop-results">${shopList()}</div>`)}</div>
     <aside>${panel(title('兑换计划',tag(V.coin,'gold')),field('持有'+V.coin,num('balance',S.bank[V.coin],999999,0,'余额'))+
-      `<div id="budget">${budget()}</div>`+navButton('ops','loot','查看打捞路线','Route','link'))}</aside></div>`;
+      `<div id="budget">${budget()}</div>`+navButton('ops','loot','查看打捞路线','Route','link'))}
+      ${panel(title('商店与仓库'),`<div class="stack">${act('profile','识别本期标价','ScanLine','btn secondary')}${act('gearStock','查看已登记库存','Boxes','btn secondary')}</div>${note('选择含商品名、货币和单价的商店截图，确认后按本期价格计算。不会购买或兑换。')}`)}</aside></div>`;
   on('input','#shop-query',el=>{V.shopQ=el.value.trim();V.shopLimit=24;redrawShop()});
   on('input','#balance',el=>{S.bank[V.coin]=L.bounded(el.value);save();redrawShop()});
   on('change','#balance',el=>{el.value=S.bank[V.coin]});
   on('change','#category',el=>{V.category=el.value;V.shopLimit=24;redrawShop()});
   on('change','#role',el=>{S.goal=el.value;save();redrawShop()});
+  on('change','#shop-for',el=>{V.forShip=+el.value;redrawShop()});
   on('click','[data-coin]',b=>{V.coin=b.dataset.coin;V.category=V.coin==='战利品'?'装备':'全部';V.shopLimit=24;V.shopQ='';draw()});
   action('moreShop',()=>{V.shopLimit+=24;redrawShop()});
   on('click','[data-wish]',b=>{
-    const id=b.dataset.wish,item=L.shopMap.get(id),room=(item[4]||99)-(S.owned[id]||0);
+    const id=b.dataset.wish,item=L.listing(S,id),room=(item[4]||99)-(S.owned[id]||0);
     if(room<=0)return toast('已经达到限购');
     S.wish[id]=Math.min(room,(S.wish[id]||0)+1);save();redrawShop();
     const budget=L.budget(S,V.coin);toast(budget.short?'已加入，合计还差 '+budget.short+' '+V.coin:'余额足够，已加入兑换计划');
   });
   on('click','[data-lesswish]',b=>{const id=b.dataset.lesswish;S.wish[id]=Math.max(0,(S.wish[id]||0)-1);save();redrawShop()});
   on('click','[data-owned]',b=>{
-    V.ownedId=b.dataset.owned;const r=L.shopMap.get(V.ownedId);
+    V.ownedId=b.dataset.owned;const r=L.listing(S,V.ownedId);
     modal(r[2],field('已在游戏中兑换的数量',num('owned-num',S.owned[V.ownedId]||0,r[4]||99))+note('用于计算剩余限购，余额请另外填写。'),act('saveOwned','保存','Check','btn primary'));
   });
   action('saveOwned',()=>{
-    const id=V.ownedId,r=L.shopMap.get(id);
+    const id=V.ownedId,r=L.listing(S,id);
     S.owned[id]=fromNum('owned-num');S.wish[id]=Math.min(S.wish[id]||0,(r[4]||99)-S.owned[id]);
     save();close();redrawShop();
   });

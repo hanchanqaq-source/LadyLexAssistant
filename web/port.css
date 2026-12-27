@@ -34,6 +34,21 @@
 .routes .card.picked{border-color:#91bbf8;background:#f7fbff}
 .port-actions .btn .ico{flex-shrink:0}
 .formgrid[hidden]{display:none}
+.formgrid [hidden]{display:none}
+.hull-detail{text-align:left;display:grid;gap:6px;min-width:0;justify-content:stretch;justify-items:start}
+.hull-detail b span{font-size:12px;color:#5b738f;margin-left:3px}
+.hull-detail b,.hull-detail small,.assignment,.read-line{overflow-wrap:anywhere}
+.hull-detail:hover{color:var(--blue)}
+.hull-detail small{margin-top:0}
+.hull-row .link{white-space:nowrap}
+.kit-row{display:flex;align-items:flex-start;gap:8px;padding:6px 0;font-size:13px;color:#354f71}
+.kit-row+.kit-row{border-top:1px solid #edf1f6}
+.kit-row .tag{flex-shrink:0;line-height:1.35}
+.kit-row small{display:block}
+.hull-row .row{gap:5px}
+.card p+.row{margin-top:4px}
+.sheet-body .formgrid select,.sheet-body .formgrid input:not([type=checkbox]){min-width:0;max-width:100%}
+@media(max-width:360px){.subnav button{font-size:12.5px}.content>.subnav{gap:6px}}
 @media(max-width:600px){
   .check-grid{grid-template-columns:minmax(0,1fr)}
 }

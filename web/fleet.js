@@ -8,6 +8,7 @@
       <input aria-label="第 ${i+1} 位装备" data-kit="${i}" placeholder="装备或备注" maxlength="220" value="${esc(v.gear)}"></div>
       <div class="row">${btn('data-up="'+i+'"'+(i?'':' disabled'),'','ArrowUp','iconbtn','向前调整')}${btn('data-down="'+i+'"'+(i<5?'':' disabled'),'','ArrowDown','iconbtn','向后调整')}</div></div>`;
   renderers.lineup=()=>`<div class="split rightwide"><div>${panel(title('舰队编成',navButton('fleet','equipment','选装备','Boxes'),'记录四支编队和站位。这里只会保存草案，需在游戏中按相同顺序编队。'),
+    `<div class="port-actions">${act('planFleet','按港区配队配装','Ship','btn primary')}${navButton('fleet','yard','我的舰船','Layers','btn secondary')}${act('gearStock','我的库存','Boxes','btn secondary')}</div>`+
     segment('fleetid',{0:'一队',1:'二队',2:'三队',3:'四队'},S.fleetIndex)+
     `<datalist id="suggested">${suggested.map(n=>'<option value="'+esc(n)+'"></option>').join('')}</datalist>
     <div class="fleet-list">${roster().map(slot).join('')}</div>
@@ -43,7 +44,7 @@
   }
   renderers.training=()=>`<div class="split rightwide"><div>${panel(title('按职责选练船目标',link('推荐','NGA 练船表整理'),'活动攻坚参考 · 2026 年 12 月 1 日。开荒先补制空、索敌、反潜和带路，再追求极限输出。'),
     G.training.map(([role,names,tip])=>`<article class="preset"><b>${role}</b><p>${tip}</p><div class="row wraprow">${names.split(' ').map(n=>btn('data-train="'+esc(n)+'"',n,S.trained.includes(n)?'CircleCheck':S.training.includes(n)?'Check':'Plus',S.trained.includes(n)?'pill trained':S.training.includes(n)?'pill selected':'pill')).join('')}</div></article>`).join(''))}</div>
-    <aside>${trainingPlan()}${panel(title('已练成',tag(S.trained.length+' 艘','green')),
+    <aside>${UI.trainingReport()}${trainingPlan()}${panel(title('手动标记练成',tag(S.trained.length+' 艘','green')),
       '<div class="row wraprow">'+S.trained.map(n=>btn('data-trained="'+esc(n)+'"',n,'Check','pill trained')).join('')+'</div><p class="muted">再次点击已练成的舰名可将它移回养成队列。</p>')}</aside></div>`;
   on('click','[data-train]',b=>{const n=b.dataset.train;if(S.trained.includes(n))toggle(S.trained,n);toggle(S.training,n);refresh()});
   on('click','[data-trained]',b=>{
@@ -70,7 +71,7 @@
       ${V.gearLimit<rows.length?act('moreGear','再看 24 件','ChevronDown','btn secondary full'):''}`;
   }
   renderers.equipment=()=>panel(title('装备图鉴',act('favorites',V.starred?'显示全部':'只看收藏','Star',V.starred?'link marked':'link')),
-    `<div class="row filters wraprow">${search('gear-query',V.gearQ,'搜装备名，如轰-5、MK6')}${select('gear-type',['全部',...types],V.gearType,'类别')}${select('gear-sort',C.fields.map(k=>[k,'按'+k+'排序']),V.sort,'排序')}</div>
+    `<div class="port-actions">${act('gearStock','我的库存','Boxes','btn primary')}${act('profile','识别港区','ScanLine','btn secondary')}</div><div class="row filters wraprow">${search('gear-query',V.gearQ,'搜装备名，如轰-5、MK6')}${select('gear-type',['全部',...types],V.gearType,'类别')}${select('gear-sort',C.fields.map(k=>[k,'按'+k+'排序']),V.sort,'排序')}</div>
     <div id="gear-results">${sortedGear()}</div>`);
   function showGear(q='',type='全部',stat='火力'){
     V.gearQ=q;V.gearType=type;V.sort=stat;V.starred=false;V.gearLimit=24;go('fleet','equipment');

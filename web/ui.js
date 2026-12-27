@@ -11,7 +11,7 @@ window.UI=(function(L,G,C){
     home:['日常','CalendarDays',{today:'今日安排',quests:'任务清单',expeditions:'远征推荐'}],
     maps:['推图','Map',{atlas:'海域图鉴',ships:'捞船查询',enemy:'按敌舰找图'}],
     ops:['作战与活动','Swords',{events:'限时活动',decisive:'舰队决战',loot:'战利品打捞',shop:'兑换商店'}],
-    fleet:['舰队装备','Ship',{lineup:'舰队编成',training:'养成优先级',equipment:'装备图鉴'}]
+    fleet:['舰队装备','Ship',{lineup:'舰队编成',yard:'我的舰船',training:'养成',equipment:'装备图鉴'}]
   };
   const V={page:'home',tab:'today',period:'daily',device:{state:'offline',text:win?'检查 MuMu':android?'安卓本机':'离线版'},
     busy:'',last:'',logs:[],ready:false,code:S.config.map.code,enemy:'战列',ship:'',query:'',chest:'',chestStage:'全部',

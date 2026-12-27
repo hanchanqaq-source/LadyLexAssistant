@@ -83,11 +83,18 @@ window.Lex = (function(C,G){
     .sort((a,b)=>(Number(b.node==='A')-Number(a.node==='A'))||b.min-a.min||b.max-a.max);
   const chestGear=q=>G.chestGear.filter(v=>[v.item,v.ship,v.stages].some(n=>matching(n,q)));
   const money=['战利品','功勋','战备券'];
-  function budget(s,currency){
+  function listing(s,id,now=Date.now()){
+    const current=shopMap.get(id),price=s.port?.quotes?.[id];
+    if(!price)return current;
+    const [coin,name]=id.split('|'),age=now-price.at;
+    if(age<0||age>7*86400000)return current;
+    return [coin,current?.[1]||(gearFor(name)?'装备':'新商品'),name,price.price,current?.[4]||0];
+  }
+  function budget(s,currency,now=Date.now()){
     const rows=[];
     let cost=0;
     for (const [id,num] of Object.entries(s.wish)){
-      const r=shopMap.get(id);
+      const r=listing(s,id,now);
       if(!r||r[0]!==currency)continue;
       const qty=bounded(num,Math.max(0,(r[4]||99)-bounded(s.owned[id])));
       if(qty){rows.push({id,name:r[2],qty,price:r[3]});cost+=qty*r[3]}
@@ -181,7 +188,7 @@ window.Lex = (function(C,G){
           ensure(/^(?:\d{4}-\d{2}-\d{2}|2026-christmas)\|[\w]+$/.test(id)&&own(qIndex,id.split('|')[1]));
           ensure(k==='counts'?integer(val,0,9999):val===''||own(G.targets,val));
         }else if(k==='mapNotes'){ensure(mapBy(id)&&isString(val,500))}
-        else {ensure((k==='bank'?money.includes(id):shopMap.has(id))&&integer(val,0,999999))}
+        else {ensure((k==='bank'?money.includes(id):shopMap.has(id)||own(s.port.quotes,id))&&integer(val,0,999999))}
         s[k][id]=val;
       }
     }
@@ -216,6 +223,6 @@ window.Lex = (function(C,G){
     }
   }
   return {own,uniq,norm,matching,bounded,clock,isActive,events,farming,task,get,set,chooseEnemy,done,ready,summary,record,
-    shopMap,gearFor,stats,mapBy,findShips,enemy,chestGear,money,budget,recommend,resources,expeditions,compare,
+    shopMap,gearFor,stats,mapBy,findShips,enemy,chestGear,money,listing,budget,recommend,resources,expeditions,compare,
     maxCount,list,create,validateConfig,plan,backup,restore,prune};
 })(window.CATALOG,window.GUIDE);
