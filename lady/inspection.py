@@ -154,7 +154,14 @@ def cleaned(kind,frame):
     return dict(width=frame['width'],height=frame['height'],lines=lines)
 
 
-def inspect(read,send,pages,report,pause=time.sleep,*,supplies=False):
+def blueprints(read,send,pause=time.sleep):
+    """Read ship plans twice at the yard and leave by the back arrow."""
+    pages=[]
+    inspect(read,send,pages,lambda _:None,pause,build_only=True)
+    return next(int(t) for t,x,y,_ in _rows(pages[0],'shipStock') if _slot(t,x,y)==0)
+
+
+def inspect(read,send,pages,report,pause=time.sleep,*,supplies=False,build_only=False):
     """Recheck the surface immediately before every move. Keep only validated review data."""
     page=read()
     size=(page['width'],page['height'])
@@ -181,6 +188,24 @@ def inspect(read,send,pages,report,pause=time.sleep,*,supplies=False):
                                                        'enterYard','backFromYard','closeMenu') else 1.12)
         page=fresh()
 
+    def yard():
+        move('openMenu')
+        move('yardPanel')
+        move('enterYard')
+        if build_only:
+            move('backFromYard','shipStock')
+        else:
+            move('develop','shipStock')
+            move('buildTab','gearStock')
+            move('backFromYard')
+        if action('closeMenu',page):
+            move('closeMenu')
+        if not action('resources',page):
+            raise TourPaused('已读图纸，请确认是否回到母港')
+
+    if build_only:
+        yard()
+        return
     report('检查母港资源')
     move('resources')
     pages.append(cleaned('stock',page))
@@ -210,15 +235,6 @@ def inspect(read,send,pages,report,pause=time.sleep,*,supplies=False):
         raise TourPaused('已读完，请核对是否回到母港')
     if supplies:
         report('核对建造图纸、开发图纸和快建库存')
-        move('openMenu')
-        move('yardPanel')
-        move('enterYard')
-        move('develop','shipStock')
-        move('buildTab','gearStock')
-        move('backFromYard')
-        if action('closeMenu',page):
-            move('closeMenu')
-        if not action('resources',page):
-            raise TourPaused('已读图纸，请确认是否回到母港')
+        yard()
     else:
         report('已回到母港，等待你核对读数')

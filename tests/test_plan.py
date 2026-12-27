@@ -10,6 +10,17 @@ def plan(*items, **extra):
 
 
 class TestPlan(unittest.TestCase):
+    def test_blueprint_reserve_must_be_a_positive_integer_for_build_only(self):
+        item=dict(kind='build',recipe='low',count=3)
+        for n in (1,15,9999999):
+            job,=compile_plan(plan(item,buildReserve=n))
+            self.assertEqual(job.build_reserve,n)
+            self.assertEqual(job.options['建造次数'],3)
+        self.assertEqual(compile_plan(plan(item))[0].build_reserve,1)
+        for n in (True,0,-1,1.5,'1',None,10000000):
+            with self.assertRaises(ValueError):validate(plan(item,buildReserve=n))
+        with self.assertRaises(ValueError):validate(plan(dict(kind='claim'),buildReserve=1))
+
     def test_build_presets_are_independent_of_count_and_never_use_speedups(self):
         for k,amount in [('low','30 30 60 30'),('small','120 30 120 30'),('medium','400 30 500 201'),
                          ('large','500 30 600 201'),('carrier','500 30 600 300'),('missile','301 130 301 200')]:

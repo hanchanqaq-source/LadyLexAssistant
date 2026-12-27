@@ -35,10 +35,14 @@ def _rows(page):
     return rows
 
 
+def idle(page):
+    return bool(_rows(page)) and not any(re.search('搓背|放弃|放棄|成功|失败|箭头|选择受损',r['text']) for r in page['lines'])
+
+
 def targets(page):
-    rows=_rows(page)
-    if any(re.search('搓背|放弃|放棄|成功|失败|箭头',r['text']) for r in page['lines']):
+    if not idle(page):
         return []
+    rows=_rows(page)
     found=[]
     w,h=page['width'],page['height']
     for text,x,y in rows:
@@ -128,16 +132,29 @@ def play(read,send,report,pause=time.sleep,clock=time.monotonic,allowed=None):
         return current,pic
 
     done=0
-    planned=targets(page)
-    if allowed is not None:
-        planned=[p for p in planned if sum(math.dist(p,q)<.021*w for q in allowed)==1]
+    # Only the previously verified new positions may survive a missing OCR frame.
+    # Retry reads, never replay a tap or recover through a dialog.
+    planned=targets(page) if allowed is None else allowed
     for x,y in planned:
         close=lambda r:math.dist((x,y),r)<w*.021
-        if sum(map(close,targets(page)))!=1:
+        if sum(map(close,planned))!=1:
             continue
-        second,_=fresh()
-        if sum(map(close,targets(second)))!=1:
-            return done
+        streak=0
+        attempts=5 if allowed is not None else 2
+        for attempt in range(attempts):
+            if attempt:
+                if not streak:pause(.28)
+                page,_=fresh()
+            if not idle(page):
+                return done
+            matches=[p for p in targets(page) if close(p)]
+            streak=streak+1 if len(matches)==1 else 0
+            if streak==2:
+                x,y=matches[0]
+                break
+        else:
+            report('未连续读到新增计时，跳过该舰搓背')
+            continue
         report('核对搓背箭头')
         start=clock()
         send('tap',x,y)

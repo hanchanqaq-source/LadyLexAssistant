@@ -31,7 +31,37 @@ test('a local construction request cannot repeat on another press, even when an 
   assert.deepEqual(D.prepare(s,t).state.selected,['build','claim'])
   D.consume(s,plan,t)
   assert.equal(s.port.repeatBuild,false)
-  assert.deepEqual(D.prepare(s,t+86400000).state.selected,['build','claim'])
+  assert.deepEqual(D.prepare(s,t+86400000).state.selected,['claim'])
+  const updated=capture(s,'舰船蓝图6',t+86400000)
+  assert.deepEqual(D.prepare(updated,t+86400000).state.selected,['build','claim'])
+})
+test('blueprint reserve survives retries, skipped runs, stale imports and a new day',()=>{
+  const s=L.create()
+  s.selected=['build','repair']
+  assert.deepEqual(D.prepare(s,t).state.selected,['repair'])
+  assert.match(D.prepare(s,t).skip[0],/库存/)
+  const fresh=capture(s,'舰船蓝图13',t)
+  fresh.port.buildReserve=5
+  fresh.config.build.count=4
+  assert.deepEqual(D.blueprints(fresh),{stock:13,held:0,available:8,reserve:5})
+  const p=D.request(fresh,t,true)
+  assert.equal(p.buildReserve,5)
+  assert.equal(D.request(fresh,t,false).buildReserve,undefined)
+  assert.equal(p.items.find(x=>x.kind==='build').count,4)
+  D.consume(fresh,p,t+50)
+  assert.equal(D.blueprints(fresh).held,4)
+  fresh.port.repeatBuild=true
+  const again=D.request(fresh,t+100,true)
+  D.consume(fresh,again,t+120)
+  const copy=L.restore(L.backup(fresh))
+  copy.port.repeatBuild=true
+  assert.deepEqual(D.blueprints(copy),{stock:13,held:8,available:0,reserve:5})
+  assert.deepEqual(D.prepare(copy,t+180).state.selected,['repair'])
+  assert.deepEqual(D.prepare(copy,t+86400000).state.selected,['repair'])
+  const newRecord=capture(copy,'舰船蓝图11',t+220)
+  assert.deepEqual(D.blueprints(newRecord),{stock:11,held:0,available:6,reserve:5})
+  assert.deepEqual(D.prepare(newRecord,t+240).state.selected,['build','repair'])
+  for(const invalid of [-1,0,1.4,10000000])assert.throws(()=>H.read({...copy.port,buildReserve:invalid}))
 })
 test('time limit applies to local execution and never grants additional gestures or spending',()=>{
   const s=L.create()
@@ -68,6 +98,7 @@ test('busy slots skip only for the current exercise period, battle caps reset at
 })
 test('build is skipped on verified completion, special objectives and manual repeats are separately requested',()=>{
   const s=L.create()
+  s.port.items['建造图纸']=6
   s.selected=['build','claim'];L.set(s,'d_build',1,t)
   assert.deepEqual(D.prepare(s,t).state.selected,['claim'])
   s.port.special=['x_build']

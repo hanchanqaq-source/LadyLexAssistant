@@ -297,16 +297,22 @@ final class Bath {
         tap(point.x,point.y);SystemClock.sleep(1660);fresh();
         return previous;
     }
-    private boolean present(Point pt)throws Exception{
-        int hits=0;
-        for(Point p:targets(page))if(dist(p,pt)<.021*1920)hits++;
-        return hits==1;
-    }
     private void play(List<Point> points)throws Exception{
-        for(Point pt:points){
-            if(!present(pt))continue;
-            fresh();
-            if(!present(pt))return;
+        for(Point original:points){
+            Point pt=null;
+            int streak=0;
+            for(int i=0;i<5;i++){
+                if(i!=0){
+                    if(streak==0)SystemClock.sleep(280);
+                    fresh();
+                }
+                if(!idleRoom(parse(page,false)))return;
+                int hits=0;
+                for(Point p:targets(page))if(dist(p,original)<.021*1920){pt=p;hits++;}
+                streak=hits==1?streak+1:0;
+                if(streak==2)break;
+            }
+            if(streak<2||pt==null){device.stage("未连续读到新增计时，跳过该舰搓背");continue;}
             device.stage("核对箭头");
             long start=SystemClock.elapsedRealtime();
             tap(pt.x,pt.y);

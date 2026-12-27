@@ -94,7 +94,7 @@ def lineup(p):
 
 
 def bath(p):
-    return bool(scrub._rows(p)) and not any(re.search('搓背|放弃|放棄|箭头|选择受损',r['text']) for r in p['lines'])
+    return scrub.idle(p)
 
 def _stock(page):
     header=[r for r in page['lines'] if r['text'] in {key for key,_,_ in ANCHORS}]

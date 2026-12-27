@@ -11,7 +11,14 @@ public final class Jobs {
     public static final class Job {
         final String kind,entry;
         final JSONObject pipe;
-        Job(String k,String name,JSONObject json){kind=k;entry=name;pipe=json;}
+        final int buildCount,buildReserve;
+        Job(String k,String name,JSONObject json){this(k,name,json,0,1);}
+        Job(String k,String name,JSONObject json,int count,int reserve){
+            kind=k;entry=name;pipe=json;buildCount=count;buildReserve=reserve;
+        }
+        boolean allowsBuild(int stock){
+            return kind.equals("build")&&buildCount>=1&&buildCount<=4&&buildReserve>=1&&stock-buildCount>=buildReserve;
+        }
     }
     private static void patch(JSONObject base,JSONObject diff)throws Exception{
         Iterator<String> it=diff.keys();
@@ -70,7 +77,8 @@ public final class Jobs {
             }
             return result;
         }
-        if(plan.length()!=(plan.has("fastBudget")?3:2)||!Boolean.FALSE.equals(plan.get("exitGame")))throw new IllegalArgumentException("联动版完成后仅停止任务");
+        int keys=2+(plan.has("fastBudget")?1:0)+(plan.has("buildReserve")?1:0);
+        if(plan.length()!=keys||!Boolean.FALSE.equals(plan.get("exitGame")))throw new IllegalArgumentException("联动版完成后仅停止任务");
         JSONArray items=plan.getJSONArray("items");
         if(items.length()>8||items.length()==0)throw new IllegalArgumentException("请选择本轮项目");
         JSONObject all=new JSONObject(Vision.read(context.getAssets().open("lady/jobs.json")));
@@ -81,6 +89,8 @@ public final class Jobs {
                 throw new IllegalArgumentException("未知或重复的任务");
         }
         List<Job> result=new ArrayList<>();
+        if(plan.has("buildReserve")&&(!selected.containsKey("build")||!(plan.get("buildReserve") instanceof Integer)
+            ||plan.getInt("buildReserve")<1||plan.getInt("buildReserve")>9999999))throw new IllegalArgumentException("舰船蓝图保留数量无效");
         if(plan.has("fastBudget")&&(!selected.containsKey("decisive")||!(plan.get("fastBudget") instanceof Integer)
             ||plan.getInt("fastBudget")<0||plan.getInt("fastBudget")>12))throw new IllegalArgumentException("决战快修上限无效");
         for(String k:ORDER){
@@ -97,7 +107,8 @@ public final class Jobs {
                 if(numeric?!(v instanceof Integer):bool?!(v instanceof Boolean):!(v instanceof String))throw new IllegalArgumentException("配置值无效");
                 patch(pipe,options.getJSONObject(key).getJSONObject(String.valueOf(v)));
             }
-            result.add(new Job(k,ref.getString("entry"),pipe));
+            if(k.equals("build"))result.add(new Job(k,ref.getString("entry"),pipe,row.getInt("count"),plan.optInt("buildReserve",1)));
+            else result.add(new Job(k,ref.getString("entry"),pipe));
         }
         return result;
     }

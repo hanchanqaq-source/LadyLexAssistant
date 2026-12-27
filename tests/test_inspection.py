@@ -45,6 +45,23 @@ SUB=extend(MENU,('建造',730,375),('特别船坞',696,488))
 
 
 class InspectionTests(unittest.TestCase):
+    def test_before_construction_two_equal_live_readings_without_start_or_develop(self):
+        from lady.inspection import blueprints
+        for tail in ([PORT],[MENU,PORT],[SUB,PORT]):
+            frames=[PORT,MENU,SUB,SHIP]+tail
+            taps=[]
+            n=blueprints(lambda:frames[len(taps)],lambda *a:taps.append(a),pause=lambda _:None)
+            self.assertEqual(n,28)
+            self.assertEqual([m[1:] for m in taps],[(86,975),(152,363),(780,397),(61,57)]+([(73,988)] if len(tail)>1 else []))
+        other=copy.deepcopy(SHIP)
+        other['lines'][4]['text']='20'
+        for wrong in [other,GEAR,extend(SHIP,('确认',710,480)),extend(SHIP,('29',1321,120))]:
+            frames=iter([PORT,PORT,MENU,MENU,SUB,SUB,SHIP,wrong])
+            taps=[]
+            with self.assertRaises(TourPaused):
+                blueprints(lambda:next(frames),lambda *a:taps.append(a),pause=lambda _:None)
+            self.assertEqual(len(taps),3)
+
     def test_extended_route_only_reads_inventory_tabs_then_returns(self):
         self.assertIsNone(action('enterYard',MENU))
         self.assertIsNone(action('yardPanel',SUB))

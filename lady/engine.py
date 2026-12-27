@@ -65,6 +65,41 @@ def grab():
     return decode(data)
 
 
+def sortie_supply(bgr):
+    """Regular-sortie cards. -1 unknown, 0 ready, 1..6 supply, 7..12 HP."""
+    h,w=bgr.shape[:2]
+    if h<640 or abs(w/h-16/9)>.018:
+        return -1
+    # Read the green HP band separately. A full band can accompany empty fuel.
+    # Require two blue cells on both gauges. Empty formation slots have no band.
+    seen=False
+    for i in range(6):
+        off=223*i
+        def area(x,y,dx,dy):
+            return bgr[round(y*h/1080):round((y+dy)*h/1080),
+                       round((x+off)*w/1920):round((x+off+dx)*w/1920)].astype(np.int16)
+        b,g,r=area(101,638,186,12).transpose(2,0,1)
+        health=((g>r+25)&(g>b+12)&(g>120)).mean()
+        if health<.5:
+            # Repairing ships still display fuel and ammo. The pale label panel
+            # also distinguishes a depleted ship from a genuinely empty slot.
+            panel=area(100,685,96,72)
+            b,g,r=area(211,700,10,12).transpose(2,0,1)
+            blue=((b>r+56)&(b>g+10)&(b>136)).mean()
+            if health>=.12 or blue>=.39 or (panel.min(axis=2)>170).mean()>.45:
+                return i+7
+            if not i:
+                return -1
+            continue
+        seen=True
+        for y in (700,739):
+            for x in (211,228):
+                b,g,r=area(x,y,10,12).transpose(2,0,1)
+                if ((b>r+56)&(b>g+10)&(b>136)).mean()<.39:
+                    return i+1
+    return 0 if seen else -1
+
+
 class Guard:
     def __init__(self,check=device.require_game, send=device.shell, report=lambda s:None,session_minutes=45):
         if type(session_minutes) is not int or session_minutes not in SESSION_MINUTES:
@@ -78,6 +113,8 @@ class Guard:
         self.size = None
         self.inputs = 0
         self.fast_budget = 0
+        self.build_budget = 0
+        self.sortie_supply = -1
         self.started = time.monotonic()
         self.deadline = self.started+session_minutes*60
 
@@ -150,12 +187,15 @@ class Controller(CustomController):
         return 'LadyLex-local-0'
 
     def screencap(self):
+        self.guard.sortie_supply=-1
         try:
             img = self.guard.capture(self.frame)
             size = (img.shape[1],img.shape[0])
             if self.guard.size and self.guard.size != size:
                 raise Abort('画面尺寸发生变化，已暂停')
             self.guard.size = size
+            if self.guard.active:
+                self.guard.sortie_supply=sortie_supply(img)
             return img
         except Exception as exc:
             self.guard.abort(str(exc) if isinstance(exc,ValueError) else '读取游戏画面失败')
@@ -201,7 +241,7 @@ class NodeWatch(ContextEventSink):
             self.guard.abort('发现中破或大破，请手动检查舰队')
         elif name in ('任务出错','重新连接','决战异常报错退出','放弃撤退'):
             self.guard.abort('页面异常，请核实游戏进度')
-        elif name.startswith(('拆船','强化','开始拆船','开始强化','点击快速建造','点击批量建造','战役快速修理','战斗快速修理')):
+        elif name.startswith(('拆船','强化','开始拆船','开始强化','点击快速建造','点击批量建造','批量建造','战役快速修理','战斗快速修理')):
             self.guard.abort('拦截计划外操作')
 
     def on_node_recognition(self,context,noti_type,detail):
@@ -211,6 +251,22 @@ class NodeWatch(ContextEventSink):
     def on_node_action(self,context,noti_type,detail):
         if noti_type == NotificationType.Starting:
             self.inspect(detail.name)
+            if self.guard.active and detail.name in ('点击开始建造','点击建造按钮'):
+                if self.guard.build_budget<=0:
+                    self.guard.abort('未授权建造或本轮次数已用完，已停止')
+                    return
+                if detail.name=='点击建造按钮':
+                    self.guard.build_budget-=1
+                    self.guard.report(f'本轮剩余建造次数 {self.guard.build_budget}')
+            if self.guard.active and detail.name=='战斗开始出征':
+                slot=self.guard.sortie_supply
+                self.guard.sortie_supply=-1
+                if slot:
+                    if slot>6:
+                        self.guard.abort(f'第 {slot-6} 位耐久异常或正在修理，请核对或换舰')
+                    else:
+                        self.guard.abort((f'第 {slot} 位油弹不足或读数不清' if slot>0 else '未读到出征油弹')+'，请核对补给或换舰')
+                    return
             if self.guard.active and re.fullmatch(r'决战(?:修理舰船|[中大]破修理BOSS)[2-4]?',detail.name):
                 if self.guard.fast_budget<=0:
                     self.guard.abort('本轮快修额度已用完或未授权，已停止')
@@ -395,12 +451,23 @@ def execute(jobs,report,exit_game=False,fast_budget=0,rotation=None,collect_item
             if job is None:
                 continue
         report('step',job.label)
+        if job.name=='自动造船':
+            from .inspection import blueprints
+            read,send=guarded_io(tasker,guard)
+            report('node','建造前再次核对舰船蓝图')
+            stock=blueprints(lambda:read()[0],send)
+            count=job.options['建造次数']
+            if stock-count<job.build_reserve:
+                report('info',f'现有蓝图 {stock} 张，需保留 {job.build_reserve} 张，已跳过建造')
+                continue
+            guard.build_budget=count
         guard.active=True
         try:
             if not wait_for(tasker,tasker.post_task(job.entry,job.pipeline),guard):
                 raise Abort(job.label+'未正常结束，请检查游戏画面')
         finally:
             guard.active=False
+            guard.build_budget=0
         report('done',job.label)
     if collect_items:
         from .collection import collect

@@ -82,8 +82,10 @@ public final class Vision implements AutoCloseable {
     private volatile boolean enabled;
     private volatile String failure="";
     private volatile int width,height;
+    private volatile int supply=-1;
     private volatile boolean allowDecisive;
     private volatile int remaining;
+    private volatile int buildBudget;
     public volatile int sent;
 
     private static synchronized Api load(){
@@ -124,7 +126,12 @@ public final class Vision implements AutoCloseable {
         return dir;
     }
     private static void check(boolean ok,String reason){if(!ok)throw new IllegalStateException(reason);}
-    private byte deny(){failure="已拦截配置外的操作";enabled=false;return 0;}
+    private byte deny(){
+        // The controller may still dispatch a blocked action. Keep the reason recorded by inspect().
+        if(failure.isEmpty())failure="已拦截配置外的操作";
+        enabled=false;
+        return 0;
+    }
     private byte put(Pointer dest,String s){
         byte[] bytes=s.getBytes(StandardCharsets.UTF_8);
         return api.MaaStringBufferSetEx(dest,bytes,bytes.length);
@@ -147,7 +154,44 @@ public final class Vision implements AutoCloseable {
         }
         check(api.MaaImageBufferSetRawData(target,data,w,h,16)!=0,"无法读取画面");
     }
+    // Mirror the desktop check on the frame used to recognize the departure button.
+    // Retain only a slot number. No screenshot is cached across actions.
+    private enum Gauge { HP, SUPPLY, LABEL }
+    private static double colorRatio(Bitmap b,int x,int y,int dx,int dy,Gauge gauge){
+        int w=b.getWidth(),h=b.getHeight();
+        int left=Math.round(x*w/1920f),top=Math.round(y*h/1080f);
+        int width=Math.round((x+dx)*w/1920f)-left,height=Math.round((y+dy)*h/1080f)-top;
+        int[] region=new int[width*height];
+        b.getPixels(region,0,width,left,top,width,height);
+        int count=0;
+        for(int p:region){
+            int red=(p>>16)&255,green=(p>>8)&255,blue=p&255;
+            if(gauge==Gauge.HP&&green>red+25&&green>blue+12&&green>120||
+               gauge==Gauge.SUPPLY&&blue>red+56&&blue>green+10&&blue>136||
+               gauge==Gauge.LABEL&&red>170&&green>170&&blue>170)count++;
+        }
+        return (double)count/region.length;
+    }
+    static int sortieSupply(Bitmap b){
+        if(b.getHeight()<640||Math.abs((double)b.getWidth()/b.getHeight()-16.0/9)>.018)return -1;
+        boolean found=false;
+        for(int i=0;i<6;i++){
+            int offset=223*i;
+            double health=colorRatio(b,101+offset,638,186,12,Gauge.HP);
+            if(health<.5){
+                if(health>=.12||colorRatio(b,211+offset,700,10,12,Gauge.SUPPLY)>=.39||
+                   colorRatio(b,100+offset,685,96,72,Gauge.LABEL)>.45)return i+7;
+                if(i==0)return -1;
+                continue;
+            }
+            found=true;
+            for(int y:new int[]{700,739})for(int x:new int[]{211,228})
+                if(colorRatio(b,x+offset,y,10,12,Gauge.SUPPLY)<.39)return i+1;
+        }
+        return found?0:-1;
+    }
     private byte capture(Pointer arg,Pointer target){
+        supply=-1;
         if(input==null||!input.live()||!failure.isEmpty())return 0;
         Bitmap b=null;
         try{
@@ -157,6 +201,7 @@ public final class Vision implements AutoCloseable {
                 failure="联动需要稳定的 16∶9 横屏，已停止";return 0;
             }
             width=w;height=h;
+            if(enabled)supply=sortieSupply(b);
             pixels(b,target);
             return (byte)(input.live()?1:0);
         }catch(Throwable e){failure="读屏失败，已停止";return 0;}
@@ -173,6 +218,21 @@ public final class Vision implements AutoCloseable {
                 failure="遇到战损、满舱或未授权操作，已停止";enabled=false;return;
             }
             if(type.endsWith("Action.Starting")){
+                if(name.equals("点击开始建造")||name.equals("点击建造按钮")){
+                    if(buildBudget<=0){
+                        enabled=false;failure="未授权建造或本轮次数已用完，已停止";return;
+                    }
+                    if(name.equals("点击建造按钮"))buildBudget--;
+                }
+                if(name.equals("战斗开始出征")){
+                    int slot=supply;
+                    supply=-1;
+                    if(slot!=0){
+                        failure=slot>6?"第 "+(slot-6)+" 位耐久异常或正在修理，请核对或换舰":
+                            (slot>0?"第 "+slot+" 位油弹不足或读数不清":"未读到出征油弹")+"，请核对补给或换舰";
+                        enabled=false;return;
+                    }
+                }
                 if(name.matches("决战(?:修理舰船|[中大]破修理BOSS)[2-4]?")){
                     if(!allowDecisive||remaining<=0){
                         enabled=false;failure="本轮快修额度已用完或未授权，已停止";return;
@@ -283,9 +343,10 @@ public final class Vision implements AutoCloseable {
     public void execute(Jobs.Job job)throws Exception{
         check(!job.kind.equals("repair")&&!job.kind.equals("finish"),"入浴需独立核对快修开关");
         check(input!=null&&input.live()&&failure.isEmpty(),"已暂停");
+        buildBudget=job.kind.equals("build")?job.buildCount:0;
         enabled=true;allowDecisive=job.kind.equals("decisive");
         try{check(run(job.entry,job.pipe),"未识别到预期页面，请检查游戏");}
-        finally{enabled=false;allowDecisive=false;}
+        finally{enabled=false;allowDecisive=false;buildBudget=0;}
     }
     @Override public void close(){
         enabled=false;

@@ -293,15 +293,24 @@ public final class GameService extends AccessibilityService implements Main.Link
                         while(live()&&System.currentTimeMillis()<startAt){
                             stage("等待休整");SystemClock.sleep(600);
                         }
+                        String skipped="";
                         for(Jobs.Job j:jobs){
                             if(!live()||!v.port()){stop("未确认母港，请登录并关闭弹窗后重新开始");return;}
                             if(System.currentTimeMillis()>=untilTime){stop("已到活动截止时间，不再出征");return;}
+                            if(j.kind.equals("build")){
+                                int stock=new Inspection(GameService.this).blueprints(v,this);
+                                if(!j.allowsBuild(stock)){
+                                    skipped="蓝图 "+stock+" 张，需保留 "+j.buildReserve+" 张，跳过建造。";
+                                    stage(skipped);
+                                    continue;
+                                }
+                            }
                             if(j.kind.equals("repair"))new Bath(GameService.this,v,this).run();
                             else v.execute(j);
                         }
                         if(!collection.isEmpty())
                             new CollectionsStep(GameService.this).run(collection,v,this,key->ui.post(()->Main.receipt(key)));
-                        stop("流程已结束，请按游戏结果核对");
+                        stop(skipped+"流程已结束，请按游戏结果核对");
                     }
                 }
                 stop(now()>=expires?"本轮已达 "+sessionMinutes+" 分钟上限":"游戏不在前台，已停止");

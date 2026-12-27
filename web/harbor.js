@@ -15,7 +15,7 @@ window.Harbor=(function(C,G){
     chapter:1,teams:1,leaders:Array(4).fill(null),comps:Array(4).fill(''),stocks:Array(4).fill(null),
     resource:'自动',interval:60,horizon:240,assigned:[],notes:{},repairs:[],fast:null,reserve:0,cap:0,depart:0,natural:30,
     ships:[],gear:{},gearLocks:{},inventory:{},pendingGear:[],mounted:{},currentMap:'',boss:{},suppressed:[],daily:{...daily},checks:{},train:'',shipGoal:'首通',
-    fleetSource:['manual','manual','manual','manual'],sessionMinutes:45,recipe:'low',buildRequestedAt:0,returns:[],mapLocks:{},
+    fleetSource:['manual','manual','manual','manual'],sessionMinutes:45,recipe:'low',buildRequestedAt:0,buildReserve:1,buildHeld:0,returns:[],mapLocks:{},
     seen:{},verified:{},expected:{},observed:{},quotes:{},items:{},special:[],stage:'',disks:null,limits:{},repeatBuild:false,commander:null,lootEnd:0
   });
   const int=(v,lo=0,hi=9999999)=>Number.isInteger(v)&&v>=lo&&v<=hi;
@@ -64,7 +64,11 @@ window.Harbor=(function(C,G){
     ok(Array.isArray(p.pendingGear)&&p.pendingGear.length<=800&&p.pendingGear.every(x=>obj(x)&&str(x.name,80)&&int(x.qty,1,9999)&&['locked','open','unknown'].includes(x.lock)));
     ok(arr(p.fleetSource,4,x=>['manual','observed','suggested','training','preset'].includes(x)));
     ok([45,120,240,480].includes(p.sessionMinutes)&&typeof p.recipe==='string'&&own(G.recipes,p.recipe));
-    ok(time(p.buildRequestedAt));
+    ok(time(p.buildRequestedAt)&&int(p.buildReserve,1)&&int(p.buildHeld));
+    // Old backups recorded a start but not its quantity. Wait for a newer count.
+    if(!own(input,'buildHeld')&&p.buildRequestedAt&&!(p.observed['item|建造图纸']>p.buildRequestedAt)){
+      p.items={...p.items};delete p.items['建造图纸'];
+    }
     ok((p.currentMap===''||mapCodes.includes(p.currentMap))&&obj(p.boss)&&Object.entries(p.boss).every(([k,n])=>mapCodes.includes(k)&&int(n,0,100)));
     ok(Array.isArray(p.suppressed)&&p.suppressed.length<=44&&p.suppressed.every(v=>mapCodes.includes(v)));
     ok(obj(p.mapLocks)&&Object.entries(p.mapLocks).every(([k,n])=>mapCodes.includes(n)&&mapCodes.indexOf(k)>mapCodes.indexOf(n)));

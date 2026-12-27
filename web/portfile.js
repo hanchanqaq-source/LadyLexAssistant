@@ -65,6 +65,7 @@ window.PortFile=(function(L,H){
     const sync=(key,index,assign)=>{
       const stamp=src.observed[key]||0;
       if(!stamp||stamp>now+300000||stamp<(p.observed[key]||0))return;
+      if(key==='item|建造图纸'&&stamp<=p.buildRequestedAt)return;
       assign();p.observed[key]=stamp;
       p.seen[index]=Math.max(p.seen[index]||0,stamp);
     };

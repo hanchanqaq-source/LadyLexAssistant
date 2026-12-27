@@ -15,6 +15,11 @@ window.DayPlan=(function(L,G,H,R){
     if(!t||t>now||now-t>1800000||p.fast===null)return 0;
     return Math.max(0,Math.min(12,p.cap,p.fast-p.reserve));
   }
+  function blueprints(s,verifiedStock,reserve=s.port.buildReserve){
+    const p=s.port,stock=verifiedStock??p.items['建造图纸'];
+    const held=verifiedStock!==undefined||p.observed['item|建造图纸']>p.buildRequestedAt?0:p.buildHeld;
+    return {stock,held,available:Math.max(0,(stock??0)-reserve-held),reserve};
+  }
   function specials(s,now=Date.now()){
     const built=L.events(now).map(q=>({key:q.id,title:q.title,progress:L.get(s,q.id,now),max:q.max,metric:q.metric,active:true}));
     const custom=s.missionNotes.map(q=>({...q,key:'custom|'+q.title+'|'+q.end,active:!q.end||q.end>=L.clock(now).date}));
@@ -34,8 +39,10 @@ window.DayPlan=(function(L,G,H,R){
     if(L.done(s,'d_build',now)&&!p.repeatBuild&&!extra.some(q=>q.metric==='build'))omit('build','今日已完成');
     if(!p.repeatBuild&&p.buildRequestedAt&&L.clock(now).day===L.clock(p.buildRequestedAt).day)
       omit('build','本日已发起过建造，核对结果后可在建造设置中追加');
-    if(p.items['建造图纸']!==undefined&&p.items['建造图纸']<=state.config.build.count)
-      omit('build','按上次盘点会耗尽蓝图，请更新库存或减少次数');
+    const bp=blueprints(s);
+    if(bp.stock===undefined)omit('build','请先识别或填写舰船蓝图库存');
+    else if(bp.available<state.config.build.count)
+      omit('build','至少保留 '+bp.reserve+' 张蓝图，本轮最多可用 '+bp.available+' 张，请更新库存或减少次数');
     for(const [k,on] of Object.entries(p.daily)){
       if(!on)continue;
       const check=H.stateOf(s,k,now);
@@ -53,6 +60,7 @@ window.DayPlan=(function(L,G,H,R){
     const plan=collect.length&&!round.state.selected.length?{items:[],exitGame:false}:L.plan(round.state);
     if(collect.length){plan.collect=collect;plan.exitGame=false}
     if(native&&s.port.sessionMinutes!==45)plan.sessionMinutes=s.port.sessionMinutes;
+    if(native&&plan.items.some(x=>x.kind==='build'))plan.buildReserve=s.port.buildReserve;
     if(plan.items.some(x=>x.kind==='decisive'))plan.fastBudget=budget(s,now);
     return plan;
   }
@@ -61,6 +69,7 @@ window.DayPlan=(function(L,G,H,R){
     if(plan.fastBudget)delete s.port.observed['item|快修'];
     for(const item of plan.items){
       if(item.kind==='build'){
+        s.port.buildHeld=Math.min(9999999,blueprints(s).held+item.count);
         s.port.buildRequestedAt=now;
         s.port.repeatBuild=false;
         delete s.port.observed['item|建造图纸'];
@@ -85,5 +94,5 @@ window.DayPlan=(function(L,G,H,R){
     const round=prepare({...s,selected},now);
     return {selected:round.state.selected,core,reasons:[...round.skip,...reasons]};
   }
-  return {remaining,budget,specials,prepare,request,collection,consume,suggest};
+  return {remaining,budget,blueprints,specials,prepare,request,collection,consume,suggest};
 })(window.Lex,window.GUIDE,window.Harbor,window.PortReader);

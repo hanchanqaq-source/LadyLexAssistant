@@ -11,7 +11,7 @@
       case 'battle':return a.core+'核心 · '+(a.hard?'困难':'普通')+' · '+a.count+' 次';
       case 'build':{
         const r=G.recipes[a.recipe||S.port.recipe];
-        return r.label+' · '+r.cost.join(' / ')+' · '+a.count+' 次';
+        return r.label+' · '+r.cost.join(' / ')+' · '+a.count+' 次 · 至少留 '+S.port.buildReserve+' 张蓝图';
       }
       case 'map':return a.code+' · '+n+' · '+a.nodes+' 战斗节点 · '+a.count+' 次';
       case 'decisive':return a.stage+' '+G.stages[+a.stage[1]-1]+' · '+a.count+' 次'+(a.kearsarge?' · 奇尔沙治':'');
@@ -105,6 +105,8 @@
     if(a.nodes)fields+=field('战斗节点数',select('op-nodes',[1,2,3,4,5,6],a.nodes,'战斗节点数'));
     if(k==='build')fields+=field('每日一建 · 选择目标',select('op-recipe',Object.entries(G.recipes).map(([k,v])=>[k,v.label]),S.port.recipe,'建造公式'),'span2');
     if(a.count)fields+=field('重复次数 · 最多 '+L.maxCount[k],num('op-count',a.count,L.maxCount[k],1,'次数'));
+    if(k==='build')fields+=field('至少保留几张蓝图',num('op-reserve',S.port.buildReserve,9999999,1,'蓝图至少保留'))+
+      field('最新库存（留空沿用盘点）',num('op-stock','',9999999,0,'手动核对舰船蓝图'));
     if('hard' in a)fields+=check('id="op-hard"',a.hard,'困难难度','span2');
     if('detour' in a)fields+=check('id="op-detour"',a.detour,'末节点前优先迂回，失败不重开','span2');
     if('kearsarge' in a)fields+=check('id="op-kearsarge"',a.kearsarge,'使用奇尔沙治','span2');
@@ -143,15 +145,24 @@
     $('op-team-note').innerHTML=exerciseNote(best.team,val('op-enemy'));
     toast('已填入建议，核对后再保存');
   });
-  function buildCost(key,n){
-    const r=G.recipes[key],stock=S.port.items['建造图纸'];
+  function buildCost(key,n,stockText='',reserve=S.port.buildReserve){
+    const r=G.recipes[key],checked=stockText===''?undefined:Number(stockText);
     if(!r||!Number.isInteger(n)||n<1||n>L.maxCount.build)return note('请核对公式和次数');
+    if(!Number.isInteger(reserve)||reserve<1||reserve>9999999||
+       checked!==undefined&&(!Number.isInteger(checked)||checked<0||checked>9999999))return note('请核对库存与保留数量，至少保留 1 张蓝图。');
+    const {stock,held,available}=DayPlan.blueprints(S,checked,reserve);
+    const detail=stock===undefined?'库存未知，先跳过建造。请识别或填写舰船蓝图数量。':
+      '已核对 '+stock+' 张，'+(held?'上轮已预扣 '+held+' 张，':'')+'保留 '+reserve+' 张。'+
+      (available<n?'本轮最多可用 '+available+' 张，跳过建造。':'本轮后预计剩 '+(stock-held-n)+' 张。');
     const labels=['油','弹','钢','铝'];
     return note('每次 '+r.cost.join(' / ')+'（油、弹、钢、铝）。本轮共需 '+r.cost.map((v,i)=>labels[i]+' '+v*n).join('、')+' 和蓝图 '+n+' 张。'+
-      (stock===undefined?'蓝图库存未识别。':'上次盘点有 '+stock+' 张。')+'建造结果随机，目标舰种不保证出现。');
+      detail+'建造结果随机，目标舰种不保证出现。');
   }
-  on('change','#op-recipe',()=>{$('op-cost').innerHTML=buildCost(val('op-recipe'),Number(val('op-count')))});
-  on('input','#op-count',()=>{if(V.edit==='build'&&$('op-cost'))$('op-cost').innerHTML=buildCost(val('op-recipe'),Number(val('op-count')))});
+  function previewBuild(){
+    if(V.edit==='build'&&$('op-cost'))$('op-cost').innerHTML=buildCost(val('op-recipe'),+val('op-count'),val('op-stock'),+val('op-reserve'));
+  }
+  on('change','#op-recipe',previewBuild);
+  on('input','#op-count,#op-stock,#op-reserve',previewBuild);
   on('click','[data-edit]',b=>config(b.dataset.edit,b.dataset.from));
   action('saveConfig',()=>{
     const k=V.edit,a={};
@@ -159,12 +170,20 @@
       const id='op-'+key;
       a[key]=typeof v==='boolean'?$(id).checked:typeof v==='number'?($(id).tagName==='SELECT'?+val(id):fromNum(id)):val(id);
     }
+    L.validateConfig(k,a);
     if(k==='battle'&&a.core!==S.config.battle.core)S.port.mode='manual';
-    L.validateConfig(k,a);S.config[k]=a;
     if(k==='build'){
       const key=val('op-recipe');if(!L.own(G.recipes,key))throw Error('请重新选择建造公式');
+      const reserve=fromNum('op-reserve');
+      if(val('op-stock')!==''||$('op-stock').validity.badInput){
+        S.port.items['建造图纸']=fromNum('op-stock');
+        S.port.buildHeld=0;
+        PortReader.touch(S.port,'stocks',Date.now(),'item|建造图纸');
+      }
+      S.port.buildReserve=reserve;
       S.port.recipe=key;S.port.repeatBuild=$('op-repeat').checked;
     }
+    S.config[k]=a;
     if(!S.selected.includes(k))S.selected.push(k);
     if(k==='map')V.code=a.code;
     close();refresh();toast('已勾选'+G.operations[k][0]);

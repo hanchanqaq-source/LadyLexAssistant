@@ -27,7 +27,7 @@ RULES = {
 
 
 def validate(plan):
-    if (type(plan) is not dict or set(plan)-{'fastBudget','rotation','collect','sessionMinutes'} != {'items','exitGame'} or type(plan['exitGame']) is not bool
+    if (type(plan) is not dict or set(plan)-{'fastBudget','buildReserve','rotation','collect','sessionMinutes'} != {'items','exitGame'} or type(plan['exitGame']) is not bool
             or type(plan['items']) is not list or not (0 if 'collect' in plan else 1) <= len(plan['items']) <= len(RULES)):
         raise ValueError('请选择要执行的任务')
     if 'sessionMinutes' in plan and (type(plan['sessionMinutes']) is not int or plan['sessionMinutes'] not in SESSION_MINUTES):
@@ -52,6 +52,8 @@ def validate(plan):
         result[kind] = chosen
     if 'fastBudget' in plan and ('decisive' not in result or type(plan['fastBudget']) is not int or not 0<=plan['fastBudget']<=12):
         raise ValueError('决战快修预算无效')
+    if 'buildReserve' in plan and ('build' not in result or type(plan['buildReserve']) is not int or not 1<=plan['buildReserve']<=9999999):
+        raise ValueError('舰船蓝图保留数量无效')
     if 'rotation' in plan:
         rotation=plan['rotation']
         if type(rotation) is not dict or set(rotation)!={'fleets','startAt','until'}:
@@ -74,6 +76,7 @@ class Job:
     pipeline: dict
     name: str
     options: dict
+    build_reserve: int = 1
 
 
 @lru_cache(maxsize=1)
@@ -166,6 +169,7 @@ def compile_plan(plan):
             jobs.append(compile_job(label,'自动造船',{
                 **materials,'造满空位':'No','建造次数':a['count'],
                 '若无空位使用快速建造工具':'No','使用批量建造十连':'No','建造船舱满拆船（危险功能）':'No'}))
+            jobs[-1].build_reserve=plan.get('buildReserve',1)
         elif kind == 'map':
             c,s = map(int,a['code'].split('-'))
             settings = {

@@ -42,6 +42,27 @@ def board(order='RULDLR',width=1920,include_bar=True):
 
 
 class ScrubTest(unittest.TestCase):
+    def test_new_timer_may_flicker_but_needs_two_consecutive_matches_before_one_tap(self):
+        old=('00:33:00',320,720,133,.99)
+        timer=('01:21:10',768,720,168,.96)
+        flicker=room(old,(*timer[:4],.68))
+        pool=room(old,timer)
+        done=room(('搓背成功！',782,611,364,.98),('舰船修理时间减少10%',810,738,313,.95))
+        img=board()
+        def play(*pages):
+            it=iter(pages)
+            calls=[]
+            count=scrub.play(lambda:(next(it),img),lambda *a:calls.append(a),lambda _:None,
+                             pause=lambda _:None,allowed=[(853,889)])
+            return count,calls
+        for frames in ([flicker,pool,pool],[pool,flicker,pool,pool]):
+            count,calls=play(*frames,game(),done,done,pool)
+            self.assertEqual(count,1)
+            self.assertEqual([a for a in calls if a[0]=='tap'],[('tap',853,889),('tap',960,634)])
+        self.assertEqual(play(*([flicker]*6)),(0,[]))
+        self.assertEqual(play(pool,room(('是否快速修理',320,720,232,.99)),pool,pool),(0,[]))
+        self.assertEqual(play(pool,pool,pool,pool),(0,[('tap',853,889)]))
+
     def test_driver_rechecks_pool_exits_on_mismatch_and_counts_only_confirmed_results(self):
         timer=('00:13:55',289,712,137,.95)
         other=('00:13:53',724,702,142,.96)

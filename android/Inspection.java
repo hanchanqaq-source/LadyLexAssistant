@@ -217,12 +217,26 @@ final class Inspection {
         SystemClock.sleep(name.equals("sail")?2100:name.matches("quests|scroll|backFromQuest|backFromBattle|enterYard|backFromYard|closeMenu")?1550:1120);
         current=fresh();
     }
-    void yard(JSONArray pages)throws Exception{
-        device.stage("建造、开发图纸与快建");
+    int blueprintCount(JSONObject page)throws Exception{
+        return Integer.parseInt(quantities(cleaned("shipStock",page),"shipStock")[0]);
+    }
+    int blueprints(Vision v,Vision.Device d)throws Exception{
+        vision=v;device=d;
+        current=fresh();
+        JSONArray pages=new JSONArray();
+        yard(pages,true);
+        return blueprintCount(pages.getJSONObject(0));
+    }
+    void yard(JSONArray pages)throws Exception{yard(pages,false);}
+    private void yard(JSONArray pages,boolean shipOnly)throws Exception{
+        device.stage(shipOnly?"建造前再次核对舰船蓝图":"建造、开发图纸与快建");
         step("openMenu");step("yardPanel");step("enterYard");
-        step("develop","shipStock",pages);
-        step("buildTab","gearStock",pages);
-        step("backFromYard");
+        if(shipOnly)step("backFromYard","shipStock",pages);
+        else{
+            step("develop","shipStock",pages);
+            step("buildTab","gearStock",pages);
+            step("backFromYard");
+        }
         if(action("closeMenu",current)!=null)step("closeMenu");
         if(action("resources",current)==null)throw new IllegalStateException("已读图纸，请确认是否回到母港");
     }

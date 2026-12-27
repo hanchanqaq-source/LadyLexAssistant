@@ -17,6 +17,49 @@ if MAA:
 
 @unittest.skipUnless(MAA, 'Use embedded Python to test the native engine')
 class EngineTest(unittest.TestCase):
+    def test_sortie_requires_blue_ammo_and_fuel_even_with_full_health(self):
+        from types import SimpleNamespace
+        def prep(width,low=0,bad_y=0,level=1,ships=6):
+            b=np.zeros((1080,1920,3),dtype=np.uint8)
+            for i in range(ships):
+                offset=i*223
+                b[638:651,100+offset:289+offset]=(150,207,65)
+                for y in (707,746):
+                    bad=(low==i+1 and bad_y==y)
+                    for j in range(5):
+                        x=offset+209+17*j
+                        b[y-9:y+8,x:x+14]=(18,19,170) if bad and j<level else (155,155,155) if bad else (224,144,5)
+            if width==1920:return b
+            height=round(width*9/16)
+            return b[(np.arange(height)*1080//height)[:,None],(np.arange(width)*1920//width)[None,:]]
+        def action(frame):
+            guard=Guard(check=lambda:None,send=lambda *args:self.fail('unexpected input'))
+            control=Controller(guard,frame=lambda:frame)
+            guard.active=True
+            control.screencap()
+            NodeWatch(guard).on_node_action(None,NotificationType.Starting,SimpleNamespace(name='战斗开始出征'))
+            return guard
+        for width in [1280,1920,2560]:
+            self.assertTrue(action(prep(width)).active)
+            self.assertTrue(action(prep(width,ships=3)).active)
+            self.assertFalse(action(prep(width,ships=0)).active)
+            for supply in (True,False):
+                repairing=prep(width)
+                k=width/1920
+                repairing[round(632*k):round(656*k),round(986*k):round(1187*k)]=(63,110,130)
+                if not supply:
+                    repairing[round(685*k):round(757*k),round(990*k):round(1190*k)]=(206,202,196)
+                held=action(repairing)
+                self.assertFalse(held.active)
+                self.assertIn('第 5 位耐久',held.error)
+                self.assertEqual(held.inputs,0)
+            for slot,y,remaining in [(5,746,1),(1,707,1),(6,746,0)]:
+                denied=action(prep(width,slot,y,remaining))
+                self.assertFalse(denied.active)
+                self.assertIn('第 '+str(slot)+' 位',denied.error)
+                self.assertIn('油弹',denied.error)
+                self.assertEqual(denied.inputs,0)
+
     def test_one_screenshot_retry_rechecks_game_and_never_repeats_input(self):
         events=[]
         good=np.full((720,1280,3),78,dtype=np.uint8)
@@ -72,6 +115,45 @@ class EngineTest(unittest.TestCase):
         with self.assertRaises(Abort):check_rotation(dict(startAt=1200000,until=1500000),guard,lambda *x:None,lambda:10,tick)
         guard.abort('离开游戏')
         with self.assertRaises(Abort):check_rotation(wait,guard,lambda *x:None,lambda:10,tick)
+    def test_live_blueprint_reserve_skips_build_and_leaves_later_jobs_runnable(self):
+        from unittest.mock import Mock,patch
+        from lady import engine
+        jobs=compile_plan(dict(items=[dict(kind='build',recipe='low',count=2),dict(kind='claim')],
+                               buildReserve=7,exitGame=False))
+        for stock in (0,8,9,24):
+            log=[]
+            calls=[]
+            tasker=Mock()
+            tasker.post_task.side_effect=lambda entry,pipe:calls.append((entry,guard.build_budget))
+            guard=Guard(check=lambda:None,send=lambda *args:self.fail('unexpected input'))
+            with patch.object(engine,'Guard',return_value=guard),patch.object(engine,'connect',return_value=tasker),\
+                 patch.object(engine,'check_port',return_value=True),patch.object(engine,'guarded_io',return_value=(None,None)),\
+                 patch('lady.inspection.blueprints',return_value=stock) as read,patch.object(engine,'wait_for',return_value=True):
+                engine.execute(jobs,lambda *e:log.append(e))
+            read.assert_called_once()
+            expected=[(jobs[0].entry,2)] if stock>=9 else []
+            self.assertEqual(calls,expected+[(jobs[1].entry,0)])
+            self.assertEqual('跳过建造' in str(log),stock<9)
+            self.assertEqual(guard.build_budget,0)
+    def test_blueprint_budget_blocks_unrequested_and_excess_builds(self):
+        from types import SimpleNamespace
+        for n in (0,1,4):
+            guard=Guard(check=lambda:None,send=lambda *args:None)
+            guard.active=True
+            guard.build_budget=n
+            watch=NodeWatch(guard)
+            detail=SimpleNamespace(name='点击建造按钮')
+            for i in range(n+1):
+                watch.on_node_recognition(None,NotificationType.Succeeded,detail)
+                self.assertEqual(guard.build_budget,n-i)
+                watch.on_node_action(None,NotificationType.Starting,detail)
+                self.assertEqual(guard.active,i<n)
+            self.assertEqual(guard.build_budget,0)
+        for name in ('点击开始建造','点击批量建造按钮','批量建造MAX','批量建造确认','点击快速建造'):
+            guard=Guard(check=lambda:None,send=lambda *args:None)
+            guard.active=True
+            NodeWatch(guard).on_node_action(None,NotificationType.Starting,SimpleNamespace(name=name))
+            self.assertFalse(guard.active,name)
     def test_only_budgeted_decisive_repairs_are_allowed_once_per_action(self):
         from types import SimpleNamespace
         for cap in (0,2):
@@ -204,6 +286,31 @@ class EngineTest(unittest.TestCase):
         self.assertEqual(len(screen_lines([hit('远征'),hit('模糊',.22)])),1)
         for phrase in ['账号登录','短信验证码','请输入密码','充值确认','用户协议与隐私政策']:
             with self.assertRaises(ValueError):screen_lines([hit('远征'),hit(phrase)])
+
+    def test_real_engine_stops_before_low_supply_click(self):
+        events=[]
+        image=np.zeros((1080,1920,3),dtype=np.uint8)
+        image[638:651,100:289]=(150,207,65)
+        image[696:755,209:293]=(224,144,5)
+        guard=Guard(check=lambda:None,send=lambda *args:events.append(args))
+        screen=Controller(guard,frame=lambda:image)
+        self.assertTrue(screen.post_connection().wait().succeeded)
+        tasker=Tasker()
+        self.assertTrue(tasker.bind(self.res,screen))
+        self.assertIsNotNone(tasker.add_context_sink(NodeWatch(guard)))
+        name='战斗开始出征'
+        unit={name:dict(recognition='ColorMatch',roi=[30,30,20,20],lower=[0,0,0],upper=[3,3,3],
+                        action='Click',target=[30,30,1,1],timeout=2000,
+                        next=[],on_error=[],post_delay=0)}
+        guard.active=True
+        tasker.post_task(name,unit).wait()
+        self.assertIsNone(guard.error)
+        self.assertEqual(len(events),1)
+        image[737:755,209:293]=(155,155,155)
+        tasker.post_task(name,unit).wait()
+        self.assertFalse(guard.active)
+        self.assertIn('第 1 位油弹',guard.error)
+        self.assertEqual(len(events),1)
 
     def test_capacity_event_is_delivered_by_real_engine(self):
         events=[]

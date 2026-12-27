@@ -27,6 +27,25 @@ test('warns before a snapshot hides a protected hull or equipment, lowers a leve
   assert.match(check(),/锁定舰船.*胡德/)
   assert.equal(Lex.backup(dest),before)
 })
+test('a pre-build reading cannot release reserved blueprints or replace the local reserve',()=>{
+ const src=Lex.restore(file()),dest=Lex.create()
+ Object.assign(dest.port,{buildReserve:5,buildHeld:3,buildRequestedAt:t,items:{建造图纸:12}})
+ src.port.items['建造图纸']=99
+ const readAt=at=>{
+   src.port.observed['item|建造图纸']=at
+   return PortFile.preview(dest,Lex.backup(src),t+900).data.port
+ }
+ for(const at of [t-1,t]){
+   const p=readAt(at)
+   assert.equal(p.items['建造图纸'],12)
+   assert.equal(p.buildHeld,3)
+   assert.equal(p.observed['item|建造图纸'],undefined)
+ }
+ const p=readAt(t+200)
+ assert.equal(p.items['建造图纸'],99)
+ assert.equal(p.buildReserve,5)
+ assert.equal(p.buildRequestedAt,t)
+})
 test('only live timers and current attempt counters enter a port file, intent and fast budget stay local',()=>{
   const s=Lex.restore(file()),dest=Lex.create()
   s.port.limits={battle:5,exercise:2}

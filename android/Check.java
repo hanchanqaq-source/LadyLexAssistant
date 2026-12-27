@@ -44,6 +44,7 @@ public final class Check extends Instrumentation {
             hit(yard,"32",1318,122);hit(yard,"14",1530,128);hit(yard,"270",1738,121);
             hit(yard,"点击开始"+op,1464,232);hit(yard,"开始"+op,1506,320);hit(yard,"未开放",1516,692);
             boolean build=op.equals("建造");
+            if(build&&i.blueprintCount(yard)!=32)throw new AssertionError("blueprint slot");
             String step=build?"develop":"buildTab";
             if(i.action(step,yard)[0]!=(build?837:343)||i.action(build?"buildTab":"develop",yard)!=null||
                i.action("startBuild",yard)!=null||i.cleaned(build?"shipStock":"gearStock",yard).getJSONArray("lines").length()!=8)
@@ -79,6 +80,40 @@ public final class Check extends Instrumentation {
             throw new AssertionError("battle explanation");
         hit(p,"消耗资源",52,988);
         if(i.action("backFromBattle",p)!=null)throw new AssertionError("battle blocked");
+    }
+    private void checkSupply(){
+        Bitmap page=Bitmap.createBitmap(1920,1080,Bitmap.Config.ARGB_8888);
+        try{
+            if(Vision.sortieSupply(page)!=-1)throw new AssertionError("no cards");
+            Canvas canvas=new Canvas(page);
+            Paint p=new Paint();
+            for(int i=0;i<6;i++){
+                int offset=i*223;
+                p.setColor(Color.rgb(65,207,150));
+                canvas.drawRect(100+offset,638,289+offset,651,p);
+                p.setColor(Color.rgb(5,144,224));
+                for(int y:new int[]{707,746})for(int j=0;j<5;j++){
+                    int x=offset+209+17*j;
+                    canvas.drawRect(x,y-9,x+14,y+8,p);
+                }
+            }
+            if(Vision.sortieSupply(page)!=0)throw new AssertionError("healthy supply");
+            p.setColor(Color.rgb(130,110,63));canvas.drawRect(986,632,1187,656,p);
+            if(Vision.sortieSupply(page)!=11)throw new AssertionError("repairing with full supply");
+            p.setColor(Color.rgb(65,207,150));canvas.drawRect(992,638,1181,651,p);
+            p.setColor(Color.rgb(155,155,155));
+            canvas.drawRect(1101,737,1185,754,p);
+            p.setColor(Color.rgb(170,19,18));
+            canvas.drawRect(1101,737,1115,754,p);
+            if(Vision.sortieSupply(page)!=5)throw new AssertionError("full hp with low fuel");
+            Bitmap small=Bitmap.createScaledBitmap(page,1280,720,true);
+            try{
+                if(Vision.sortieSupply(small)!=5)throw new AssertionError("scaled fuel");
+            }finally{small.recycle();}
+            p.setColor(Color.rgb(155,155,155));
+            canvas.drawRect(209,698,293,715,p);
+            if(Vision.sortieSupply(page)!=1)throw new AssertionError("no ammo");
+        }finally{page.recycle();}
     }
     private void checkShipCards()throws Exception{
         JSONObject page=new JSONObject("{\"width\":1920,\"height\":1080,\"lines\":[]}");
@@ -221,6 +256,7 @@ public final class Check extends Instrumentation {
                 checkView(output);
                 checkTour();
                 checkShipCards();
+                checkSupply();
                 checkFreeBath();
                 CollectionsStep collect=new CollectionsStep(getTargetContext());
                 JSONObject grid=new JSONObject("{\"width\":1280,\"height\":720,\"lines\":[]}");
@@ -252,7 +288,17 @@ public final class Check extends Instrumentation {
                 try{Jobs.compile(getTargetContext(),only.put("sessionMinutes",600));}catch(IllegalArgumentException expected){badDuration=true;}
                 if(!badDuration)throw new AssertionError("overlong session");
                 JSONObject buildPlan=new JSONObject("{\"items\":[{\"kind\":\"build\",\"recipe\":\"large\",\"count\":1}],\"exitGame\":false,\"sessionMinutes\":240}");
-                if(Jobs.compile(getTargetContext(),buildPlan).size()!=1)throw new AssertionError("recipe");
+                Jobs.Job build=Jobs.compile(getTargetContext(),buildPlan).get(0);
+                if(build.allowsBuild(1)||!build.allowsBuild(2))throw new AssertionError("default reserve");
+                buildPlan.put("buildReserve",7);
+                build=Jobs.compile(getTargetContext(),buildPlan).get(0);
+                if(build.buildCount!=1||build.allowsBuild(7)||!build.allowsBuild(8))throw new AssertionError("custom reserve");
+                for(Object bad:new Object[]{0,1.5,-1,10000000,"2",false}){
+                    boolean blocked=false;
+                    try{Jobs.compile(getTargetContext(),buildPlan.put("buildReserve",bad));}
+                    catch(IllegalArgumentException ok){blocked=true;}
+                    if(!blocked)throw new AssertionError("invalid reserve");
+                }
                 if(v.port()||inputs[0]!=0)throw new AssertionError("unsafe preflight");
                 p.setTextSize(32);
                 c.drawText("出征",1201,694,p);
@@ -276,7 +322,7 @@ public final class Check extends Instrumentation {
                 try{v.execute(new Jobs.Job("decisive","决战修理舰船",new JSONObject(String.format(unit,"决战修理舰船"))));}
                 catch(IllegalStateException expected){denied=true;}
                 if(!denied||inputs[0]!=1)throw new AssertionError("unbudgeted repair");
-                answer.putString("checks","Daily tour, new bath timers, free gestures, quick switch, real WebView OCR review, save, lowest core, positive and negative preflight, 3-4, rotation, synthetic input only, repair budget, PNG decode");
+                answer.putString("checks","Daily tour, bath timers, free gestures, quick switch, WebView OCR, save, lowest core, HP vs fuel and ammo, preflight, 3-4, rotation, synthetic input only, repair budget, PNG decode");
             }
             try(Vision v=new Vision(getTargetContext(),null)){
                 java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();
@@ -296,6 +342,34 @@ public final class Check extends Instrumentation {
                 boolean denied=false;
                 try{v.execute(j);}catch(IllegalStateException ok){denied=true;}
                 if(!denied||inputs[0]!=2)throw new AssertionError("cap");
+            }
+            try(Vision v=new Vision(getTargetContext(),stub)){
+                String key="战斗开始出征";
+                Jobs.Job j=new Jobs.Job("map",key,new JSONObject("{\""+key+"\":{\"recognition\":\"ColorMatch\",\"roi\":[30,30,20,20],\"lower\":[0,0,0],\"upper\":[3,3,3],\"timeout\":2000,\"action\":\"Click\",\"target\":[210,290,1,1],\"next\":[],\"on_error\":[],\"post_delay\":0}}"));
+                c.drawColor(Color.BLACK);
+                p.setColor(Color.rgb(65,207,150));
+                c.drawRect(66,425,193,435,p);
+                p.setColor(Color.rgb(5,144,224));
+                c.drawRect(137,462,197,505,p);
+                v.execute(j);
+                if(inputs[0]!=3)throw new AssertionError("good supply");
+                p.setColor(Color.GRAY);c.drawRect(137,490,197,505,p);
+                String failure="";
+                try{v.execute(j);}catch(IllegalStateException e){failure=e.getMessage();}
+                if(!failure.contains("第 1 位油弹")||inputs[0]!=3)
+                    throw new AssertionError("supply gate: "+failure+" input count "+inputs[0]);
+            }
+            try(Vision v=new Vision(getTargetContext(),stub)){
+                String key="点击建造按钮";
+                JSONObject event=new JSONObject().put("recognition","DirectHit").put("action","Click")
+                    .put("target",new JSONArray("[210,290,1,1]")).put("next",new JSONArray()).put("post_delay",0);
+                JSONObject unit=new JSONObject().put(key,event);
+                v.execute(new Jobs.Job("build",key,unit,1,1));
+                if(inputs[0]!=4)throw new AssertionError("one synthetic construction");
+                boolean stopped=false;
+                try{v.execute(new Jobs.Job("claim",key,unit));}catch(IllegalStateException e){stopped=e.getMessage().contains("建造");}
+                if(!stopped||inputs[0]!=4)throw new AssertionError("unrequested construction");
+                answer.putString("blueprints","live slot, reserves, bounded synthetic taps");
             }
             image.recycle();finish(Activity.RESULT_OK,answer);
         }catch(Throwable e){
