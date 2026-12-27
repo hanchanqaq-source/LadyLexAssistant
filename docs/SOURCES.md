@@ -25,6 +25,8 @@
 
 ## 署名与许可
 
+安卓分享码依据 [MaaFwApp 的 MXU 格式](https://github.com/Aliothmoon/MaaFwApp/blob/ef25bedca10785e446d8c2d891390f23d6019df6/app/src/main/java/com/aliothmoon/maafw/config/backup/MxuConfig.kt)和[选项映射](https://github.com/Aliothmoon/MaaFwApp/blob/ef25bedca10785e446d8c2d891390f23d6019df6/app/src/main/java/com/aliothmoon/maafw/config/backup/MxuConfigMapper.kt)独立实现。生成表前检查两个平台的 v3.2.7 任务定义是否相同。导出不包含定时策略、启动脚本、密码或设备标识。
+
 [舰R百科贡献者](https://www.zjsnrwiki.com/)的资料按 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh-hans) 使用。`web/catalog.js` 和 `web/guide.js` 内基于百科的资料按相同许可提供。修改包括抽取事实字段、规范分类、汇总节点范围、构建可查索引和改写为短提示。每章原始链接列在 `CATALOG.sources` 和 [提取脚本](../scripts/build_catalog.py) 内。
 
 [列克星敦 CV-2](https://www.zjsnrwiki.com/wiki/列克星敦%28CV-2%29) 为二创插图角色参考，封面为 AI 辅助创作。游戏名、商标、角色及其他权利归各自权利人所有。仓库不提供官方游戏包或游戏美术资源包。

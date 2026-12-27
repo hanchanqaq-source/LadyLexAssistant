@@ -1,0 +1,73 @@
+const {chromium}=require('playwright')
+const fs=require('node:fs')
+const assert=require('node:assert/strict')
+const {pathToFileURL}=require('node:url')
+const path=require('node:path')
+const zlib=require('node:zlib')
+const executablePath=process.env.LEX_BROWSER||['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe','C:/Program Files/Google/Chrome/Application/chrome.exe'].find(p=>fs.existsSync(p))
+;(async()=>{
+  const browser=await chromium.launch({headless:true,executablePath})
+  try{
+    for(const os of ['android','windows']){
+      const page=await browser.newPage({viewport:os==='android'?{width:390,height:844}:{width:1210,height:832},locale:'zh-CN'})
+      await page.route(/^https?:/,r=>r.abort())
+      await page.addInitScript(os=>{
+        window.requests=[]
+        if(os==='android'){
+          window.LadyAndroid={copy:t=>window.requests.push({copy:t}),open:id=>{window.requests.push({open:id});return true}}
+        }else{
+          Object.defineProperty(window.chrome,'webview',{value:{postMessage:args=>window.requests.push(args),
+            addEventListener:(type,fn)=>{window.sendEvent=fn}}})
+        }
+      },os)
+      const errors=[]
+      page.on('pageerror',e=>errors.push(e.message))
+      await page.goto(pathToFileURL(path.resolve(__dirname,'../web/index.html')).href)
+      const pop=async()=>{
+        const out=await page.evaluate(()=>window.requests.splice(0))
+        return out
+      }
+      const click=async key=>page.locator('[data-action="'+key+'"]').first().click({timeout:2500})
+      const send=async(type,text)=>page.evaluate(({type,text})=>window.sendEvent({data:{type,text}}),{type,text})
+      if(os==='windows'){
+        assert.deepEqual(await pop(),[{cmd:'status'}])
+        await send('device',{state:'front',text:'游戏在前台'});await send('idle','')
+      }
+      await click('review')
+      const sheet=page.locator('dialog')
+      assert.match(await sheet.innerText(),/个人开发/)
+      assert.match(await sheet.innerText(),/不承担责任/)
+      const cmd=os==='windows'?'run':'launchMRA'
+      await click(cmd)
+      assert.deepEqual(await pop(),[])
+      await page.locator('#agree').check({force:true})
+      if(os==='android')assert.match(await sheet.innerText(),/MXU 分享码/)
+      await click(cmd)
+      if(os==='android'){
+        await page.waitForFunction(()=>window.requests.length===2,null,{timeout:2000})
+        const requests=await pop()
+        assert.equal(requests[1].open,'mra')
+        const code=requests[0].copy
+        assert.match(code,/^MRA:\/\/tab-sharing\/v1\//)
+        const config=JSON.parse(zlib.inflateRawSync(Buffer.from(code.split('/').at(-1),'base64url')))
+        assert.deepEqual(config.t.map(t=>t.tn),['自动远征','自动演习','结束前任务'])
+      }else{
+        const [msg]=await pop()
+        assert.equal(msg.cmd,'run');assert.equal(msg.confirmed,true);assert.equal(msg.plan.exitGame,false)
+        assert.deepEqual(msg.plan.items.map(v=>v.kind),['expedition','exercise','claim'])
+        await send('step','收发远征')
+        await page.locator('dialog [data-action="stop"]').click()
+        assert.deepEqual(await pop(),[{cmd:'stop'}])
+        await send('stopped','已停止');await send('idle','')
+        await click('close');await click('device')
+        await click('exitPrompt')
+        assert.deepEqual(await pop(),[])
+        await click('exitNow')
+        assert.deepEqual(await pop(),[{cmd:'exit',confirmed:true}])
+      }
+      assert.deepEqual(errors,[])
+      await page.close()
+      console.log('Verified '+os+' confirmation and message handling on a local test bridge')
+    }
+  }finally{await browser.close()}
+})().catch(err=>{console.error(err);process.exitCode=1})

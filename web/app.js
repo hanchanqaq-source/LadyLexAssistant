@@ -95,9 +95,20 @@
     return ['太太 · 本轮配置',...lines,'演习不刷新，远征不等待。战役与出征中破停，船舱满停。禁用全部自动拆船、强化、十连和无限次数。先编队并手动登录。'].join('\n');
   }
   action('copyPlan',()=>copy(mobileText()));
-  action('launchMRA',()=>{
+  action('copyCode',async()=>{
+    try{copy(await window.LadyShare.make(S))}
+    catch(err){toast(err.message||'生成配置失败，请核对勾选项')}
+  });
+  action('launchMRA',async()=>{
     if(!$('agree')?.checked)return toast('请先阅读并勾选风险提示');
-    if(!android.open('mra'))toast('未找到已验签的 MRA 安卓版，请检查配套安装包');
+    try{
+      if(V.preview!==JSON.stringify(L.plan(S)))return review();
+      const code=await window.LadyShare.make(S);
+      if(!$('agree')?.checked)return;
+      android.copy(code);
+      if(!android.open('mra'))toast('分享码已复制。未找到已验签的 MRA 安卓版，请检查配套安装包');
+      else toast('已复制，在 MRA 里选「粘贴 MXU 分享码」');
+    }catch(err){toast('生成分享码失败，请核对配置')}
   });
   function review(){
     if(V.busy)return log();
@@ -108,10 +119,10 @@
     const risk=note('个人开发，仅供个人使用。模拟操作可能违反游戏协议，存在封号、误操作和资源损失风险，免 Root 也有风险。使用者自行承担相关风险。在适用法律允许的范围内，开发者不承担责任。','ShieldAlert','warm');
     const body=tasks+
       (win?`<p>仅限 MuMu 0 号 · 最多 45 分钟。本轮${S.exitGame?'全部流程正常回港后将退出游戏':'结束后保留游戏窗口'}。船舱满、切到其他应用或画面异常时停止。</p>`:
-       android?note('「太太」不会代替 MRA 授权。请在 MRA 中按清单配置并手动开始、停止，任务不会自动传入。'):note('这里是离线计划。用电脑端或安卓配套组件才能操作游戏。'))+
+       android?note('点下方按钮复制方案并打开 MRA。在其设置中选择「粘贴 MXU 分享码」，核对预览后导入。需要你手动启动、看护并在 MRA 中停止。电脑端的时限和画面保护不随配置转移。'):note('这里是离线计划。用电脑端或安卓配套组件才能操作游戏。'))+
       (win||android?risk+`<div class="row gap wraprow">${link('用户协议','游戏用户协议')}${act('disclaimer','个人使用与免责声明','','link')}</div>`+check('id="agree"',false,win?'已核对游戏内编队、资源和上述风险，确认执行本轮':'已了解风险，继续打开配套组件','consent'):'');
     const foot=win?act('close','取消','','btn secondary')+act('run','确认执行','Play','btn primary'):
-      act('copyPlan','复制清单','ClipboardCopy','btn secondary')+(android?act('launchMRA','打开 MRA','ExternalLink','btn primary'):act('close','完成','Check','btn primary'));
+      act('copyPlan','复制清单','ClipboardCopy','btn secondary')+(android?act('launchMRA','复制并打开 MRA','ExternalLink','btn primary'):act('close','完成','Check','btn primary'));
     modal(win?'确认本轮任务':android?'本机执行方案':'本轮计划',body,foot);
   }
   action('review',review);
@@ -134,6 +145,9 @@
       <div class="stack">${act('disclaimer','个人使用与免责声明','ShieldAlert','btn secondary')}${act('device','设备与游戏',win?'Monitor':'Smartphone','btn secondary')}${act('log','执行记录','History','btn secondary')}</div>
       <h3>我的数据</h3><p>保存在当前设备。电脑与手机可通过备份文字迁移，不需要账号。导入不会触发执行。</p>
       <div class="row gap wraprow">${act('export','复制备份','ClipboardCopy','btn secondary')}${act('import','恢复备份','Upload','btn secondary')}</div>
+      <h3>导出安卓执行方案</h3>
+      <p>基于当前勾选项生成 MXU 分享码，仅传递任务和选项。请在 MRA 里手动粘贴并核对导入预览，确认没有选项丢失。请勿向他人发送个人数据。</p>
+      ${act('copyCode','复制 MXU 分享码','ClipboardCopy','btn secondary')}
       <h3>资料与授权</h3>
       <p>非官方个人工具。列克星敦 CV-2 为二创插画。公告按北京时间判断，数据可能滞后，请以游戏为准。</p>
       <div class="refs">${['官网','任务','海域','新手','推荐','装备','商店','决战','远征','用户协议','执行组件','安卓框架'].map(k=>link(k)).join('')}</div>
