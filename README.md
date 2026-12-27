@@ -21,6 +21,8 @@
 
 ## 先试用
 
+首次从源码安装，请看[本地构建、MuMu 绑定与验证步骤](docs/BUILD.md)。
+
 - **离线版**　下载项目后直接打开 [web/index.html](web/index.html)。查资料和手动记进度不需要模拟器、游戏账号或系统权限。
 - **电脑端**　构建后在项目目录双击 `太太.exe`。保留同目录的 `web`、`runtime`、`lady`、`desktop.py` 和 `太太.exe.config`。需要控制游戏时，先单独绑定 MuMu 专用实例。
 - **手机端**　安装本地构建的 `太太-Android.apk`。Android 9 及以上，需可用的现代 Android System WebView。资料版不声明任何系统权限。可选的第三方执行组件有独立的权限与风险。

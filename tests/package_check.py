@@ -1,7 +1,7 @@
 """Inspect installer outputs without opening an account or invoking a game action."""
 from pathlib import Path
 from hashlib import sha256
-from zipfile import ZipFile
+from zipfile import ZipFile, ZIP_STORED
 import os
 import shutil
 import subprocess
@@ -31,12 +31,15 @@ class Packages(unittest.TestCase):
         self.assertTrue(apk.exists())
         with ZipFile(apk) as z:
             self.assertIsNone(z.testzip())
+            self.assertEqual(z.getinfo('resources.arsc').compress_type,ZIP_STORED)
+            self.assertEqual(len(z.namelist()),len(set(z.namelist())))
             for file in (ROOT/'web').rglob('*'):
                 if file.is_file():
                     self.assertEqual(sha256(z.read('assets/'+file.relative_to(ROOT/'web').as_posix())).digest(),
                                      sha256(file.read_bytes()).digest())
             self.assertIn('classes.dex',z.namelist())
         subprocess.run([BUILD/'apksigner.bat','verify',apk],check=True)
+        subprocess.run([BUILD/'zipalign.exe','-c','4',apk],check=True)
         # Windows aapt uses narrow argv. Inspect a byte-identical ASCII alias.
         with tempfile.TemporaryDirectory(dir=ROOT/'.cache') as stage:
             check=Path(stage)/'verified.apk'

@@ -43,11 +43,15 @@ def build():
         classes.mkdir()
         run(TOOLS/'aapt2.exe','compile','--dir','android/res','-o',out/'res.zip')
         run(TOOLS/'aapt2.exe','link','-I',LIB,'--manifest','android/AndroidManifest.xml',
-            '-A','web','-o',out/'unsigned.apk',out/'res.zip')
+            '-A','web','-o',out/'linked.apk',out/'res.zip')
         run(JDK/'bin/javac.exe','-encoding','UTF-8','--release','8','-classpath',LIB,'-d',classes,'android/Main.java')
         run(JDK/'bin/jar.exe','cf',out/'main.jar','-C',classes,'.')
         run(TOOLS/'d8.bat','--release','--min-api','28','--lib',LIB,'--output',out,out/'main.jar')
-        with ZipFile(out/'unsigned.apk','a',compression=ZIP_DEFLATED) as z:
+        # Normalize aapt2's local header padding before zipalign adds final offsets.
+        # Keep the resource table and uncompressed assets stored as originally linked.
+        with ZipFile(out/'linked.apk') as linked,ZipFile(out/'unsigned.apk','x',compression=ZIP_DEFLATED) as z:
+            for entry in linked.infolist():
+                z.writestr(entry.filename,linked.read(entry),compress_type=entry.compress_type)
             z.write(out/'classes.dex','classes.dex')
         run(TOOLS/'zipalign.exe','-f','4',out/'unsigned.apk',out/'aligned.apk')
         run(TOOLS/'apksigner.bat','sign','--ks',STORE,'--ks-key-alias','lady',
