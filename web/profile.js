@@ -20,7 +20,7 @@
     const missing=list.find(a=>a.state!=='ready');
     return panel(title('我的港区',act('profile','查看档案','ChevronRight','link')),
       `<div class="port-overview"><div><b>${started?'已记录 '+started+' 类资料':'先认识你的港区'}</b><small>${esc(started?(missing?'待核对 · '+missing.name:'已逐项核对，请留意变化'):'资源、核心、进度、舰船和装备')}</small></div>${badge('ScanLine','blue')}</div>
-      <div class="row wraprow gap tail">${quick('cores','核心')+quick('ships','舰船')+quick('gear','装备')}</div>`);
+      <div class="row wraprow gap tail">${win||android?act('open','打开游戏','Play','btn secondary'):act('record','登记进度','Plus','btn secondary')}${btn('data-manage="cores"','选择核心','Shield','btn secondary')}</div>`);
   };
   const scanButtons=()=>{
     const photo=android?.photos?act('photos','选择截图','ScanLine','btn primary'):'';

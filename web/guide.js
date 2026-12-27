@@ -8,7 +8,7 @@ window.GUIDE = (function(){
     上期公告:'https://www.jianniang.com/2026-11-26/1795688194d7036.html',
     任务:wiki+'任务',新手:wiki+'新手入门',推荐:wiki+'新手入门/推荐角色与游戏技巧',
     决战:wiki+'舰队决战——沉默战士',装备:wiki+'装备',商店:wiki+'战利品与功勋',远征:wiki+'远征',
-    海域:wiki+'海域资料',往期攻略:'https://www.taptap.cn/moment/854569262600162352',
+    海域:wiki+'海域资料',浴室:wiki+'浴室',鱼雷:wiki+'G7eT10线导鱼雷(潜艇)',往期攻略:'https://www.taptap.cn/moment/854569262600162352',
     下路参考:'https://www.bilibili.com/video/BV1eFP5zWEAB',
     用户协议:'https://www.moefantasy.com/yhxy.html',执行组件:'https://github.com/Saratoga-Official/MRA/releases/tag/v3.2.7',
     免Root:'https://shizuku.rikka.app/zh-hans/guide/setup/',安卓框架:'https://github.com/Aliothmoon/MaaFwApp'

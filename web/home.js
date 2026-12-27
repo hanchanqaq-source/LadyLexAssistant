@@ -12,7 +12,7 @@
       case 'build':return '30 / 30 / 60 / 30 · '+a.count+' 次';
       case 'map':return a.code+' · '+n+' · '+a.nodes+' 战斗节点 · '+a.count+' 次';
       case 'decisive':return a.stage+' '+G.stages[+a.stage[1]-1]+' · '+a.count+' 次'+(a.kearsarge?' · 奇尔沙治':'');
-      case 'repair':return '空闲船坞全部入浴';
+      case 'repair':return '空闲船坞全部入浴 · '+(S.port.repairs.length?'已登记 '+S.port.repairs.length+' 艘':'自然恢复优先');
       case 'claim':return '最后收取可领取的任务奖励';
     }
   }
@@ -52,7 +52,7 @@
         <div class="date">${ic('CalendarDays',16)} ${c.month} 月 ${c.dom} 日 <span></span> 星期${c.weekday}</div>
         <h1>${hello}，提督</h1>
         <div class="hero-progress"><button data-progress="daily">日常 <b>${d.done}</b> / ${d.all} ${ic('ChevronRight',15)}</button><span></span><button data-progress="weekly">周常 <b>${w.done}</b> / ${w.all} ${ic('ChevronRight',15)}</button></div>
-        <div class="hero-actions">${launch}${win||android?act('open','打开游戏','Play','btn glass'):act('record','登记进度','Plus','btn glass')}</div>
+        <div class="hero-actions">${launch}${act('smartDay','按进度安排','ListChecks','btn glass')}</div>
       </div>
       <div class="signature">CV–2 &nbsp; / &nbsp; LEXINGTON</div>
     </div>
@@ -60,7 +60,7 @@
       <div>${panel(`<div class="tasks-head">${subnav()}${act('presets','常用方案','Layers','link')}</div>`,
       `<div class="joblist">${groups.map(entry).join('')}</div>
         <div class="row spread jobbottom">${btn('data-go="maps/atlas"','添加推图','Plus','link')}${btn('data-go="ops/decisive"','添加决战','Plus','link')}<span class="fill"></span>${act('clearSelection','清空选择','','link subdued')}</div>`,'jobs')}
-        ${panel(title('手动检查',navButton('home','quests','全部任务')),`<div class="quickchecks">${['sign','d_cook','d_develop','d_enhance','friend','shop'].map(id=>brief(L.task(S,id))).join('')}</div>`)}
+        ${UI.dailyChecks()}
       </div>
       <aside>${UI.profileCard()}${schedule()}${seasonal()}${panel(title('执行记录',act('log','查看','ChevronRight','link')),`<p class="muted">${esc(V.last||S.runs[0]||'尚未执行任务')}</p>`)}</aside>
     </div>`;
@@ -84,6 +84,8 @@
   });
   function config(k,from){
     if(V.busy==='run')return toast('执行中，请先停止');
+    if(k==='repair')return UI.sections.repair();
+    if(k==='expedition')return go('home','expeditions');
     V.edit=k;V.from=from;
     const a={...S.config[k]};
     if(from==='map')a.code=V.code;
@@ -100,6 +102,10 @@
     if('hard' in a)fields+=check('id="op-hard"',a.hard,'困难难度','span2');
     if('detour' in a)fields+=check('id="op-detour"',a.detour,'末节点前优先迂回，失败不重开','span2');
     if('kearsarge' in a)fields+=check('id="op-kearsarge"',a.kearsarge,'使用奇尔沙治','span2');
+    if(k==='build')fields+=check('id="op-repeat"',S.port.repeatBuild,'日常建造已完成也要追加本轮建造','span2');
+    if(k==='battle')fields+=act('coreSettings','按库存选核心','SlidersHorizontal','btn secondary span2');
+    if(k==='decisive')fields+=btn('data-manage="repair"','快修上限 · 本轮最多 '+DayPlan.budget(S)+' 次','Bath','btn secondary span2');
+    if(k==='exercise')fields+=note('好友演习与常规演习分别计数，可在日常里一并跟踪。好友对战需自行发起。');
     modal(name+'设置',`<div class="callout">${badge(icon,color[k])}<p>${esc(about)}</p></div>${fields?'<div class="formgrid">'+fields+'</div>':''}
       ${k==='map'?note('节点数只计算可能进入战斗的节点。1 表示只打第一战，带路、船型和练度须在游戏中确认。'):''}
       ${k==='decisive'?note('决战有独立的修理、招募和出战规则。初次通关请手动进行。','TriangleAlert','warm'):''}`,
@@ -114,6 +120,8 @@
       a[key]=typeof v==='boolean'?$(id).checked:typeof v==='number'?($(id).tagName==='SELECT'?+val(id):fromNum(id)):val(id);
     }
     L.validateConfig(k,a);S.config[k]=a;
+    if(k==='build')S.port.repeatBuild=$('op-repeat').checked;
+    if(k==='battle')S.port.mode='manual';
     if(!S.selected.includes(k))S.selected.push(k);
     if(k==='map')V.code=a.code;
     close();refresh();toast('已勾选'+G.operations[k][0]);
@@ -179,16 +187,5 @@
     const changed=L.record(S,val('record-what'),fromNum('record-num'));
     close();refresh();toast(changed.length?'已同步 '+changed.length+' 项进度':'该目标尚未解锁，或已经完成');
   });
-  renderers.expeditions=()=>{
-    const rows=L.expeditions(V.minutes,V.resource);
-    return panel(title('远征推荐',link('远征','资料来源'),'按每小时的基础收入排序，未计大成功、加成和空等。选择后请在游戏里配置远征。'),
-      `<div class="row filters">${field('最晚多久收一次',select('ex-time',[15,30,60,90,120,180,240,360,480,720,1440].map(n=>[n,duration(n)]),V.minutes,'可用时间'))}
-        ${field('优先资源',select('ex-type',L.resources,V.resource,'资源'))}</div>
-        <div class="cardgrid">${rows.map(r=>`<article class="card"><div class="row spread"><b>${esc(r.id+' '+r.name)}</b>${tag(r.rate+' / 小时','blue')}</div>
-        <p>${duration(r.minutes)} · 旗舰等级 ≥ ${r.level}</p><p>${esc(r.team||'无指定舰种')}</p>
-        <div class="row gap wraprow">${r.values.map((v,i)=>v?tag(L.resources[i]+' '+v,L.resources[i]===V.resource?'green':''):'').join('')}</div></article>`).join('')||empty('没有符合时长和资源的远征，试试放宽时间。')}</div>`);
-  };
-  on('change','#ex-time',el=>{V.minutes=+el.value;draw()});
-  on('change','#ex-type',el=>{V.resource=el.value;draw()});
 
 })();
