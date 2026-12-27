@@ -141,14 +141,9 @@ window.Harbor=(function(C,G){
   }
   function support(s,list,now=Date.now()){
     const p=s.port,norm=window.Lex.norm;
-    const taken=new Set([...s.fleets.flat().map(x=>x.ship),...baths(p,now).filter(r=>r.remaining>0).map(x=>x.name),
-      ...s.training].map(norm));
-    const main=new Map();
-    for(const v of p.ships)if(v.lock==='main'){
-      const name=norm(v.name);
-      main.set(name,main.has(name)?null:v);
-    }
-    const pool=[...main.values()].filter(v=>v&&!v.busy&&!taken.has(norm(v.name))&&v.type!=='未指定').sort((a,b)=>a.level-b.level);
+    const taken=new Set([...s.fleets.flat().map(x=>x.ship),...s.training].map(norm));
+    const {main,active}=availability(p,now);
+    const pool=[...main.values()].filter(v=>v&&active(v)&&!taken.has(norm(v.name))&&v.type!=='未指定').sort((a,b)=>a.level-b.level);
     const result=new Map();
     // Reserve high-level flagships and the least replaceable hulls first.
     for(const r of [...list].sort((a,b)=>b.level-a.level)){
@@ -221,16 +216,37 @@ window.Harbor=(function(C,G){
     }
     return rows;
   }
+  // A timer names a ship, not a unique copy. Protect every matching name until
+  // the last timer ends. Never convert a timer into a persistent busy flag.
+  function availability(p,now=Date.now()){
+    const norm=window.Lex.norm,main=new Map(),resting=new Map(),copies=new Set(),seen=new Set();
+    for(const ship of p.ships){
+      const key=norm(ship.name);
+      if(seen.has(key))copies.add(key);
+      seen.add(key);
+      if(ship.lock!=='main')continue;
+      main.set(key,!key||main.has(key)?null:ship);
+    }
+    const timers=baths(p,now).filter(x=>x.remaining>0);
+    for(const t of timers){
+      const key=norm(t.name);
+      resting.set(key,Math.max(resting.get(key)||0,t.remaining));
+    }
+    const active=ship=>!ship.busy&&!resting.has(norm(ship.name));
+    const unique=ship=>main.get(norm(ship.name))?.name===ship.name;
+    return {main,resting,timers,active,unique,copies};
+  }
   function progress(s){
     const cleared=new Set(s.cleared.filter(id=>mapCodes.includes(id)));
     const next=C.maps.find(m=>m.code===s.port.currentMap&&!cleared.has(m.code))||C.maps.find(m=>!cleared.has(m.code));
     return {count:cleared.size,all:C.maps.length,next};
   }
-  function lineup(p,code){
+  function lineup(p,code,now=Date.now()){
     const m=C.maps.find(v=>v.code===code);
     if(!m)throw Error('请选择已收录的海域');
     const warnings=[],ships=[],stock={...p.gear};
-    const pool=p.ships.filter(s=>!s.busy&&s.type!=='未指定').slice().sort((a,b)=>b.level-a.level);
+    const {active}=availability(p,now);
+    const pool=p.ships.filter(s=>active(s)&&s.type!=='未指定').slice().sort((a,b)=>b.level-a.level);
     const take=(types,n)=>{
       for(let i=0;i<n&&ships.length<6;i++){
         const j=pool.findIndex(s=>types.includes(s.type)&&!ships.some(v=>v.name===s.name));
@@ -272,5 +288,5 @@ window.Harbor=(function(C,G){
     warnings.push('这是按舰种、等级与库存排的草案。请查看路线图，核对带路、舰速、索敌、装备适配与实际空槽。');
     return {ships,warnings};
   }
-  return {cores,materials,resources,classes,activities,dailyNames,areas,create,read,stateOf,mark,coreRank,parseComp,canRun,weights,routes,assign,support,returnStats,baths,progress,lineup};
+  return {cores,materials,resources,classes,activities,dailyNames,areas,create,read,stateOf,mark,coreRank,parseComp,canRun,weights,routes,assign,support,returnStats,baths,availability,progress,lineup};
 })(window.CATALOG,window.GUIDE);

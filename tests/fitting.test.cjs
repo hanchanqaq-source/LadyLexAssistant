@@ -147,6 +147,17 @@ test('sub training queue only rotates confirmed duplicates and lists ship-specif
   assert.ok(!F.duplicates(s).train.some(x=>x.i===3))
   assert.equal(p.ships.length,11)
 })
+test('bath timers cover equivalent names and release without changing manual occupancy',()=>{
+  const s=L.create(),p=s.port
+  p.ships=[hull('U-81',92),hull('赤城',90,'main',{busy:true})]
+  p.repairs=[{name:'U81',minutes:19,at:t,needed:false,scrub:'actual'}]
+  assert.deepEqual(F.fit(s,[0,1],'均衡',t).rows,[])
+  assert.equal(F.fit(s,[0,1],'均衡',t+19*60000).rows.length,1)
+  assert.equal(p.ships[0].busy,false)
+  assert.equal(p.ships[1].busy,true)
+  p.ships.push(hull('U81',1,'main',{type:'潜艇'}))
+  assert.equal(F.fit(s,[0],'均衡',t+20*60000).rows.length,0)
+})
 test('map formation excludes unknown locks, duplicates, busy ships and honors exact suppression',()=>{
   const s=L.create()
   s.port.ships=['吹雪','白雪','初雪','深雪','晓','响'].map(name=>hull(name,80))

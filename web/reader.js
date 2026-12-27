@@ -790,7 +790,8 @@ window.PortReader=(function(C,G,L,H){
       const ready=fields?!missing.length:!!checked&&!gap&&!(id==='gear'&&waiting);
       const has=at||({ships:shipCount,gear:gearCount,stocks:i,cores:c,maps:s.cleared.length,events:s.missionNotes.length,repair:p.repairs.length})[id];
       const aged=at&&(!isToday(at)||id==='repair'&&now-at>1800000);
-      return {id,name,desc:desc[id],at,missing,gap,state:!has?'empty':aged?'stale':ready?'ready':'partial'};
+      return {id,name,desc:desc[id],at,missing,gap,total,pending:id==='gear'?waiting:0,
+        state:!has?'empty':aged?'stale':ready?'ready':'partial'};
     });
   }
   return {read,audit,merge,summary,touch,shipName,lookupGear};

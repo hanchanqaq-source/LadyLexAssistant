@@ -430,6 +430,26 @@ test('shows exact per-field gaps, including day rollover, zero inventory and mis
   s.port.stocks[3]=0
   assert.deepEqual(row('stocks').missing,['铝材'],'a record from the future is not verified')
 })
+test('inventory totals, unidentified items and verification remain independent',()=>{
+  const s=L.create(),p=s.port
+  p.seen={ships:time,gear:time}
+  p.expected={ships:1,gear:6}
+  p.ships=[{name:'赤城',type:'航母',lock:'main',busy:false,level:88}]
+  p.gear={'F-4B':4}
+  p.pendingGear=[{name:'型号待核',qty:2,lock:'locked'}]
+  const row=(id,at=time)=>R.summary(s,at).find(r=>r.id===id)
+  assert.equal(row('ships').total,1)
+  assert.equal(row('ships').state,'partial')
+  assert.equal(row('gear').total,6)
+  assert.equal(row('gear').pending,2)
+  assert.equal(row('gear').gap,0)
+  p.verified.gear=time
+  assert.equal(row('gear').state,'partial')
+  p.pendingGear=[];p.gear['F-4B']=6
+  assert.equal(row('gear').state,'ready')
+  assert.equal(row('gear',time+86400000).state,'stale')
+  assert.equal(row('stocks').total,null)
+})
 test('separates diamonds from the resource strip and never estimates K or M as exact',()=>{
   const bar=(...nums)=>frame(...nums.map((v,i)=>[v,304+i*188,8,84]))
   const rs=R.read(bar('0','1,002','22','3005','168'))

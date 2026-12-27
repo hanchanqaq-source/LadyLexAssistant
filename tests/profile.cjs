@@ -56,6 +56,7 @@ const executablePath=process.env.LEX_BROWSER||['C:/Program Files (x86)/Microsoft
       }
       await click('profile')
       assert.match(await page.locator('#sheet').innerText(),/0\s*\/\s*11/)
+      assert.match(await page.locator('#sheet').innerText(),/已记录 0 类/)
       await shot('profile')
       assert.equal(await page.locator('#sheet [data-action="tour"]').count(),['windows','linked'].includes(os)?1:0)
       if(os==='windows'){
@@ -89,6 +90,8 @@ const executablePath=process.env.LEX_BROWSER||['C:/Program Files (x86)/Microsoft
       assert.equal(await page.locator('#sheet [data-verified]').count(),0)
       await page.locator('#port-total').fill('2')
       await click('saveTotal')
+      assert.match(await page.locator('#sheet').innerText(),/总数相符/)
+      assert.equal(await page.evaluate(()=>UI.S.port.verified.gear),undefined)
       await page.locator('#sheet [data-verified]').click()
       assert.match(await page.locator('#sheet').innerText(),/已核对/)
       assert.deepEqual(await page.evaluate(()=>UI.S.port.cores),[20,10,123,1,8])
@@ -114,6 +117,16 @@ const executablePath=process.env.LEX_BROWSER||['C:/Program Files (x86)/Microsoft
       }
       assert.deepEqual(errors,[])
       assert.deepEqual(await pop(),[])
+      await page.evaluate(()=>{
+        const p=UI.S.port
+        p.expected.gear=4
+        p.pendingGear=[{name:'型号待核',qty:2,lock:'locked'}]
+        UI.showArea('gear')
+      })
+      assert.match(await page.locator('#sheet').innerText(),/已登记 4 件闲置装备/)
+      assert.match(await page.locator('#sheet').innerText(),/2 件待核型/)
+      assert.equal(await page.locator('#sheet [data-verified]').count(),0)
+      await shot('pending-inventory')
       if(os==='linked'){
         await click('liveRead')
         await click('accessSettings')

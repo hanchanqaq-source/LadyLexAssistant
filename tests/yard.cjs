@@ -34,6 +34,20 @@ const executablePath=process.env.LEX_BROWSER||['C:/Program Files (x86)/Microsoft
       }
       await click('[data-nav="fleet"]');await click('[data-tab="yard"]')
       await shot('yard')
+      await page.evaluate(()=>{
+        UI.S.port.repairs=[{name:'Ｕ８１',at:Date.now(),minutes:37,needed:false,scrub:'actual'}]
+        UI.refresh()
+      })
+      await select('owned-type','busy')
+      assert.match(await page.locator('#owned-list').innerText(),/修理约 37 分钟/)
+      assert.equal(await page.locator('#owned-list [data-fitship]').count(),0)
+      assert.equal(await page.evaluate(()=>UI.S.port.ships.some(v=>v.busy)),false)
+      await shot('bath-busy')
+      await click('#owned-list [data-hull]')
+      assert.match(await sheet(),/修理还需约 37 分钟/)
+      await hide()
+      await page.evaluate(()=>{UI.S.port.repairs=[];UI.refresh()})
+      await select('owned-type','all')
       await click('[data-hull="1"]');await select('hull-refit','yes')
       await select('hull-max',3);await select('hull-skill',3);await click('label:has(#hull-full)')
       await select('hull-slots',3)

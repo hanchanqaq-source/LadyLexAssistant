@@ -76,6 +76,9 @@ test('bounded fleet rotation never infers health and refuses closed windows or u
   assert.throws(()=>T.rotation(s,{...cfg,logged:50},during))
   s.port.repairs=[{name:'U-81',minutes:10,at:during,needed:true,scrub:'actual'}]
   assert.deepEqual(T.rotation(s,cfg,during).rotation.fleets,[3])
+  s.port.repairs[0].name='Ｕ８１'
+  assert.deepEqual(T.rotation(s,cfg,during).rotation.fleets,[3])
+  assert.equal(T.readiness(s,1,during+600000).startAt,0)
   s.port.repairs.push({name:'U-47',minutes:120,at:during,needed:true,scrub:'actual'})
   assert.throws(()=>T.rotation(s,cfg,during),/休整/)
   assert.equal(T.rotation(s,{...cfg,allowWait:true},during).rotation.startAt,during+600000)

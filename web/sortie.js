@@ -38,10 +38,11 @@ window.Sortie=(function(C,G,L,H){
   function readiness(s,team,now=Date.now()){
     const names=s.fleets[team-1].map(x=>x.ship.trim()).filter(Boolean);
     if(!names.length)return {team,why:'编队空白'};
-    const locks=names.map(name=>s.port.ships.filter(x=>x.lock==='main'&&L.norm(x.name)===L.norm(name)));
-    if(new Set(names.map(L.norm)).size!==names.length||locks.some(v=>v.length!==1))return {team,why:'待确认唯一主力'};
-    if(locks.some(list=>list[0].busy))return {team,why:'主力占用'};
-    const timers=H.baths(s.port,now).filter(x=>names.includes(x.name)&&x.remaining>0);
+    const {main,timers:all}=H.availability(s.port,now);
+    const keys=new Set(names.map(L.norm)),locks=[...keys].map(k=>main.get(k));
+    if(keys.size!==names.length||locks.some(v=>!v))return {team,why:'待确认唯一主力'};
+    if(locks.some(v=>v.busy))return {team,why:'主力占用'};
+    const timers=all.filter(x=>keys.has(L.norm(x.name)));
     const startAt=Math.max(0,...timers.map(x=>x.at+x.minutes*60000));
     if(timers.some(x=>x.scrub!=='actual')||startAt>now+(s.port.sessionMinutes-30)*60000)return {team,why:'仍需休整'};
     return {team,names,startAt,why:startAt?'休整约 '+Math.ceil((startAt-now)/60000)+' 分钟':'待确认游戏中状态'};

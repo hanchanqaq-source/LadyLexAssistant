@@ -6,6 +6,19 @@ for(const f of ['catalog','arsenal','guide','harbor','model','reader','fitting',
 const C=CATALOG,A=ARSENAL,R=DockReview
 const ship=(name,lock='main',level=1,extra={})=>({name,type:C.shipNames[name],level,lock,busy:false,...extra})
 const record=(...ships)=>{const s=Lex.create();s.port.ships=ships;return s}
+test('same-name bath entries pause copy training and feeding until the last estimate expires',()=>{
+  const t=Date.parse('2026-12-28T05:00:00+08:00')
+  const s=record(ship('U-96'),ship('U-96','copy',41,{refit:'no',trainCopy:true}),ship('安东尼'),ship('安东尼','copy'))
+  const timer=(name,minutes)=>({name,minutes,at:t,scrub:'actual',needed:false})
+  s.port.repairs=[timer('U96',19),timer('Ｕ－９６',8),timer('安 东尼',10)]
+  const before=Lex.backup(s)
+  assert.equal(Harbor.availability(s.port,t).resting.get('u96'),19)
+  assert.deepEqual(R.hulls(s,t).map(x=>x.key),['main','hold','main','hold'])
+  assert.equal(Fitting.duplicates(s,t+11*60000).train.length,0)
+  assert.equal(Fitting.duplicates(s,t+19*60000).train.length,1)
+  assert.deepEqual(R.hulls(s,t+19*60000).map(x=>x.key),['main','train','main','feed'])
+  assert.equal(Lex.backup(s),before)
+})
 test('shared equipment protects same-name copies without assigning it, duplicating stock or losing a training goal',()=>{
   const s=record(ship('安东尼'),ship('安东尼','copy'),ship('Z21'),ship('Z21','copy'),ship('U-96'),ship('U-96','copy'))
   const common='美国单装5英寸炮',rare='G7eT10线导鱼雷（潜艇）'

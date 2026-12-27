@@ -9,10 +9,11 @@
   const text=(id,txt,list,placeholder)=>`<input id="${id}" maxlength="90" list="${list}" autocomplete="off" value="${esc(txt)}" placeholder="${esc(placeholder)}">`;
   function roster(){
     const p=S.port;
+    const {active,unique,resting,copies}=H.availability(p);
     const entries=p.ships.map((s,i)=>({s,i,info:F.status(s)})).filter(({s,info})=>{
       if(!L.matching(s.name,V.ownedSearch||''))return false;
       return !V.ownedView||V.ownedView==='all'||s.lock===V.ownedView||V.ownedView==='unknown'&&!s.lock||
-        V.ownedView==='busy'&&s.busy||
+        V.ownedView==='busy'&&!active(s)||
         V.ownedView==='trained'&&info.trained&&s.lock==='main'||V.ownedView==='graduate'&&info.graduated&&s.lock==='main'||
         V.ownedView==='train'&&s.lock==='main'&&!info.trained;
     });
@@ -20,13 +21,14 @@
     if(!entries.length)return empty(p.ships.length?'没有匹配舰船':'先识别船坞截图或登记一艘舰船','Ship');
     return `<p class="muted">共 ${entries.length} 艘 · 点舰名核对等级、改造、锁定和装备</p>`+
       entries.slice(0,cap).map(({s,i,info})=>{
-        const lead=s.lock==='main',duplicates=lead&&p.ships.filter(t=>t.lock==='main'&&t.name===s.name).length>1;
+        const lead=s.lock==='main',duplicates=lead&&!unique(s),minutes=resting.get(L.norm(s.name));
         const why=duplicates?'同名锁定冲突，请先核对':lead?info.next:s.lock==='copy'?s.trainCopy?'临时培养 · '+refits[s.refit||'unknown']:'受保护，未加入培养':'先核对锁定状态';
         return `<div class="menurow hull-row"><button data-hull="${i}" class="fill hull-detail"><b>${esc(s.name)} <span>Lv.${s.level}</span></b>
           <div class="row gap wraprow">${tag(F.typeOf(s))}${tag(locks[s.lock||'unknown'],lead?'blue':'')}${s.busy?tag(s.activity||'占用','gold'):''}
+            ${minutes?tag((copies.has(L.norm(s.name))?'同名舰':'')+'修理约 '+minutes+' 分钟','gold'):''}
             ${lead&&info.trained?tag(info.graduated?'已毕业':'养成完成','green'):''}</div>
           <small>${esc(why)}</small></button>
-          ${lead&&!duplicates&&!s.busy?btn('data-fitship="'+i+'"','配装','SlidersHorizontal','link'):btn('data-hull="'+i+'"','核对','Pencil','link')}</div>`;
+          ${lead&&!duplicates&&active(s)?btn('data-fitship="'+i+'"','配装','SlidersHorizontal','link'):btn('data-hull="'+i+'"','核对','Pencil','link')}</div>`;
       }).join('')+(entries.length>cap?act('moreHulls','再显示 30 艘','ChevronDown','btn secondary full'):'');
   }
   UI.trainingReport=()=>{
@@ -64,7 +66,9 @@
     const summary=F.status(v);
     const name=i<0?'':DockReview.identify(v)||v.name;
     const shared=S.port.sharedMounts.filter(x=>x.ship===name);
+    const {resting,copies}=H.availability(S.port),key=L.norm(v.name),minutes=resting.get(key);
     modal(i===-1?'登记舰船':'核对 '+v.name,`${i>=0?note(summary.graduated?'养成与配装已核对完成':summary.steps.join(' · ')):''}
+      ${minutes?note((copies.has(key)?'有同名舰入浴，无法确定具体是哪一艘。':'')+'修理还需约 '+minutes+' 分钟，暂时跳过配队。计时结束后请核对舰况。','Bath','warm'):''}
       <div class="formgrid">${field('舰名',text('hull-name',v.name,'shipLookup','图鉴名称'))}${field('等级',num('hull-level',v.level,130,1,'等级'))}
       ${selectF('锁定','lock',Object.entries(locks),v.lock||'unknown')}${selectF('舰种','type',H.classes,v.type)}
       ${selectF('改造','refit',Object.entries(refits),v.refit||'unknown')}${selectF('实际装备格','slots',[['','未核对'],1,2,3,4,5],v.slots||'')}

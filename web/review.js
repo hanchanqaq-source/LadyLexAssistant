@@ -36,8 +36,8 @@ window.DockReview=(function(A,C,H,L,R){
   const rating=name=>A.gear[name]?.stars||0;
   function hulls(s,now=Date.now()){
     const p=s.port,ids=p.ships.map(identify),main=new Map();
-    const resting=new Set(H.baths(p,now).filter(x=>x.remaining>0).map(x=>x.name));
-    const drafted=new Set(s.fleets.flatMap(rows=>rows.map(x=>x.ship)).filter(Boolean));
+    const {active}=H.availability(p,now);
+    const drafted=new Set(s.fleets.flatMap(rows=>rows.map(x=>L.norm(x.ship))).filter(Boolean));
     const reserved=new Set();
     const byName=new Map();
     for(const group of p.sharedMounts||[]){
@@ -47,7 +47,7 @@ window.DockReview=(function(A,C,H,L,R){
     const preferred=new Map();
     for(let i=0;i<p.ships.length;i++){
       const ship=p.ships[i],id=ids[i],previous=preferred.get(id);
-      if(!id||ship.lock!=='copy'||ship.refit==='yes'||ship.busy)continue;
+      if(!id||ship.lock!=='copy'||ship.refit==='yes'||!active(ship))continue;
       if(!previous||ship.level>previous.level)preferred.set(id,ship);
     }
     ids.forEach((id,i)=>{if(id&&p.ships[i].lock==='main')main.set(id,(main.get(id)||0)+1)});
@@ -66,7 +66,7 @@ window.DockReview=(function(A,C,H,L,R){
       if(ship.lock!=='copy')return row('hold','锁定状态未核实');
       if(!facts||!base)return row('hold','舰名、型号或舰种需要核对');
       if(main.get(name)!==1)return row('hold',main.has(name)?'同型多艘上锁，先核对身份':'未找到上锁的同型舰，按唯一舰保护');
-      if(ship.busy||resting.has(ship.name))return row('hold','正在出勤或修理');
+      if(!active(ship))return row('hold','正在出勤或修理');
       if(ship.equipped?.some(Boolean))return row('collect','先核对舰上现有装备，保留有用装备');
       if(changed)return row('collect','已改造，核对改造赠装是否已入库及上锁');
       if(r&&ship.refit!=='no'&&ship.level>=r.level)return row('hold','等级已达标，先核对改造状态');
@@ -77,7 +77,7 @@ window.DockReview=(function(A,C,H,L,R){
         return row('train',(need?'再练 '+need+' 级':'改造等级已达标')+'，改造需要 '+r.cores+' 个'+r.core+'核心');
       }
       if(ship.trainCopy||ship.level>1)return row('hold','已投入练度或指定培养，保留');
-      if(drafted.has(ship.name))return row('hold','编队中有同名舰，需核对身份');
+      if(drafted.has(L.norm(ship.name)))return row('hold','编队中有同名舰，需核对身份');
       if(shared.some(({name:n})=>store.has(n)||rating(n)>=4||special.has(n)||p.gearLocks[n]==='locked'||s.favorites.includes(n)))
         return row('collect','同名舰上有需保留的装备，先核对所在舰及装备锁');
       const stock=idle>=6?prize+' 已闲置 '+idle+' 件。':kept?'同种改造装备已有备选。':'';

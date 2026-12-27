@@ -16,8 +16,6 @@ window.Fitting=(function(C,G,H,L,R){
   const torpedo=['通用鱼雷','鱼雷'],sub=['潜艇鱼雷','鱼雷'],sonar=['声纳','对潜'],asw=['反潜装备','对潜'];
   const typeOf=ship=>ship.refit==='yes'&&C.retros[ship.name]||ship.type;
   const slotsOf=v=>v.slots||Math.max(v.equipped?.length||0,typeOf(v)==='潜艇'?2:3);
-  const assigned=(s,key)=>s.port.ships.filter(x=>x.lock==='main'&&x.name===key).length;
-  const active=(p,ship,now)=>!ship.busy&&!H.baths(p,now).some(x=>x.name===ship.name&&x.remaining>0);
   const byType=new Map();
   for(const [name,[kind,stats]] of Object.entries(C.gear)){
     if(!byType.has(kind))byType.set(kind,[]);
@@ -86,12 +84,13 @@ window.Fitting=(function(C,G,H,L,R){
   }
   function fit(s,indices,goal='均衡',now=Date.now()){
     const p=s.port,stock={...p.gear},rows=[],missing=[],warnings=[];
+    const {active,unique}=H.availability(p,now);
     const pool=Object.keys(stock).filter(n=>stock[n]>0);
     const seen=new Set();
     for(const i of new Set(indices)){
       const ship=p.ships[i];
       if(!ship||rows.length>=6)continue;
-      if(!active(p,ship,now)||ship.lock!=='main'||assigned(s,ship.name)!==1||seen.has(ship.name)){
+      if(!active(ship)||ship.lock!=='main'||!unique(ship)||seen.has(ship.name)){
         warnings.push(ship.name+' · 占用中或主力身份未确认，已跳过');continue;
       }
       seen.add(ship.name);
@@ -119,14 +118,15 @@ window.Fitting=(function(C,G,H,L,R){
   }
   function duplicates(s,now=Date.now()){
     const p=s.port,groups={train:[],ready:[],collect:[],protected:[]};
+    const {active,unique}=H.availability(p,now);
     p.ships.forEach((ship,i)=>{
-      const rule=torpedoes[ship.name],main=assigned(s,ship.name);
+      const rule=torpedoes[ship.name];
       const protect=why=>groups.protected.push({name:ship.name,i,why});
       if(ship.lock!=='copy')return protect(ship.lock==='main'?'锁定主力':'锁定待确认');
       if(!rule?.cost)return protect('未收录改造产物');
-      if(main!==1)return protect('没有唯一锁定主力');
+      if(!unique(ship))return protect('没有唯一锁定主力');
       if(!ship.trainCopy)return protect('尚未指定为临时培养');
-      if(!active(p,ship,now))return protect('占用或修理中');
+      if(!active(ship))return protect('占用或修理中');
       if(!['no','yes'].includes(ship.refit))return protect('改造状态未确认');
       const [level,cores,...values]=rule.cost;
       const materialGaps=values.map((n,k)=>n&&p.stocks[k]===null?null:Math.max(0,n-(p.stocks[k]||0)));
@@ -142,7 +142,8 @@ window.Fitting=(function(C,G,H,L,R){
   function lineup(s,code,now=Date.now()){
     const p=s.port,m=L.mapBy(code);
     if(!m)throw Error('未知海域');
-    let pool=p.ships.map((ship,i)=>({...ship,i,type:typeOf(ship)})).filter(x=>x.lock==='main'&&assigned(s,x.name)===1&&active(p,x,now)&&x.type!=='未指定');
+    const {active,unique}=H.availability(p,now);
+    let pool=p.ships.map((ship,i)=>({...ship,i,type:typeOf(ship)})).filter(x=>x.lock==='main'&&unique(x)&&active(x)&&x.type!=='未指定');
     pool.sort((a,b)=>b.level-a.level||Number(status(b).trained)-Number(status(a).trained)||a.i-b.i);
     const warnings=[],ships=[];
     const need=(types,n)=>{
@@ -258,23 +259,23 @@ window.Fitting=(function(C,G,H,L,R){
   const origins={manual:'手配 DIY',observed:'游戏识别',suggested:'推图推荐',training:'养成推荐',preset:'参考队'};
   const purposes=['主力演习','练级取装','测试备用','测试备用'];
   const opponents={mixed:'常规混编',carriers:'全航母、装母，无反潜',air:'航空为主，有护卫',sub:'潜艇为主'};
-  function knownTeam(s,i,now){
-    const p=s.port,names=s.fleets[i].map(x=>x.ship.trim()).filter(Boolean);
-    const members=names.map(n=>p.ships.filter(v=>v.lock==='main'&&L.norm(v.name)===L.norm(n)));
+  function knownTeam(s,i,{main,active}){
+    const names=s.fleets[i].map(x=>x.ship.trim()).filter(Boolean);
+    const ships=names.map(n=>main.get(L.norm(n)));
     const issue=!names.length?'空队':new Set(names.map(L.norm)).size!==names.length?'有同名舰':
-      members.some(list=>list.length!==1)?'需核对唯一上锁舰':members.some(([v])=>!active(p,v,now))?'有舰船正在休整或占用':'';
-    return {names,members,issue};
+      ships.some(v=>!v)?'需核对唯一上锁舰':ships.some(v=>!active(v))?'有舰船正在休整或占用':'';
+    return {names,ships,issue};
   }
   function huntTeams(s,code,node,now=Date.now()){
     if(!(code==='6-2'&&['A','B'].includes(node)||code==='7-2'&&node==='A'))return [];
-    const teams=[];
+    const teams=[],availability=H.availability(s.port,now);
     for(const [i,rows] of s.fleets.entries()){
-      const {names,members,issue}=knownTeam(s,i,now);
+      const {names,ships,issue}=knownTeam(s,i,availability);
       if(!names.length)continue;
       const source=s.port.fleetSource[i];
       const base={team:i+1,source:origins[source],match:false,total:null,candidate:false};
       if(issue){teams.push({...base,why:issue});continue}
-      const ships=members.flat(),types=ships.map(typeOf);
+      const types=ships.map(typeOf);
       if(ships.some(x=>!Number.isInteger(x.level)||x.level<1)||rows.slice(0,ships.length).some(x=>!x.ship.trim())){
         teams.push({...base,why:'需核对舰位和等级'});continue;
       }
@@ -290,12 +291,12 @@ window.Fitting=(function(C,G,H,L,R){
     return teams;
   }
   function exercise(s,enemy='mixed',now=Date.now()){
-    const p=s.port;
+    const p=s.port,availability=H.availability(p,now);
     const teams=s.fleets.map((rows,i)=>{
-      const {names,members,issue}=knownTeam(s,i,now);
+      const {names,ships,issue}=knownTeam(s,i,availability);
       const row={team:i+1,source:origins[p.fleetSource[i]],role:purposes[i],ready:false,names,why:issue};
       if(issue)return row;
-      const ships=members.flat(),types=ships.map(typeOf);
+      const types=ships.map(typeOf);
       const allSub=types.every(x=>['潜艇','炮潜'].includes(x));
       const escort=types.filter(x=>['驱逐','轻巡','轻母','防驱','雷巡','航巡'].includes(x)).length;
       const heavy=types.filter(x=>['战列','战巡','航母','装母'].includes(x)).length;
@@ -314,9 +315,10 @@ window.Fitting=(function(C,G,H,L,R){
   function trainingTeam(s,now=Date.now(),role='均衡'){
     const taken=new Set(s.fleets.filter((_,i)=>i!==s.fleetIndex).flat().map(v=>L.norm(v.ship)));
     const p=s.port,priority=s.training.map(L.norm);
+    const {active,unique}=H.availability(p,now);
     const rank=n=>{const i=priority.indexOf(L.norm(n));return i<0?Infinity:i};
     const pool=p.ships.map((v,i)=>({...v,i})).filter(v=>v.lock==='main'&&v.level<120&&
-      !taken.has(L.norm(v.name))&&!s.trained.includes(v.name)&&assigned(s,v.name)===1&&active(p,v,now)&&typeOf(v)!=='未指定');
+      !taken.has(L.norm(v.name))&&!s.trained.includes(v.name)&&unique(v)&&active(v)&&typeOf(v)!=='未指定');
     const lead=pool.sort((a,b)=>rank(a.name)-rank(b.name)||b.level-a.level)[0];
     const chosen=pool.filter(v=>['潜艇','炮潜'].includes(typeOf(v))===['潜艇','炮潜'].includes(lead&&typeOf(lead))).slice(0,6);
     const out=fit(s,chosen.map(v=>v.i),role,now);
