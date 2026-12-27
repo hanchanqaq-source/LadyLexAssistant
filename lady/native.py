@@ -23,7 +23,8 @@ def dispatch(data,emit):
     if cmd in ('preview','run'):
         jobs=compile_plan(data['plan'])
         if cmd=='preview':
-            emit('preview',' → '.join(j.label for j in jobs))
+            labels=[j.label for j in jobs]+[{'sign':'签到','mail':'领取全部邮件附件'}[v] for v in data['plan'].get('collect',[])]
+            emit('preview',' → '.join(labels))
             return
     if cmd=='status':
         emit('device',device.probe())
@@ -67,4 +68,5 @@ def dispatch(data,emit):
             raise ValueError('未看到母港的「出征」，请先完成登录并关闭弹窗')
         emit('port','已识别母港，未发送点击')
     elif cmd=='run':
-        engine.execute(jobs,emit,data['plan']['exitGame'],data['plan'].get('fastBudget',0),data['plan'].get('rotation'))
+        engine.execute(jobs,emit,data['plan']['exitGame'],data['plan'].get('fastBudget',0),
+                       data['plan'].get('rotation'),data['plan'].get('collect',[]))

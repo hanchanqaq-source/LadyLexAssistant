@@ -45,6 +45,7 @@ public final class GameService extends AccessibilityService implements Main.Link
         final boolean read="scan".equals(type);
         if(read&&plan.length()!=0)throw new IllegalArgumentException();
         final Session s=new Session(read,read?Collections.emptyList():Jobs.compile(this,plan),plan.optInt("fastBudget",0),plan.optJSONObject("rotation"));
+        if(!read)s.collection.addAll(CollectionsStep.kinds(plan));
         current=s;
         worker.execute(s);
     }
@@ -146,6 +147,8 @@ public final class GameService extends AccessibilityService implements Main.Link
         final int budget;
         final long startAt,untilTime;
         final List<Jobs.Job> jobs;
+        final List<String> collection=new ArrayList<>();
+        int attempts;
         final AtomicBoolean manual=new AtomicBoolean();
         final long expires=now()+45*60000;
         volatile boolean running=true,started,panelReady,follow,reopen;
@@ -211,7 +214,7 @@ public final class GameService extends AccessibilityService implements Main.Link
             }finally{future.cancel(false);}
         }
         @Override public boolean move(int x,int y,int a,int b,int ms){
-            if(read||!started||!live()||window()<0||now()-lastFrame>6000)return false;
+            if(read||!started||!live()||window()<0||now()-lastFrame>6000||++attempts>2400)return false;
             final CompletableFuture<Boolean> done=new CompletableFuture<>();
             ui.post(()->{
                 try{
@@ -282,6 +285,8 @@ public final class GameService extends AccessibilityService implements Main.Link
                             if(System.currentTimeMillis()>=untilTime){stop("已到活动截止时间，不再出征");return;}
                             v.execute(j);
                         }
+                        if(!collection.isEmpty())
+                            new CollectionsStep(GameService.this).run(collection,v,this,key->ui.post(()->Main.receipt(key)));
                         stop("流程已结束，请按游戏结果核对");
                     }
                 }

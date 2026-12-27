@@ -41,8 +41,13 @@ window.DayPlan=(function(L,G,H,R){
     for(const q of extra)checks.push({key:q.key,title:q.title,state:'pending',progress:q.progress,max:q.max});
     return {state,skip,checks};
   }
-  function request(s,now=Date.now()){
-    const plan=L.plan(prepare(s,now).state);
+  function collection(s,now=Date.now()){
+    return ['sign','mail'].filter(k=>s.port.daily[k]&&H.stateOf(s,k,now)!=='done');
+  }
+  function request(s,now=Date.now(),native=false){
+    const round=prepare(s,now),collect=native?collection(s,now):[];
+    const plan=collect.length&&!round.state.selected.length?{items:[],exitGame:false}:L.plan(round.state);
+    if(collect.length){plan.collect=collect;plan.exitGame=false}
     if(plan.items.some(x=>x.kind==='decisive'))plan.fastBudget=budget(s,now);
     return plan;
   }
@@ -70,5 +75,5 @@ window.DayPlan=(function(L,G,H,R){
     const round=prepare({...s,selected},now);
     return {selected:round.state.selected,core,reasons:[...round.skip,...reasons]};
   }
-  return {remaining,budget,specials,prepare,request,consume,suggest};
+  return {remaining,budget,specials,prepare,request,collection,consume,suggest};
 })(window.Lex,window.GUIDE,window.Harbor,window.PortReader);

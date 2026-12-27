@@ -289,7 +289,7 @@ def check_rotation(rotation,guard,report,clock=time.time,pause=time.sleep):
         raise Abort('已过活动截止时间，本轮不再出征')
 
 
-def execute(jobs,report,exit_game=False,fast_budget=0,rotation=None):
+def execute(jobs,report,exit_game=False,fast_budget=0,rotation=None,collect_items=()):
     guard=Guard(report=lambda node:report('node',node))
     if type(fast_budget) is not int or not 0<=fast_budget<=12:
         raise Abort('快修上限无效')
@@ -297,7 +297,7 @@ def execute(jobs,report,exit_game=False,fast_budget=0,rotation=None):
     check_rotation(rotation,guard,report)
     report('info','校验实例与游戏画面')
     tasker=connect(guard)
-    if not check_port(tasker,guard):
+    if jobs and not check_port(tasker,guard):
         raise Abort('没有识别到母港的「出征」，请手动登录并关掉弹窗')
     for i,job in enumerate(jobs):
         guard.ensure()
@@ -313,6 +313,28 @@ def execute(jobs,report,exit_game=False,fast_budget=0,rotation=None):
         finally:
             guard.active=False
         report('done',job.label)
+    if collect_items:
+        from .collection import collect
+        def read():
+            guard.ensure()
+            guard.check()
+            img=grab()
+            guard.check()
+            size=(img.shape[1],img.shape[0])
+            if guard.size and guard.size!=size:
+                raise Abort('画面尺寸发生变化，已停止')
+            guard.size=size
+            result=scan_frame(tasker,img)
+            guard.check()
+            return result
+        def tap(x,y):
+            guard.active=True
+            try:
+                guard.send('tap',x,y)
+            finally:
+                guard.active=False
+        report('step','只检查本轮勾选的签到和邮件')
+        collect(collect_items,read,tap,lambda key:report('receipt',key))
     if exit_game:
         if not check_port(tasker,guard):
             raise Abort('未确认已回到母港，保留游戏窗口')

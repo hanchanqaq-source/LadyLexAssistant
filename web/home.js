@@ -73,7 +73,7 @@
   on('click','[data-progress]',el=>{V.period=el.dataset.progress;go('home','quests')});
   action('clearSelection',()=>{
     if(V.busy==='run')return toast('执行中，请先停止');
-    S.selected=[];S.exitGame=false;refresh();
+    S.selected=[];S.exitGame=false;S.port.daily.sign=false;S.port.daily.mail=false;refresh();
   });
   action('presets',()=>V.busy==='run'?toast('执行中，请先停止'):modal('常用日常方案',[
     ['轻量收菜','收发远征、领取奖励'],['常规日常','远征、演习、战役、修理、领奖'],['只做演习','当前时段的舰队演习'],['只收远征','收发一轮后停止']

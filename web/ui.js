@@ -91,11 +91,13 @@ window.UI=(function(L,G,C){
     return `<div class="subnav" role="group" aria-label="子页面">${Object.entries(tabs[V.page][2]).map(([k,name])=>btn('data-tab="'+k+'" aria-pressed="'+(V.tab===k)+'"',name,'',V.tab===k?'active':'')).join('')}</div>`;
   }
   function dock(){
-    const n=S.selected.length,running=!!V.busy;
+    const collect=win||UI.linked?DayPlan.collection(S):[];
+    const todo=DayPlan.prepare(S).state.selected;
+    const n=todo.length+collect.length,running=!!V.busy;
     const text=V.busy==='run'?'正在执行':V.busy==='check'?'识别母港中':V.busy==='open'?'正在启动游戏':running?'检查中':'已选 '+n+' 项';
     $('dock').innerHTML=`<div class="wrap dockinner"><button class="dock-info" data-action="${running?'log':'review'}">
-      <span class="dock-symbol">${running?spin():ic('ListChecks',21)}</span><span><b>${text}${ic('ChevronRight',15)}</b><small>${esc(running?V.last||'准备中':n?L.list.filter(k=>S.selected.includes(k)).map(k=>G.operations[k][0]).join('、'):'从今日安排或海域添加任务')}</small></span></button>
-      <div class="end">${win&&!running?check('data-exit="true"',S.exitGame,'完成后退出游戏','exit-check'):''}
+      <span class="dock-symbol">${running?spin():ic('ListChecks',21)}</span><span><b>${text}${ic('ChevronRight',15)}</b><small>${esc(running?V.last||'准备中':n?[...L.list.filter(k=>todo.includes(k)).map(k=>G.operations[k][0]),...collect.map(k=>Harbor.dailyNames[k])].join('、'):'从今日安排或海域添加任务')}</small></span></button>
+      <div class="end">${win&&!running&&!collect.length?check('data-exit="true"',S.exitGame,'完成后退出游戏','exit-check'):''}
       ${running?act('stop','停止','Square','btn danger large'):act('review',win||UI.linked?'开始任务':android?'查看执行方案':'查看计划',win||UI.linked?'Play':'ClipboardList','btn primary large')}</div></div>`;
   }
   function draw(){

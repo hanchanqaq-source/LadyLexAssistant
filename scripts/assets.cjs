@@ -20,10 +20,11 @@ const render=Object.fromEntries(Object.entries(map).map(([k,parts])=>[k,parts.ma
 fs.writeFileSync('web/icons.js','// Lucide, ISC · see docs/LUCIDE-LICENSE.txt\nwindow.ICONS='+JSON.stringify(render)+';\n')
 fs.copyFileSync(path.resolve(path.dirname(require.resolve('lucide')),'../../LICENSE'),'docs/LUCIDE-LICENSE.txt')
 const notices=[
-  '舰R百科贡献者 · 常规海域、装备、兑换、远征、舰船箱数据摘取及重组 · CC BY-NC-SA 4.0\nhttps://www.zjsnrwiki.com/\nhttps://creativecommons.org/licenses/by-nc-sa/4.0/',
+  '舰R百科贡献者 · 常规海域、装备、兑换、远征、舰船、改造和舰船箱数据摘取及重组 · CC BY-NC-SA 4.0\nhttps://www.zjsnrwiki.com/\nhttps://creativecommons.org/licenses/by-nc-sa/4.0/',
+  'Java Native Access 5.17.0 · Android · Apache-2.0\nhttps://github.com/java-native-access/jna/tree/5.17.0\nAPK 内附 assets/lady/jna.txt 与 jna-apache.txt',
   'Lucide\n'+fs.readFileSync('docs/LUCIDE-LICENSE.txt','utf8'),
   'MRA v3.2.7 · https://github.com/Saratoga-Official/MRA\n'+fs.readFileSync('runtime/MRA/LICENSE','utf8'),
-  'MaaFramework 5.16.1 (separate, unmodified desktop runtime)\nhttps://github.com/MaaXYZ/MaaFramework/tree/v5.16.1\n'+fs.readFileSync('runtime/MRA/python/Lib/site-packages/maafw-5.16.1.dist-info/licenses/LICENSE.md','utf8')
+  'MaaFramework 5.16.1 (Windows & Android, unmodified libraries)\nhttps://github.com/MaaXYZ/MaaFramework/tree/v5.16.1\n'+fs.readFileSync('runtime/MRA/python/Lib/site-packages/maafw-5.16.1.dist-info/licenses/LICENSE.md','utf8')
 ]
 fs.writeFileSync('web/licenses.js','window.LICENSES='+JSON.stringify(notices.join('\n\n'))+';\n')
 console.log('UI icons',Object.keys(render).length,'missing',names.filter(k=>!icons[k]))

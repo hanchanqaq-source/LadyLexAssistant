@@ -2,6 +2,15 @@
 (function(){
   const {L,G,C,S,V,$,win,android,esc,ic,btn,act,tag,badge,note,empty,title,panel,fmt,duration,bar,link,opts,select,field,num,val,fromNum,search,check,segment,tile,renderers,on,action,toast,save,toggle,close,modal,go,navButton,header,subnav,dock,draw,refresh,listen}=UI;
   const D=window.DayPlan,linked=UI.linked;
+  const native=!!(win||linked);
+  const requestPlan=()=>D.request(S,Date.now(),native);
+  window.onLadyReceipt=(key,at=Date.now())=>{
+    const now=Date.now();
+    if(!native||!['sign','mail'].includes(key)||!Number.isSafeInteger(at)||at<=0||at>now||L.clock(at).day!==L.clock(now).day)return;
+    Harbor.mark(S,key,'done',at);PortReader.touch(S.port,'daily',at);save();
+    addLog(key==='mail'?'邮件已确认无待领附件或领取成功':'已确认今日签到状态');
+    draw();
+  };
   const connected=()=>!!(linked&&android.connected?.());
   const needAccess=()=>note('联动版需手动开启「太太 · 战舰少女R 联动」。返回后仍须确认本轮。可随时在系统设置里关闭。','ShieldAlert','warm')+
     act('accessSettings','打开系统无障碍设置','Settings','btn secondary');
@@ -59,7 +68,9 @@
   }
   function receive({data}){
     const {type,text}=data;
-    if(type==='recognition'){
+    if(type==='receipt'){
+      if(V.busy==='run')window.onLadyReceipt(text);
+    }else if(type==='recognition'){
       if(V.busy==='scan')UI.showScan(text);
     }else if(type==='device'){
       V.device=text;
@@ -156,23 +167,27 @@
   function review(){
     if(V.busy)return log();
     const round=D.prepare(S);
-    const extras=(round.skip.length?note('自动跳过 · '+round.skip.join('、'),'CheckCheck'):'')+(round.checks.length?note('另需核对，尚未加入点击流程 · '+round.checks.map(v=>v.title+(v.state==='unknown'?'（未识别）':'')).join('、'),'ListChecks','warm'):'');
-    if(!round.state.selected.length){
+    const collect=native?D.collection(S):[];
+    const pending=round.checks.filter(q=>!collect.includes(q.key));
+    const extras=(round.skip.length?note('自动跳过 · '+round.skip.join('、'),'CheckCheck'):'')+(pending.length?note('另需核对，尚未加入点击流程 · '+pending.map(v=>v.title+(v.state==='unknown'?'（未识别）':'')).join('、'),'ListChecks','warm'):'');
+    if(!round.state.selected.length&&!collect.length){
       modal('本轮没有可执行任务',extras||note('请先在今日安排勾选要做的任务。'),act('close','返回','','btn secondary')+act('profile','识别港区','ScanLine','btn primary'));return;
     }
-    const plan=D.request(S);
+    const plan=requestPlan();
     V.preview=JSON.stringify(plan);
     const tasks=plan.items.map((a,i)=>{const k=a.kind;return `<div class="reviewrow"><span class="slotnumber">${i+1}</span><span class="fill"><b>${esc(android&&!linked?modeNames[k]:G.operations[k][0])}</b><small>${esc(UI.describe(k,a))}</small><small>${esc(G.operations[k][2])}</small></span>${btn('data-edit="'+k+'"','','Pencil','iconbtn','修改'+G.operations[k][0])}</div>`}).join('');
     const risk=note('个人开发，仅供个人使用。模拟操作可能违反游戏协议，存在封号、误操作和资源损失风险，免 Root 也有风险。使用者自行承担相关风险。在适用法律允许的范围内，开发者不承担责任。','ShieldAlert','warm');
-    const body=tasks+extras+(plan.fastBudget!==undefined?(win||linked?note('本轮决战快修最多 '+plan.fastBudget+' 次。需要快修但没有额度时会停止。再次执行前请重新核对库存。','Bath','warm'):note('MRA 分享码不包含快修上限，决战可能连续消耗快修。请先在执行组件中确认。','ShieldAlert','warm')):'')+
-      (win?`<p>仅限 MuMu 0 号 · 最多 45 分钟。本轮${S.exitGame?'全部流程正常回港后将退出游戏':'结束后保留游戏窗口'}。船舱满、切到其他应用或画面异常时停止。</p>`:
+    const collectInfo=collect.length?note('最后检查'+collect.map(k=>k==='mail'?'邮件并领取全部附件':'今日签到').join('、')+'。仅在状态明确且按钮唯一时领取。单独执行可先打开对应页面。为核对领取结果，本轮不退出游戏。','Gift','warm'):'';
+    const body=tasks+collectInfo+extras+(plan.fastBudget!==undefined?(win||linked?note('本轮决战快修最多 '+plan.fastBudget+' 次。需要快修但没有额度时会停止。再次执行前请重新核对库存。','Bath','warm'):note('MRA 分享码不包含快修上限，决战可能连续消耗快修。请先在执行组件中确认。','ShieldAlert','warm')):'')+
+      (win?`<p>仅限 MuMu 0 号 · 最多 45 分钟。本轮${plan.exitGame?'全部流程正常回港后将退出游戏':'结束后保留游戏窗口'}。船舱满、切到其他应用或画面异常时停止。</p>`:
        linked?note('仅在游戏前台读屏、点按和滑动。请先回到母港并保持 16∶9 全屏横屏。最多运行 45 分钟，点屏幕左侧的停止或切换应用即可结束。')+(connected()?'':needAccess()):
        android?note('点下方按钮复制方案并打开 MRA。在其设置中选择「粘贴 MXU 分享码」，核对预览后导入。需要你手动启动、看护并在 MRA 中停止。电脑端的时限和画面保护不随配置转移。'):note('这里是离线计划。用电脑端或安卓配套组件才能操作游戏。'))+
       (win||android?risk+`<div class="row gap wraprow">${link('用户协议','游戏用户协议')}${act('disclaimer','个人使用与免责声明','','link')}</div>`+(linked&&!connected()?'':check('id="agree"',false,win||linked?'已核对游戏内编队、资源和上述风险，确认执行本轮':'已了解风险，继续打开配套组件','consent')):'');
     const foot=win?act('close','取消','','btn secondary')+act('run','确认执行','Play','btn primary'):
       linked?act('close','取消','','btn secondary')+(connected()?act('runLocal','本机开始','Play','btn primary'):act('accessSettings','查看授权','Settings','btn primary')):
       act('copyPlan','复制清单','ClipboardCopy','btn secondary')+(android?act('launchMRA','复制并打开 MRA','ExternalLink','btn primary'):act('close','完成','Check','btn primary'));
-    modal(win?'确认本轮任务':linked?'确认本机任务':android?'本机执行方案':'本轮计划',body,foot);
+    modal(win?'确认本轮任务':linked?'确认本机任务':android?'本机执行方案':'本轮计划',body+
+      (collect.includes('mail')?check('id="mailAgree"',false,'本轮允许领取全部邮件附件，包括原本留存的资源','consent'):''),foot);
   }
   action('review',review);
   UI.runRotation=plan=>{
@@ -186,14 +201,16 @@
   action('runLocal',()=>{
     if(!connected())return review();
     if(!$('agree')?.checked)return toast('请先核对编队与风险提示');
-    const plan=D.request(S);
+    const plan=requestPlan();
+    if(plan.collect?.includes('mail')&&!$('mailAgree')?.checked)return toast('领取全部邮件附件需要本轮单独确认');
     if(V.preview!==JSON.stringify(plan)||plan.exitGame)return review();
     if(!android.startLocal(JSON.stringify({type:'run',confirmed:true,plan})))return toast('未能开始，请检查服务与本轮设置');
     D.consume(S,plan);close();refresh();
   });
   action('run',()=>{
     if(!win||!$('agree')?.checked)return toast('请先核对编队与风险提示');
-    const plan=D.request(S);
+    const plan=requestPlan();
+    if(plan.collect?.includes('mail')&&!$('mailAgree')?.checked)return toast('领取全部邮件附件需要本轮单独确认');
     if(JSON.stringify(plan)!==V.preview)return review();
     D.consume(S,plan);save();close();request('run',{plan,confirmed:true});log();
   });

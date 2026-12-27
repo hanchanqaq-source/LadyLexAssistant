@@ -24,6 +24,8 @@ class Packages(unittest.TestCase):
                 self.assertIsNone(z.testzip())
                 self.assertEqual('res/xml/linked.xml' in z.namelist(),linked)
                 self.assertEqual('assets/lady/jobs.json' in z.namelist(),linked)
+                self.assertIn(b'Apache License',z.read('assets/lady/jna-apache.txt'))
+                self.assertIn(b'Java Native Access',z.read('assets/lady/jna.txt'))
                 for abi in ('arm64-v8a','x86_64'):
                     for lib in ('jnidispatch','MaaFramework'):
                         self.assertIn('lib/'+abi+'/lib'+lib+'.so',z.namelist())

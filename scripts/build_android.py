@@ -43,6 +43,7 @@ def prepare_assets(out,variant):
         jar.write_bytes(jna.read('classes.jar'))
         with ZipFile(jar) as j:
             (extra/'jna.txt').write_bytes(j.read('META-INF/LICENSE'))
+            (extra/'jna-apache.txt').write_bytes(j.read('META-INF/AL2.0'))
     with ZipFile(PACKAGES['mra'][2]) as apk,ZipFile(io.BytesIO(apk.read('assets/pi.zip'))) as pi:
         with ZipFile(extra/'engine.zip','x') as payload:
             for name in pi.namelist():
@@ -68,7 +69,7 @@ def prepare_assets(out,variant):
         ET.SubElement(rule,'action',{a+'name':'android.intent.action.'+action})
         ET.SubElement(rule,'category',{a+'name':'android.intent.category.DEFAULT'})
         ET.SubElement(rule,'data',{a+'mimeType':'image/*'})
-    sources=['android/Main.java','android/Vision.java','android/Jobs.java','android/Pictures.java']
+    sources=['android/Main.java','android/Vision.java','android/Jobs.java','android/Pictures.java','android/CollectionsStep.java']
     if linked:
         tree.set('package','io.ladylex.link')
         tree.find('uses-sdk').set(a+'minSdkVersion','30')

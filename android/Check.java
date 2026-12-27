@@ -4,10 +4,48 @@ import android.app.Instrumentation;
 import android.app.Activity;
 import android.graphics.*;
 import android.os.Bundle;
+import android.webkit.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import org.json.JSONObject;
 
 /** Synthetic tests run without an activity, accessibility service or connection to a game. */
 public final class Check extends Instrumentation {
+    public static final class Mock {
+        @JavascriptInterface public String mode(){return "linked";}
+        @JavascriptInterface public boolean connected(){return false;}
+    }
+    private void checkView(JSONObject frame)throws Exception{
+        CompletableFuture<String> result=new CompletableFuture<>();
+        final WebView[] browser={null};
+        runOnMainSync(()->{
+            try{
+                WebView web=browser[0]=new WebView(getTargetContext());
+                Main.configure(web);
+                web.addJavascriptInterface(new Mock(),"LadyAndroid");
+                web.setWebViewClient(new WebViewClient(){
+                    @Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){
+                        return Main.asset(getTargetContext(),r);
+                    }
+                    @Override public void onPageFinished(WebView v,String url){
+                        String js="(()=>{try{Object.assign(UI.S,Lex.create());UI.draw();"+
+                            "if(!UI.linked||!document.querySelector('[data-action=profile]'))return 'boot';"+
+                            "window.onLadyScan(JSON.parse("+JSONObject.quote(frame.toString())+"));"+
+                            "if(document.querySelectorAll('#sheet [data-read]:checked').length!==5)return 'read';"+
+                            "document.querySelector('#sheet [data-action=saveScan]').click();"+
+                            "const s=Lex.restore(localStorage.getItem('lady.lex.v1'));"+
+                            "return s.port.cores.join(',')+' '+DayPlan.suggest(s).core;}catch(e){return String(e).slice(0,130)}})()";
+                        v.evaluateJavascript(js,result::complete);
+                    }
+                });
+                web.loadUrl(Main.HOME);
+            }catch(Throwable t){result.completeExceptionally(t);}
+        });
+        try{
+            String value=result.get(13,TimeUnit.SECONDS);
+            if(!"\"170,23,30,40,8 潜艇\"".equals(value))throw new AssertionError("Native WebView pipeline "+value);
+        }finally{runOnMainSync(()->{if(browser[0]!=null)browser[0].destroy();});}
+    }
     @Override public void onCreate(Bundle args){start();}
     @Override public void onStart(){
         Bundle answer=new Bundle();
@@ -28,6 +66,19 @@ public final class Check extends Instrumentation {
                 JSONObject output=v.scan(image);
                 answer.putString("ocr",output.getJSONArray("lines").toString());
                 if(output.getJSONArray("lines").length()<5||!output.toString().contains("潜艇"))throw new AssertionError("missing Chinese OCR");
+                checkView(output);
+                CollectionsStep collect=new CollectionsStep(getTargetContext());
+                JSONObject mail=new JSONObject("{\"width\":1280,\"height\":720,\"lines\":[]}");
+                for(String text:new String[]{"收件箱","未领取","全部领取"}){
+                    mail.getJSONArray("lines").put(new JSONObject().put("text",text).put("score",.98)
+                        .put("box",new org.json.JSONArray("[70,252,135,28]")));
+                }
+                if(!collect.decide("mail","enter",mail).op.equals("take")||!collect.decide("mail","take",mail).op.equals("stop"))
+                    throw new AssertionError("claim state");
+                mail.getJSONArray("lines").put(new JSONObject().put("text","付费确认").put("score",.8));
+                if(!collect.decide("mail","enter",mail).op.equals("stop"))throw new AssertionError("paid");
+                JSONObject only=new JSONObject("{\"items\":[],\"collect\":[\"mail\"],\"exitGame\":false}");
+                if(Jobs.compile(getTargetContext(),only).size()!=0)throw new AssertionError("unexpected task");
                 if(v.port()||inputs[0]!=0)throw new AssertionError("unsafe preflight");
                 p.setTextSize(32);
                 c.drawText("出征",1201,694,p);
@@ -51,7 +102,7 @@ public final class Check extends Instrumentation {
                 try{v.execute(new Jobs.Job("decisive","决战修理舰船",new JSONObject(String.format(unit,"决战修理舰船"))));}
                 catch(IllegalStateException expected){denied=true;}
                 if(!denied||inputs[0]!=1)throw new AssertionError("unbudgeted repair");
-                answer.putString("checks","Chinese OCR, negative and positive offline preflight, map 3-4, synthetic tap, zero real inputs, repair budget");
+                answer.putString("checks","Real WebView OCR review, save, lowest core, positive and negative preflight, 3-4, rotation, synthetic input only, repair budget, PNG decode");
             }
             try(Vision v=new Vision(getTargetContext(),null)){
                 java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();

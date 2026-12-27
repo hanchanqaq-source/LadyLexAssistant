@@ -60,6 +60,12 @@ public final class Main extends Activity {
     // Kept only until the user returns to this app. Never persist full OCR results.
     private static JSONArray pageBatch;
     private static String lastResult="";
+    private static final JSONArray receipts=new JSONArray();
+    static void receipt(String name){
+        if(("sign".equals(name)||"mail".equals(name))&&receipts.length()<2)
+            receipts.put(new JSONArray().put(name).put(System.currentTimeMillis()));
+        if(active!=null)active.receive();
+    }
     private static long expires;
     private static Main active;
     static void deliver(JSONArray pages,String note){
@@ -69,6 +75,11 @@ public final class Main extends Activity {
     }
     void receive(){
         if(!visible||!loaded||closed)return;
+        while(receipts.length()>0){
+            JSONArray r=receipts.optJSONArray(0);
+            view.evaluateJavascript("window.onLadyReceipt("+JSONObject.quote(r.optString(0))+","+r.optLong(1)+")",null);
+            receipts.remove(0);
+        }
         if(pageBatch!=null){
             if(SystemClock.elapsedRealtime()<=expires)
                 view.evaluateJavascript("window.onLadyScan(JSON.parse("+JSONObject.quote(pageBatch.toString())+"))",null);
@@ -86,6 +97,32 @@ public final class Main extends Activity {
         return pm.hasSigningCertificate(id,digest,PackageManager.CERT_INPUT_SHA256);
     }
 
+    @SuppressLint("SetJavaScriptEnabled")
+    static void configure(WebView view){
+        WebSettings w=view.getSettings();
+        w.setAllowFileAccess(false);
+        w.setAllowContentAccess(false);
+        w.setJavaScriptEnabled(true);
+        w.setDomStorageEnabled(true);
+        w.setBlockNetworkLoads(true);
+        w.setJavaScriptCanOpenWindowsAutomatically(false);
+        w.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+    }
+    static WebResourceResponse asset(Context context,WebResourceRequest r){
+        Uri u=r.getUrl();
+        String p=u.getPath();
+        if("https".equals(u.getScheme()) && HOST.equals(u.getAuthority()) && p!=null &&
+           p.matches("/(?:assets/)?[a-z0-9-]+\\.(?:html|css|js|svg|png)") && "GET".equals(r.getMethod())){
+            try {
+                InputStream content=context.getAssets().open(p.substring(1));
+                String type=p.endsWith(".js")?"application/javascript":p.endsWith(".html")?"text/html":
+                    p.endsWith(".css")?"text/css":p.endsWith(".svg")?"image/svg+xml":"image/png";
+                return new WebResourceResponse(type,"UTF-8",content);
+            } catch (Exception ignored) {}
+        }
+        return new WebResourceResponse("text/plain","UTF-8",404,"Unavailable",null,
+            new ByteArrayInputStream(new byte[0]));
+    }
     @SuppressLint({"SetJavaScriptEnabled","AddJavascriptInterface"})
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -103,33 +140,14 @@ public final class Main extends Activity {
             View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         getWindow().setStatusBarColor(Color.WHITE);
         getWindow().setNavigationBarColor(Color.WHITE);
-        WebSettings w=view.getSettings();
-        w.setAllowFileAccess(false);
-        w.setAllowContentAccess(false);
-        w.setJavaScriptEnabled(true);
-        w.setDomStorageEnabled(true);
-        w.setBlockNetworkLoads(true);
-        w.setJavaScriptCanOpenWindowsAutomatically(false);
-        w.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        configure(view);
         view.addJavascriptInterface(new Local(),"LadyAndroid");
         view.setWebViewClient(new WebViewClient(){
             @Override public void onPageFinished(WebView v,String url){
                 if(HOME.equals(url)){loaded=true;receive();}
             }
             @Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r) {
-                Uri u=r.getUrl();
-                String p=u.getPath();
-                if("https".equals(u.getScheme()) && HOST.equals(u.getAuthority()) && p!=null &&
-                   p.matches("/(?:assets/)?[a-z0-9-]+\\.(?:html|css|js|svg|png)") && "GET".equals(r.getMethod())){
-                    try {
-                        InputStream content=getAssets().open(p.substring(1));
-                        String type=p.endsWith(".js")?"application/javascript":p.endsWith(".html")?"text/html":
-                            p.endsWith(".css")?"text/css":p.endsWith(".svg")?"image/svg+xml":"image/png";
-                        return new WebResourceResponse(type,"UTF-8",content);
-                    } catch (Exception ignored) {}
-                }
-                return new WebResourceResponse("text/plain","UTF-8",404,"Unavailable",null,
-                    new ByteArrayInputStream(new byte[0]));
+                return asset(Main.this,r);
             }
             @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r) {
                 Uri u=r.getUrl();

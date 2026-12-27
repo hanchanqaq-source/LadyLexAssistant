@@ -23,6 +23,12 @@ public final class Jobs {
         }
     }
     static List<Job> compile(Context context,JSONObject plan)throws Exception{
+        if(plan.has("collect")){
+            CollectionsStep.kinds(plan);
+            JSONObject normal=new JSONObject(plan.toString());normal.remove("collect");
+            if(normal.length()==2&&normal.getJSONArray("items").length()==0)return Collections.emptyList();
+            return compile(context,normal);
+        }
         if(plan.has("rotation")){
             if(plan.length()!=3||!Boolean.FALSE.equals(plan.get("exitGame"))||plan.getJSONArray("items").length()!=1)
                 throw new IllegalArgumentException("仅限常规图单独轮换");

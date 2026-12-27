@@ -19,9 +19,14 @@
     return panel(title('日常与限时任务',navButton('home','quests','全部任务'),'勾选后加入核对清单。已完成的自动跳过，未识别的保留待查。'),
       groups.map(([name,ls])=>`<h3 class="small-title">${name}</h3><div class="check-grid">${ls.map(row).join('')}</div>`).join('')+
       `<div class="row spread"><h3 class="small-title">活动任务</h3>${navButton('ops','events','管理')}</div>
-      <div class="check-grid">${external||'<small>暂无进行中的限时任务。</small>'}</div>${note('这里的勾选只用于跟踪。可直接操作游戏的项目在上方，领取任务奖励不包括邮件。')}`);
+      <div class="check-grid">${external||'<small>暂无进行中的限时任务。</small>'}</div>${note(UI.win||UI.linked?'签到和邮件可在本轮确认后尝试领取。领邮件需额外确认。其他勾选仅用于跟踪，领取任务奖励不包括邮件。':'这里的勾选只用于跟踪。领取任务奖励不包括邮件。')}`);
   };
-  on('change','[data-optional]',el=>{S.port.daily[el.dataset.optional]=el.checked;refresh()});
+  on('change','[data-optional]',el=>{
+    const key=el.dataset.optional;
+    S.port.daily[key]=el.checked;
+    if(el.checked&&['sign','mail'].includes(key))S.exitGame=false;
+    refresh();
+  });
   on('change','[data-special]',el=>{toggle(S.port.special,el.dataset.special);refresh()});
   on('click','[data-mark]',b=>{
     const k=V.dailyEdit=b.dataset.mark;

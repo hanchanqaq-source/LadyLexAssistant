@@ -5,6 +5,17 @@ for(const name of ['catalog','guide','harbor','model','reader','day'])require('.
 const D=DayPlan,H=Harbor,L=Lex,R=PortReader
 const t=Date.parse('2026-12-27T17:00:00+08:00')
 const capture=(s,raw,now=t)=>R.merge(s,R.read(raw).filter(r=>r.checked),now)
+test('collection requires a native review, supports inbox only and never opts back into a done reward',()=>{
+  const s=capture(L.create(),'已签到\n邮件未领取')
+  s.port.daily.mail=true;s.port.daily.sign=true
+  assert.equal(D.request(s,t).collect,undefined)
+  assert.deepEqual(D.request(s,t,true).collect,['mail'])
+  s.selected=[];s.exitGame=true
+  assert.deepEqual(D.request(s,t,true),{items:[],collect:['mail'],exitGame:false})
+  H.mark(s,'mail','done',t)
+  assert.throws(()=>D.request(s,t,true))
+  assert.deepEqual(D.request(s,t+86400000,true).collect,['sign','mail'])
+})
 test('busy slots skip only for the current exercise period, battle caps reset at midnight',()=>{
   const s=capture(L.create(),'演习剩余次数0\n战役剩余次数2')
   s.selected=['exercise','battle','claim'];s.config.battle.count=7

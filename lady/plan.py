@@ -24,9 +24,11 @@ RULES = {
 
 
 def validate(plan):
-    if (type(plan) is not dict or set(plan)-{'fastBudget','rotation'} != {'items','exitGame'} or type(plan['exitGame']) is not bool
-            or type(plan['items']) is not list or not 1 <= len(plan['items']) <= len(RULES)):
+    if (type(plan) is not dict or set(plan)-{'fastBudget','rotation','collect'} != {'items','exitGame'} or type(plan['exitGame']) is not bool
+            or type(plan['items']) is not list or not (0 if 'collect' in plan else 1) <= len(plan['items']) <= len(RULES)):
         raise ValueError('请选择要执行的任务')
+    if 'collect' in plan and (plan['collect'] not in (['sign'],['mail'],['sign','mail']) or 'rotation' in plan or plan['exitGame']):
+        raise ValueError('请确认签到和邮件，领取后请手动核对结果')
     result = {}
     for item in plan['items']:
         if type(item) is not dict or type(item.get('kind')) is not str:
