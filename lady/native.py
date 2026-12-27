@@ -3,7 +3,7 @@ import time
 from . import device
 from .plan import compile_plan
 
-SCHEMA = {'status':set(),'open':set(),'check':set(),'scan':set(),'exit':{'confirmed'},
+SCHEMA = {'status':set(),'open':set(),'check':set(),'scan':set(),'tour':{'confirmed'},'exit':{'confirmed'},
           'preview':{'plan'},'run':{'plan','confirmed'}}
 
 
@@ -61,6 +61,8 @@ def dispatch(data,emit):
     from . import engine
     if cmd=='scan':
         emit('recognition',engine.scan())
+    elif cmd=='tour':
+        engine.tour(emit)
     elif cmd=='check':
         guard=engine.Guard()
         ok=engine.check_port(engine.connect(guard),guard)

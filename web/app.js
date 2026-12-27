@@ -20,7 +20,7 @@
     <p>本机运行，不需要电脑或 Root。仅支持国服官网版。画面在本机识别，离开游戏或锁屏后停止。请先登录并关闭弹窗。</p>
     ${connected()?act('accessSettings','查看或关闭授权','Settings','link'):needAccess()}
     ${note('自动执行要求全屏 16∶9 横屏。请保留停止按钮，勿离开设备。游戏更新或遮挡都可能导致误点。','ShieldAlert','warm')}
-    <div class="stack">${act('liveRead','进游戏逐页识别','ScanLine','btn primary')}${act('open','只打开游戏','Play','btn secondary')}${act('stopLocal','停止当前联动','Square','btn secondary')}</div>`;
+    <div class="stack">${act('tour','一键检查日常','ListChecks','btn primary')}${act('liveRead','进游戏逐页识别','ScanLine','btn secondary')}${act('open','只打开游戏','Play','btn secondary')}${act('stopLocal','停止当前联动','Square','btn secondary')}</div>`;
   action('stopLocal',()=>android?.stopLocal?.());
   function liveRead(){
     if(!linked)return;
@@ -30,6 +30,26 @@
       act('profile','返回港区','','btn secondary')+(connected()?act('beginScan','开始盘点','ScanLine','btn primary'):''));
   }
   action('liveRead',liveRead);
+  function tour(){
+    if(!native)return;
+    const ready=win||connected();
+    modal('一键检查日常',`<p>请从母港开始，关闭弹窗，保持游戏 16∶9 横屏。</p>
+      <div class="stack"><b>先看港区资源</b><span>查看燃料、弹药、钢材和铝材的精确数量。</span>
+      <b>读日常、周常和限时</b><span>每类最多翻 4 页。合并重复的任务，读不清的留给你核对。</span>
+      <b>查看五种核心和战役次数</b><span>完成后返回母港。保存前可以取消勾选。</span></div>
+      ${note('仅自动切页和滑动，不领奖、不出战、不建造。自动操作有账号风险，遇到异常请立即停止。','ShieldAlert','warm')}
+      ${ready?check('id="tourAgree"',false,'允许本轮在游戏前台读屏、点击和翻页','consent'):needAccess()}`,
+      act('backSheet','返回','','btn secondary')+(ready?act('beginTour','开始检查','ListChecks','btn primary'):''));
+  }
+  action('tour',tour);
+  action('beginTour',()=>{
+    if(V.busy)return toast('上一项操作正在进行');
+    if(!win&&!connected())return tour();
+    if(!$('tourAgree')?.checked)return toast('请先确认本轮翻页检查');
+    if(win){close();request('tour',{confirmed:true});log();return}
+    if(android.startLocal(JSON.stringify({type:'tour',confirmed:true,plan:{}})))UI.backSheet();
+    else toast('未能开始检查，请核对游戏和联动服务');
+  });
   action('beginScan',()=>{
     if(!connected())return liveRead();
     if(!$('readAgree')?.checked)return toast('请先确认本轮读屏');
@@ -51,6 +71,7 @@
     if(!linked||!$('sheet').open||!$('sheet').querySelector('[data-action="accessSettings"]'))return;
     const key=$('sheet-title')?.textContent;
     if(key==='进游戏逐页识别')liveRead();
+    if(key==='一键检查日常')tour();
     if(key==='确认本机任务')review();
     if(key==='设备与游戏')modal('设备与游戏',linkedInfo());
   };
@@ -67,7 +88,7 @@
     if(V.busy&&cmd!=='stop')return toast('上一项操作正在进行');
     if(cmd!=='stop'){
       V.busy=cmd;
-      if(cmd!=='status')addLog({check:'只读检查母港',scan:'正在识别当前游戏画面',run:'准备执行任务',open:'正在打开游戏',exit:'请求退出游戏'}[cmd]||'检查设备');
+      if(cmd!=='status')addLog({check:'只读检查母港',scan:'正在识别当前游戏画面',tour:'检查母港资源和任务',run:'准备执行任务',open:'正在打开游戏',exit:'请求退出游戏'}[cmd]||'检查设备');
     }
     win.postMessage({cmd,...body});dock();
   }
@@ -76,7 +97,7 @@
     if(type==='receipt'){
       if(V.busy==='run')window.onLadyReceipt(text);
     }else if(type==='recognition'){
-      if(V.busy==='scan')UI.showScan(text);
+      if(V.busy==='scan'||V.busy==='tour')UI.showScan(text);
     }else if(type==='device'){
       V.device=text;
       if(V.device.state!=='front')V.ready=false;

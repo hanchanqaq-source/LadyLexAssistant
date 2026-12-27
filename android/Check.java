@@ -15,6 +15,34 @@ public final class Check extends Instrumentation {
         @JavascriptInterface public String mode(){return "linked";}
         @JavascriptInterface public boolean connected(){return false;}
     }
+    static void hit(JSONObject p,String t,int x,int y)throws Exception{
+        p.getJSONArray("lines").put(new JSONObject().put("text",t).put("score",.98)
+            .put("box",new org.json.JSONArray(new int[]{x,y,68,32})));
+    }
+    private void checkTour()throws Exception{
+        Inspection i=new Inspection(getTargetContext());
+        JSONObject p=new JSONObject("{\"width\":1920,\"height\":1080,\"lines\":[]}");
+        hit(p,"任务",1328,996);hit(p,"船坞",1541,998);hit(p,"出征",1810,998);
+        for(int x:new int[]{956,1144,1358,1556})hit(p,"130.9K",x,18);
+        hit(p,"特定用户名",42,20);
+        if(i.action("resources",p)[0]!=997||i.action("quests",p)[0]!=1358||
+            i.action("scroll",p)!=null||i.action("claim",p)!=null)throw new AssertionError("tour ports");
+        hit(p,"资源产量",960,94);
+        for(int n=0;n<4;n++)hit(p,"52607/61000",1216,86+60*n);
+        if(i.action("resources",p)!=null||i.action("closeResources",p)==null||
+            i.cleaned("stock",p).getJSONArray("lines").length()!=5)throw new AssertionError("tour stocks");
+        hit(p,"购买",500,190);
+        if(i.action("closeResources",p)!=null)throw new AssertionError("tour blocked");
+        p=new JSONObject("{\"width\":1920,\"height\":1080,\"lines\":[]}");
+        int j=0;
+        for(String t:new String[]{"全部","主线","日常","周常","限时"})hit(p,t,300+248*j++,20);
+        for(int n=0;n<3;n++){
+            hit(p,"任务目标:进行5次修理",496,229+270*n);hit(p,"任务完成度:",1472,164+270*n);
+            hit(p,"奖励",188,310+270*n);hit(p,"1",392,318+270*n);
+        }
+        if(i.action("scroll",p)[4]!=957||i.action("events",p)[0]!=1342||
+            i.cleaned("quests",p).getJSONArray("lines").length()!=12)throw new AssertionError("tour tasks");
+    }
     private void checkView(JSONObject frame)throws Exception{
         CompletableFuture<String> result=new CompletableFuture<>();
         final WebView[] browser={null};
@@ -67,6 +95,7 @@ public final class Check extends Instrumentation {
                 answer.putString("ocr",output.getJSONArray("lines").toString());
                 if(output.getJSONArray("lines").length()<5||!output.toString().contains("潜艇"))throw new AssertionError("missing Chinese OCR");
                 checkView(output);
+                checkTour();
                 CollectionsStep collect=new CollectionsStep(getTargetContext());
                 JSONObject grid=new JSONObject("{\"width\":1280,\"height\":720,\"lines\":[]}");
                 String[] labels={"每日签到","第一天","第二天","第三天","第四天","第五天","第六天","第七天","领取奖励"};

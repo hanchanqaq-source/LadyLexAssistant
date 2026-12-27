@@ -71,6 +71,7 @@ def prepare_assets(out,variant):
         ET.SubElement(rule,'data',{a+'mimeType':'image/*'})
     sources=['android/Main.java','android/Vision.java','android/Jobs.java','android/Pictures.java','android/CollectionsStep.java']
     if linked:
+        sources.append('android/Inspection.java')
         tree.set('package','io.ladylex.link')
         tree.find('uses-sdk').set(a+'minSdkVersion','30')
         app.set(a+'label','太太·联动版')

@@ -6,6 +6,17 @@ const R=PortReader,H=Harbor,L=Lex
 const time=Date.parse('2026-12-27T17:00:00+08:00')
 const frame=(...rows)=>({width:1280,height:720,lines:rows.map(([text,x=10,y=0,w=100,score=.98])=>({text,box:[x,y,w,30],score}))})
 const review=(s,x)=>R.merge(s,R.read(x).filter(row=>row.checked),time)
+test('ship and development yards keep blueprints apart and exclude the premium balance',()=>{
+  const yard=(which,qty,...extra)=>frame(['建造',200,10],['解装',365,13],['开发',525,13],['废弃',694,10],
+    [String(qty),878,82,56],['7',1020,84,20],['330',1160,81,50],
+    ['点击开始'+which,975,160,174],['开始'+which,1001,213,124],...extra)
+  const ship=yard('建造',61),gear=yard('开发',215)
+  assert.deepEqual(review(L.create(),[ship,gear]).port.items,{建造图纸:61,快建:7,开发图纸:215})
+  for(const bad of [yard('开发',61,['开始建造',1003,341]),yard('建造',21,['确定',550,352]),yard('建造',12,['4',1040,88])]){
+    assert.equal(R.read(bad).filter(r=>r.checked).length,0)
+  }
+  assert.ok(!R.read([ship,gear]).some(r=>r.data===330))
+})
 test('decisive shelf reads the selected chapter and disks independently from node scores',()=>{
   const labels=[['沉默战士',94,24],['显示',998,65],['奖励',1090,68],['说明',1180,67],
     ['20/20',700,294],['0/30',410,247],['9/10',444,211],['重置关卡',610,650]]

@@ -46,12 +46,13 @@
   const scanButtons=()=>{
     const photo=android?.photos?act('photos','选择截图','ScanLine','btn primary'):'';
     const screenshot=win?act('scanDesktop','识别模拟器当前页','ScanLine','btn primary'):'';
-    return `<div class="port-actions">${UI.linked?act('liveRead','读游戏画面','ScanLine','btn primary'):''}${screenshot}${photo}${act('pasteScan','粘贴文字','ClipboardCopy','btn '+(photo||screenshot?'secondary':'primary'))}</div>`;
+    const tour=win||UI.linked?act('tour','一键检查日常','ListChecks','btn primary'):'';
+    return `<div class="port-actions">${tour}${UI.linked?act('liveRead','读游戏画面','ScanLine','btn secondary'):''}${screenshot}${photo}${act('pasteScan','粘贴文字','ClipboardCopy','btn '+(photo||screenshot?'secondary':'primary'))}</div>`;
   };
   function profile(){
     const rows=summary(),n=rows.filter(r=>r.state==='ready').length;
     const next=rows.find(r=>r.state!=='ready');
-    const instruction=UI.linked?'可直接读游戏画面。开「连续读」后自行翻页，点「完成」回来核对。':android?.photos?'普通版请从相册选 1 至 16 张游戏截图。想边翻页边识别，可用联动版。':win?'把 0 号实例停在要读的游戏页面，每次读取一页。':'可按行粘贴游戏文字。';
+    const instruction=win||UI.linked?'一键检查从母港出发，自动查看资源、任务和战役。盘点舰船、装备时请单独读相应页面。':android?.photos?'普通版请从相册选 1 至 16 张游戏截图。想边翻页边识别，可用联动版。':'可按行粘贴游戏文字。';
     modal('识别港区',`<div class="port-intro"><div class="row spread"><b>已核对 ${n} / ${rows.length} 类</b>${next?tag('下一步 · '+next.name,'blue'):tag('核对完成','green')}</div>
       ${bar(n,rows.length)}<p>${instruction}确认保存后才写入本机。</p>${scanButtons()}${UI.portFileButtons?.()||''}</div>
       <div class="port-list">${rows.map(a=>`<button class="menurow" data-area="${a.id}">${iconFor(a.id)}<span class="fill"><b>${a.name}</b><small>${esc(a.desc)}</small>${gapText(a)?`<small class="missing">${esc(gapText(a))}</small>`:''}</span>${areaStatus(a)}${ic('ChevronRight',15)}</button>`).join('')}</div>

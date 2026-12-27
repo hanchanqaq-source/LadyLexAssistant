@@ -99,6 +99,20 @@ window.PortReader=(function(C,G,L,H){
       emit('stocks',i===2?'item':'stock',key,+num.text,i===2?'快修':H.materials[key],+num.text,Math.min(num.score,score),'浴场 · 选择受损舰船');
     }
   }
+  function readYard(rows,k,emit){
+    if(!['建造','解装','开发','废弃'].every((name,i)=>rows.some(r=>r.text===name&&r.score>=.84&&r.y<70*k&&Math.abs(r.x/k-200-164*i)<55)))return false;
+    if(rows.some(r=>/确认|确定|消耗|取消|购买|是否|立即|付费|钻石/.test(r.text)))return true;
+    const buttons=rows.filter(r=>/^开始(建造|开发)$/.test(r.text)&&r.x>948*k&&r.y>145*k);
+    if(!buttons.length||!buttons.every(r=>r.text===buttons[0].text&&r.score>=.84))return true;
+    const slots=rows.filter(r=>r.y>66*k&&r.y<124*k&&r.x>791*k&&/^\d{1,6}$/.test(r.text)).sort((a,b)=>a.x-b.x);
+    if(slots.length!==3||slots.some((r,i)=>Math.abs(r.x/k-879-140*i)>41))return true;
+    const kind=buttons[0].text.slice(-2);
+    for(const [i,key] of [kind+'图纸','快建'].entries()){
+      const r=slots[i];
+      emit('stocks','item',key,+r.text,key,+r.text,Math.min(r.score,buttons[0].score),kind+'页库存');
+    }
+    return true;
+  }
   function readDecisive(rows,k,emit){
     const header=rows.find(r=>r.text==='沉默战士'&&r.x<320*k&&r.y<85*k);
     if(!header||!['显示','奖励','说明'].every(t=>rows.some(r=>r.text===t&&r.x>910*k&&r.y<124*k)))return false;
@@ -307,7 +321,7 @@ window.PortReader=(function(C,G,L,H){
         return false;
       }
       if(typeof page!=='string'){
-        if(readCoreList(rows,scale,emit)||readBattleStock(rows,scale,emit)||readDecisive(rows,scale,emit))continue;
+        if(readCoreList(rows,scale,emit)||readBattleStock(rows,scale,emit)||readDecisive(rows,scale,emit)||readYard(rows,scale,emit))continue;
         readQuestCards(rows,scale,emit);
         readBath(rows,scale,emit);
         readMapBrowser(rows,scale,emit);

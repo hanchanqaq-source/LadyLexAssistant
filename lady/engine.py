@@ -250,6 +250,46 @@ def scan_frame(tasker,image):
     return dict(width=width,height=height,lines=screen_lines(hits))
 
 
+def guarded_io(tasker,guard):
+    def read():
+        guard.ensure()
+        guard.check()
+        image=grab()
+        guard.check()
+        size=(image.shape[1],image.shape[0])
+        if guard.size and guard.size!=size:
+            raise Abort('画面尺寸发生变化，已停止')
+        guard.size=size
+        result=scan_frame(tasker,image)
+        guard.check()
+        guard.ensure()
+        return result,image
+    def send(mode,*points):
+        guard.active=True
+        try:
+            guard.send(mode,*points)
+        finally:
+            guard.active=False
+    return read,send
+
+
+def tour(emit):
+    from .inspection import inspect, TourPaused
+    guard=Guard()
+    tasker=connect(guard)
+    read,send=guarded_io(tasker,guard)
+    pages=[]
+    try:
+        inspect(lambda:read()[0],send,pages,lambda m:emit('step',m))
+    except TourPaused as exc:
+        if not pages:
+            raise
+        emit('info',str(exc)+'，仅返回已核实的页面')
+    finally:
+        if pages:
+            emit('recognition',pages)
+
+
 def scan():
     guard=Guard()
     tasker=connect(guard)
@@ -319,26 +359,9 @@ def execute(jobs,report,exit_game=False,fast_budget=0,rotation=None,collect_item
         report('done',job.label)
     if collect_items:
         from .collection import collect
-        def read():
-            guard.ensure()
-            guard.check()
-            img=grab()
-            guard.check()
-            size=(img.shape[1],img.shape[0])
-            if guard.size and guard.size!=size:
-                raise Abort('画面尺寸发生变化，已停止')
-            guard.size=size
-            result=scan_frame(tasker,img)
-            guard.check()
-            return result
-        def tap(x,y):
-            guard.active=True
-            try:
-                guard.send('tap',x,y)
-            finally:
-                guard.active=False
+        read,send=guarded_io(tasker,guard)
         report('step','只检查本轮勾选的签到和邮件')
-        collect(collect_items,read,tap,lambda key:report('receipt',key))
+        collect(collect_items,lambda:read()[0],lambda x,y:send('tap',x,y),lambda key:report('receipt',key))
     if exit_game:
         if not check_port(tasker,guard):
             raise Abort('未确认已回到母港，保留游戏窗口')
