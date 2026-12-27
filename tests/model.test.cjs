@@ -9,6 +9,22 @@ const L=global.Lex
 const evening='2026-12-27T21:24:00+08:00'
 const day='2026-12-28T00:01:00+08:00'
 const reset='2026-12-28T03:00:00+08:00'
+test('single tasks distinguish unknown from confirmed zero and multi-step goals use plain language',()=>{
+  const s=L.create(),state=id=>L.questState(s,id,evening)
+  assert.equal(state('d_first').label,'未识别')
+  assert.equal(state('d_boss').label,'前置未完成')
+  L.set(s,'d_first',0,evening)
+  assert.equal(state('d_first').label,'未完成')
+  assert.equal(L.questState(L.restore(L.backup(s)),'d_first',evening).label,'未完成')
+  L.set(s,'d_first',1,evening)
+  assert.equal(state('d_first').label,'已完成')
+  assert.equal(state('d_boss').label,'未识别')
+  L.set(s,'d_wins',2,evening)
+  assert.equal(state('d_wins').label,'进行中')
+  assert.equal(state('d_wins').detail,'已做 2 次，还差 8 次')
+  assert.equal(L.questState(s,'d_first',reset).label,'未识别')
+  assert.equal(L.questState(s,'d_wins',reset).label,'前置未完成')
+})
 test('China game calendar separates three rounds, battle reset and weekly tasks',()=>{
   assert.equal(L.clock(evening).slot,2)
   assert.equal(L.clock(day).slot,0)

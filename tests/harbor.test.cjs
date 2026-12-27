@@ -51,6 +51,22 @@ test('optimal multi-team plan avoids assigning duplicate routes, respects leader
   p.resource='自动';p.stocks=[50000,40000,50000,5]
   assert.equal(H.routes(p)[0].id,'9-3')
 })
+test('uses post-scrub remaining time, honors the exact threshold and favors a fresh substitute',()=>{
+  const p=H.create()
+  assert.equal(p.natural,30)
+  Object.assign(p,{depart:time+5*60000,fast:12,reserve:10,cap:2})
+  const r={name:'胡德',at:time,minutes:33,scrub:'done',needed:true}
+  p.repairs=[r,{...r,name:'赤城',minutes:35},{...r,name:'吹雪',minutes:61,substitute:true}]
+  assert.deepEqual(H.baths(p,time).map(x=>x.recommend),[false,true,false])
+  assert.match(H.baths(p,time)[0].reason,/自然/)
+  assert.match(H.baths(p,time)[2].reason,/替补/)
+  p.natural=32
+  assert.ok(H.baths(p,time).every(x=>!x.recommend))
+  p.natural=0
+  p.depart=time
+  assert.equal(H.baths(p,time+9*60000)[0].recommend,true,'a departure due now stays urgent while the ship still needs repair')
+  assert.throws(()=>H.read({...p,natural:-1}))
+})
 test('bath estimates never mark success or spend a bucket, respect real ready time, need and reserve',()=>{
   let p=H.create()
   p.depart=time+20*60000;p.fast=15;p.reserve=10;p.cap=1

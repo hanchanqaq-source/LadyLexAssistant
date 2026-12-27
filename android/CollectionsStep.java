@@ -38,14 +38,50 @@ final class CollectionsStep {
         }
         return false;
     }
+    private static boolean inside(JSONObject r,int width,int height,double left,double top,double right,double bottom)throws Exception{
+        JSONArray b=r.getJSONArray("box");
+        double x=b.getInt(0)+b.getInt(2)/2.0,y=b.getInt(1)+b.getInt(3)/2.0;
+        return x>left*width&&x<right*width&&y>top*height&&y<bottom*height;
+    }
+    private Choice signGrid(JSONObject spec,JSONArray lines,String phase,int width,int height)throws Exception{
+        JSONArray days=spec.getJSONArray("days");
+        int found=0;
+        boolean header=false,won=false,blocked=false;
+        java.util.Set<String> items=new java.util.HashSet<>();
+        Choice button=STOP;
+        for(int i=0;i<lines.length();i++){
+            JSONObject r=lines.getJSONObject(i);
+            String text=r.getString("text");
+            blocked|=matches(text,spec.getJSONArray("gridBlock"),true);
+            if(matches(text,spec.getJSONArray("gridButton"),false)){
+                if(button!=STOP||r.getDouble("score")<.92||!inside(r,width,height,.45,.61,.55,.76))return STOP;
+                JSONArray b=r.getJSONArray("box");
+                int x=b.getInt(0),y=b.getInt(1),w=b.getInt(2),h=b.getInt(3);
+                if(x<0||y<0||w<12||h<9||x+w>width||y+h>height)return STOP;
+                button=new Choice("take",x+w/2,y+h/2);
+            }
+            if(r.getDouble("score")<.92)continue;
+            header|="每日签到".equals(text)&&inside(r,width,height,.08,.23,.25,.36);
+            won|="获得".equals(text)&&inside(r,width,height,.25,.21,.42,.34);
+            if(matches(text,spec.getJSONArray("rewardItems"),false)&&inside(r,width,height,.28,.35,.73,.55))items.add(text);
+            for(int j=0;j<7;j++)if(days.getString(j).equals(text)){
+                double x=j<6?.175+j*.094:.782;
+                if(inside(r,width,height,x-.04,.34,x+.04,.46))found|=1<<j;
+            }
+        }
+        if(!header||phase.equals("back"))return STOP;
+        if(phase.equals("take"))return won&&items.size()>=2?DONE:STOP;
+        return !blocked&&found==127?button:STOP;
+    }
     Choice decide(String kind,String phase,JSONObject frame)throws Exception{
         JSONObject spec=rules.getJSONObject(kind);
         final int width=frame.getInt("width"),height=frame.getInt("height");
         JSONArray lines=frame.getJSONArray("lines");
-        boolean port=false,title=false,pending=false,done=false,receipt=false;
+        boolean port=false,title=false,pending=false,done=false,receipt=false,grid=false;
         for(int i=0;i<lines.length();i++){
             JSONObject r=lines.getJSONObject(i);String text=r.getString("text");
             if(matches(text,rules.getJSONArray("stop"),true))return STOP;
+            grid|=kind.equals("sign")&&matches(text,spec.getJSONArray("gridButton"),false);
             if(r.getDouble("score")<.92)continue;
             title|=matches(text,spec.getJSONArray("title"),false);
             pending|=matches(text,spec.getJSONArray("pending"),false);
@@ -54,6 +90,7 @@ final class CollectionsStep {
             JSONArray box=r.getJSONArray("box");
             port|=text.equals("出征")&&box.getInt(0)>.86*width&&box.getInt(1)>.82*height;
         }
+        if(grid)return signGrid(spec,lines,phase,width,height);
         String op,which;
         if(phase.equals("back")){
             if(!kind.equals("sign")||!title||!done||pending)return STOP;

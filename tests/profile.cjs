@@ -16,7 +16,7 @@ const executablePath=process.env.LEX_BROWSER||['C:/Program Files (x86)/Microsoft
       await page.addInitScript(os=>{
         window.requests=[]
         if(os==='android'||os==='linked')window.LadyAndroid={
-          mode:()=>os,connected:()=>false,photos:()=>{requests.push('photos');return true},
+          mode:()=>os,connected:()=>false,hasLinked:()=>true,openLinked:()=>{requests.push('linked');return true},photos:()=>{requests.push('photos');return true},
           open:id=>{requests.push(id);return true},settings:()=>requests.push('settings'),
           startLocal:data=>{requests.push(JSON.parse(data));return true},copy:()=>{}
         }
@@ -25,7 +25,7 @@ const executablePath=process.env.LEX_BROWSER||['C:/Program Files (x86)/Microsoft
       },os)
       await page.goto(pathToFileURL(path.resolve(__dirname,'../web/index.html')).href)
       const pop=()=>page.evaluate(()=>requests.splice(0))
-      const click=k=>page.locator('[data-action="'+k+'"]').first().click()
+      const click=async k=>page.locator((await page.locator('dialog[open]').count()?'dialog ':'')+'[data-action="'+k+'"]').first().click()
       const shot=async name=>{
         assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1&&[...document.querySelectorAll('dialog[open] .sheet-body')].every(x=>x.scrollWidth<=x.clientWidth+1)))
         await page.screenshot({path:'.cache/screens/'+os+'-'+name+'.png'})
@@ -34,7 +34,28 @@ const executablePath=process.env.LEX_BROWSER||['C:/Program Files (x86)/Microsoft
         assert.deepEqual(await pop(),['status'])
         await page.evaluate(()=>{callback('device',{state:'front',text:'测试前台'});callback('idle','')})
       }
+      if(os==='android'||os==='linked'){
+        await shot('entry')
+        assert.match(await page.locator('#mast').innerText(),os==='linked'?/联动版/:/普通版/)
+        assert.match(await page.locator('#main').innerText(),/尚未盘点/)
+        if(os==='android'){
+          await click('openLinked')
+          assert.deepEqual(await pop(),['linked'])
+          await page.evaluate(()=>{LadyAndroid.hasLinked=()=>false;onLadyResume()})
+          await click('linkHelp')
+          assert.match(await page.locator('#sheet').innerText(),/联动版/)
+          await page.keyboard.press('Escape')
+          assert.deepEqual(await pop(),[])
+        }else{
+          await click('liveRead')
+          assert.match(await page.locator('#sheet').innerText(),/无障碍/)
+          assert.equal(await page.locator('#sheet [data-action="beginScan"]').count(),0)
+          await page.keyboard.press('Escape')
+          assert.deepEqual(await pop(),[])
+        }
+      }
       await click('profile')
+      assert.match(await page.locator('#sheet').innerText(),/0\s*\/\s*11/)
       await shot('profile')
       await click('pasteScan')
       await page.locator('#ocr-text').fill('驱逐改造核心20\n巡洋核心10\n战列核心123\n航母核心1\n潜艇核心8\n铝材48\n钢材5600\n钢材6600\n胡德Lv.98已锁定\n装备仓库\nF-4B×2')
@@ -43,6 +64,16 @@ const executablePath=process.env.LEX_BROWSER||['C:/Program Files (x86)/Microsoft
       await shot('review')
       assert.equal(await page.evaluate(()=>UI.S.port.cores[4]),null)
       await click('saveScan')
+      assert.match(await page.locator('#sheet').innerText(),/待补.*燃料.*弹药.*钢材/)
+      await page.locator('#sheet [data-area="gear"]').first().click()
+      await page.locator('#port-total').fill('5')
+      await click('saveTotal')
+      assert.match(await page.locator('#sheet').innerText(),/还差 3 件/)
+      assert.equal(await page.locator('#sheet [data-verified]').count(),0)
+      await page.locator('#port-total').fill('2')
+      await click('saveTotal')
+      await page.locator('#sheet [data-verified]').click()
+      assert.match(await page.locator('#sheet').innerText(),/已核对/)
       assert.deepEqual(await page.evaluate(()=>UI.S.port.cores),[20,10,123,1,8])
       assert.equal(await page.evaluate(()=>UI.S.port.stocks[2]),null)
       await page.reload()
@@ -71,6 +102,7 @@ const executablePath=process.env.LEX_BROWSER||['C:/Program Files (x86)/Microsoft
         await click('accessSettings')
         assert.deepEqual(await pop(),['settings'])
         await page.evaluate(()=>{LadyAndroid.connected=()=>true;window.onLadyResume()})
+        assert.match(await page.locator('#mast').innerText(),/已授权/)
         assert.deepEqual(await pop(),[],'return from system settings never starts a session')
         await click('beginScan')
         assert.deepEqual(await pop(),[])
@@ -78,6 +110,7 @@ const executablePath=process.env.LEX_BROWSER||['C:/Program Files (x86)/Microsoft
         await click('beginScan')
         assert.deepEqual(await pop(),[{type:'scan',plan:{},confirmed:true}])
         await page.evaluate(()=>window.onLadyResult('盘点结束'))
+        if(await page.locator('dialog[open]').count())await click('close')
         await click('review')
         await click('runLocal')
         assert.deepEqual(await pop(),[])

@@ -10,6 +10,28 @@ def frame(*labels):
 
 
 class Collection(unittest.TestCase):
+    def test_weekly_sign_grid_needs_aligned_days_and_a_unique_button(self):
+        words=['每日签到','第一天','第二天','第三天','第四天','第五天','第六天','第七天','领取奖励','出征']
+        grid=frame(*words)
+        hits=grid['lines']
+        hits[0]['box']=[130,192,123,31]
+        for i in range(1,8):
+            hits[i]['box']=[195+(i-1)*120 if i<7 else 967,273,56,26]
+        hits[8]['box']=[588,466,96,28]
+        self.assertEqual(decide('sign','start',grid),('take',636,480))
+        self.assertEqual(decide('sign','take',grid)[0],'stop')
+        popup=frame('获得','燃料','弹药','确认')
+        for r,box in zip(popup['lines'],[[388,181,50,22],[420,333,54,24],[546,333,54,24],[607,388,67,26]]):
+            r['box']=box
+        receipt=dict(grid,lines=hits+popup['lines'])
+        self.assertEqual(decide('sign','start',receipt)[0],'stop')
+        self.assertEqual(decide('sign','take',receipt)[0],'done')
+        for extra in ('补签','获得','确认','领取奖励','消耗'):
+            self.assertEqual(decide('sign','start',{**grid,'lines':hits+frame(extra)['lines']})[0],'stop')
+        self.assertEqual(decide('mail','start',grid)[0],'stop')
+        hits[8]['box']=[1110,590,90,30]
+        self.assertEqual(decide('sign','start',grid)[0],'stop')
+        self.assertEqual(decide('sign','start',frame('每日签到','领取奖励','出征'))[0],'stop')
     def test_claims_can_skip_signed_in_and_never_ack_a_generic_confirmation(self):
         signed=frame('每日签到','已签到','返回母港')
         mail=frame('收件箱','没有未领取的附件')

@@ -35,7 +35,7 @@
       `<div class="port-overview"><span><b>${main.length} 艘主力</b><small>养成完成 ${done.length} 艘 · 待培养 ${order.length} 艘</small></span>${act('profile','盘点','ScanLine','link')}</div>
        ${order.slice(0,4).map(v=>`<button class="menurow" data-hull="${S.port.ships.indexOf(v)}"><span><b>${esc(v.name)} · Lv.${v.level}</b><small>${esc(F.status(v).next)}</small></span>${ic('ChevronRight')}</button>`).join('')}
        ${note('按锁定主力的 120 级、适用改造、技能上限、末次强化和配装分别核对。已毕业仍可出战。')}
-       ${act('copies','潜艇副本与改造装备','Ship','btn secondary full')}`);
+       <div class="review-actions">${act('reviewHull','舰船与装备整理','Layers','btn primary full')}${act('copies','潜艇副本与改造装备','Ship','btn secondary full')}</div>`);
   };
   renderers.yard=()=>`<div class="split rightwide"><div>${panel(title('我的舰船',act('newHull','登记','Plus','link'),'本机档案，锁定状态请对照游戏。未确认的舰船不参与自动排队。'),
     `<div class="port-actions">${act('profile','识别港区','ScanLine','btn primary')}${act('gearStock','我的库存','Boxes','btn secondary')}${act('planFleet','配队配装','Ship','btn secondary')}</div>
@@ -48,11 +48,12 @@
   function changeSlots(){
     const n=+val('hull-slots')||5;
     for(let j=0;j<5;j++)$('hull-kit'+j).closest('label').hidden=j>=n;
-    const eligible=val('hull-lock')==='copy'&&!!C.refits[R.shipName(val('hull-name'))];
+    const eligible=val('hull-lock')==='copy'&&!!F.torpedoes[R.shipName(val('hull-name'))]?.cost;
     $('hull-temp').closest('label').hidden=!eligible;
     if(!eligible)$('hull-temp').checked=false;
     const k=R.shipName(val('hull-name'));
-    $('hull-hint').innerHTML=(C.retros[k]?note('图鉴记录有改造，改造后舰种为'+C.retros[k]+'。'+(C.refits[k]?'改造需 '+C.refits[k][0]+' 级和 '+C.refits[k][1]+' 个潜艇核心。':'')):'');
+    const t=F.torpedoes[k];
+    $('hull-hint').innerHTML=(C.retros[k]?note('图鉴记录有改造，改造后舰种为'+C.retros[k]+'。'+(t?'改造需 '+t.cost[0]+' 级和 '+t.cost[1]+' 个潜艇核心，可得 '+t.gift+'。':'')):'');
   }
   function editHull(i=-1){
     const v=S.port.ships[i]||{name:'',type:'未指定',level:1,busy:false};
@@ -99,7 +100,7 @@
     if(!slots)while(equipped.length&&!equipped.at(-1))equipped.pop();
     const row={name,type:val('hull-type'),level:fromNum('hull-level'),busy:$('hull-busy').checked,lock,refit,
       skill:val('hull-skill')===''?null:+val('hull-skill'),skillMax:+val('hull-max'),full:$('hull-full').checked,
-      verifiedGear:$('hull-ok').checked,equipped,trainCopy:lock==='copy'&&!!C.refits[name]&&$('hull-temp').checked};
+      verifiedGear:$('hull-ok').checked,equipped,trainCopy:lock==='copy'&&!!F.torpedoes[name]?.cost&&$('hull-temp').checked};
     if(slots)row.slots=slots;
     if(row.skill>row.skillMax)throw Error('技能等级高于所选上限，请检查');
     if(C.retros[name]&&row.refit==='none')throw Error('图鉴收录了该舰改造，请先确认改造状态');
@@ -123,7 +124,7 @@
   function stockView(){
     V.stockQuery='';V.stockLimit=25;
     modal('我的装备库存',note('已装在舰船上的物品单独统计。保留只做本机标记。仓库和舰船核对齐后，才提示同类替代和多余件数。建议至少保留 6 件，并另查特殊效果。不会自动拆除。')+
-      `<div class="tail">${search('stock-filter','','搜索装备')}</div><div id="stock-records">${stockRows()}</div>`,
+      `<div class="tail">${act('reviewGear','按锁标和来源整理','Layers','btn secondary full')}${search('stock-filter','','搜索装备')}</div><div id="stock-records">${stockRows()}</div>`,
       act('profile','识别库存','ScanLine','btn secondary')+act('newStock','登记装备','Plus','btn primary'),true);
   }
   UI.sections.gear=stockView;
@@ -133,7 +134,9 @@
   on('click','[data-protect]',e=>{toggle(S.favorites,e.dataset.protect);refresh();$('stock-records').innerHTML=stockRows()});
   function gearEditor(name=''){
     modal('登记装备',field('装备全名',text('stock-name',name,'eqLookup','输入图鉴中的名称'))+gearList+
-      field('闲置数量',num('stock-qty',S.port.gear[name]??1,9999,0,'闲置数量'))+note('保存的是当前总数，重复记录不会累加。设为 0 只更新本机数据。'),
+      field('闲置数量',num('stock-qty',S.port.gear[name]??1,9999,0,'闲置数量'))+
+      field('游戏内锁标',select('stock-lock',[['unknown','未核对'],['locked','已上锁'],['open','未上锁']],S.port.gearLocks[name]||'unknown','游戏内锁标'))+
+      note('请按当前闲置数量和锁标填写。保存只更新本机记录，不会操作游戏。'),
       act('gearStock','返回','','btn secondary')+act('saveGear','更新库存','Check','btn primary'));
     $('stock-name').readOnly=!!name;
   }
@@ -142,6 +145,6 @@
   action('saveGear',()=>{
     const name=R.lookupGear(val('stock-name'));
     if(!name)throw Error('未匹配图鉴，请补全装备名称与型号');
-    S.port.gear[name]=fromNum('stock-qty');R.touch(S.port,'gear',Date.now(),'gear|'+name);refresh();stockView();
+    S.port.gear[name]=fromNum('stock-qty');S.port.gearLocks[name]=val('stock-lock');R.touch(S.port,'gear',Date.now(),'gear|'+name);refresh();stockView();
   });
 })(window.Harbor,window.Fitting,window.PortReader);

@@ -6,6 +6,87 @@ const R=PortReader,H=Harbor,L=Lex
 const time=Date.parse('2026-12-27T17:00:00+08:00')
 const frame=(...rows)=>({width:1280,height:720,lines:rows.map(([text,x=10,y=0,w=100,score=.98])=>({text,box:[x,y,w,30],score}))})
 const review=(s,x)=>R.merge(s,R.read(x).filter(row=>row.checked),time)
+test('quest cards use a unique title, goal and percentage on the same row, including duplicate pages',()=>{
+  const pg=frame(['常规[远征]',329,95],['任务目标：完成3次远征',330,151,260],['任务完成度：',984,111],['66％',1100,107,48],
+    ['食材全帯走',330,276],['任务目标:进行25次远征',330,334,290],['任务完成度:',985,289],['12%',1090,287,56],
+    ['享用盛宴',330,457],['任务目标:进行12次料理',330,511,220],['任务完成度:100%',982,463,178],['2026',380,564])
+  const out=R.read([pg,pg]).filter(x=>x.kind==='task')
+  assert.deepEqual(Object.fromEntries(out.map(r=>[r.key,r.data])),{d_expedition:2,x_expedition:3,x_cook:12})
+  assert.ok(out.every(r=>r.checked&&r.pages.length===2))
+  const s=review(L.create(),pg)
+  assert.equal(L.get(s,'d_expedition',time),2)
+  assert.equal(L.get(s,'x_expedition',time),3)
+})
+test('quest cards never manufacture progress from reward labels, nearby goals, or impossible percentages',()=>{
+  const header=[['常规[演习]',330,95],['任务目标:获得1次舰队演习胜利',330,151,310],['任务完成度:',984,111]]
+  for(const tail of [[['前往',1090,187]],[['0%',1100,288]],[['10%',1100,112]],[['100%',1100,112],['0%',1120,112]]]){
+    assert.deepEqual(R.read(frame(...header,...tail)).filter(r=>r.kind==='task'),[])
+  }
+  const bad=frame(...header.slice(0,1),['任务目标:进行12次料理',330,151,310],header[2],['100%',1100,112])
+  assert.deepEqual(R.read(bad).filter(r=>r.kind==='task'),[])
+})
+test('completed quest has an individual reward button in place of a percentage, following quest starts fresh',()=>{
+ const head=[['常规[远征]',330,94],['任务目标:完成3次远征',330,153,280],['全部领取',1045,660]]
+ const next=[['[远征]大成功！',330,274],['任务目标:获得3次远征大成功',330,333,290],['任务完成度:',985,288],['33%',1098,285,54]]
+ const tasks=more=>R.read(frame(...head,...next,...more)).filter(r=>r.kind==='task').map(r=>[r.key,r.data])
+ assert.deepEqual(tasks([['领取奖励',1054,204]]),[['d_expedition',3],['d_great',1]])
+ assert.deepEqual(tasks([]),[['d_great',1]])
+ assert.deepEqual(tasks([['领取奖励',1054,384]]),[])
+})
+test('mother port production panel uses four real balances, ignoring capacity, K abbreviations and hourly income',()=>{
+  const page=frame(['资源产量',617,57,94],['100K',740,13,70],
+    ...[31000,100076,42100,77000].map((v,i)=>[v+'/52400',816,60+i*40,120]),
+    ...[60,60,60,20].map((v,i)=>[v+'/小时',990,60+i*40,90]))
+  const result=R.audit(L.create(),page,time)
+  assert.deepEqual(result.rows.map(r=>r.data),[31000,100076,42100,77000])
+  assert.equal(result.abbreviated,false)
+  assert.ok(result.rows.every(v=>v.checked&&v.kind==='stock'))
+  page.lines[2].text='31000/50000'
+  assert.equal(R.read(page).length,0)
+  page.lines.splice(2,1)
+  assert.equal(R.read(page).length,0)
+})
+test('shows exact per-field gaps, including day rollover, zero inventory and mismatched totals',()=>{
+  const s=review(L.create(),'燃油 0\n弹药 3\n钢材 24\n航母核心0\n潜艇核心20\n装备仓库\nF-4B×3\n装备数量5/100\n舰船1/100')
+  const row=(k,now=time)=>R.summary(s,now).find(r=>r.id===k)
+  assert.deepEqual(row('stocks').missing,['铝材'])
+  assert.deepEqual(row('cores').missing,['驱逐','巡洋','战列'])
+  assert.deepEqual(row('stocks',time+86400000).missing,H.materials)
+  assert.equal(row('ships').gap,1)
+  assert.equal(row('gear').gap,2)
+  s.port.verified.gear=time
+  assert.equal(row('gear').state,'partial','mismatched totals override even a stored checkmark')
+  s.port.expected.gear=3
+  assert.equal(row('gear').state,'ready')
+  s.port.expected.gear=1
+  assert.equal(row('gear').gap,-2)
+  s.port.observed['stock|3']=time+1
+  s.port.stocks[3]=0
+  assert.deepEqual(row('stocks').missing,['铝材'],'a record from the future is not verified')
+})
+test('separates diamonds from the resource strip and never estimates K or M as exact',()=>{
+  const bar=(...nums)=>frame(...nums.map((v,i)=>[v,304+i*188,8,84]))
+  const rs=R.read(bar('0','1,002','22','3005','168'))
+  assert.deepEqual(rs.map(v=>v.data),[0,1002,22,3005])
+  assert.ok(rs.every(v=>!v.checked))
+  assert.deepEqual(R.read(bar('102K','250K','158','1.2M','123')),[])
+  const batch=R.audit(L.create(),bar('102K','15','158','1.2M','123'),time)
+  assert.ok(batch.abbreviated)
+  assert.equal(batch.rows.length,0)
+  assert.ok(R.audit(L.create(),'燃油1.02M\n钢材 235K',time).abbreviated)
+})
+test('review compares real zero, flags regressions and refuses to mutate on preview',()=>{
+  const s=review(L.create(),'提督Lv.64\n驱逐核心0\n胡德Lv.91 已锁定\n当前海域3-4进度80%\n装备仓库\nF-4B×2')
+  const old=L.backup(s)
+  const scan=R.audit(s,['提督Lv.46\n驱逐核心1\n胡德Lv.19 已锁定\n当前海域3-4进度30%','装备仓库\nF-4B×2','装备仓库\nF-4B×2'],time)
+  const get=k=>scan.rows.find(x=>x.kind===k)
+  assert.equal(get('core').previous,'0')
+  assert.equal(get('core').checked,true)
+  for(const k of ['commander','boss','ship'])assert.equal(get(k).checked,false)
+  assert.equal(get('gear').unchanged,true)
+  assert.deepEqual(get('gear').pages,[2,3])
+  assert.equal(L.backup(s),old)
+})
 test('cores use full labels, no implicit zeros, no mixing across columns or rows',()=>{
   const x=frame(['历史战役'],['巡洋改造核心23',88,209,229],['驱逐改造核心170',89,132,240],['潜艇改造核心8',88,459,216],
     ['航母改造核心',60,374,160],['40',235,375,40],['战列改造核心',72,302,166],['43',890,303,38])

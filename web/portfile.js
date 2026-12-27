@@ -1,0 +1,75 @@
+'use strict';
+// Import observations, never expenditure limits, mail, execution settings or a runnable plan.
+window.PortFile=(function(L,H){
+  function preview(s,raw,now=Date.now()){
+    const a=L.restore(raw),src=a.port;
+    const data=L.restore(L.backup(s)),p=data.port;
+    data.exitGame=s.exitGame;
+    const ships=src.ships.length;
+    const gear=Object.values(src.gear).reduce((n,x)=>n+x,0)+src.pendingGear.reduce((n,x)=>n+x.qty,0);
+    const {expected,seen}=src;
+    if(!ships||!gear||ships!==expected.ships||gear!==expected.gear||!seen.ships||!seen.gear||
+       seen.ships>now+300000||seen.gear>now+300000)throw Error('盘点缺少时间、完整舰船或装备总数，已保留原资料');
+    const identity=v=>v.lock==='main'?[v.name,v.type].join('|'):'';
+    function unique(rows){
+      const keys=new Map();
+      for(const v of rows){
+        const k=identity(v);
+        if(k)keys.set(k,keys.has(k)?null:v);
+      }
+      return keys;
+    }
+    const previous=unique(p.ships),fresh=unique(src.ships);
+    p.ships=src.ships.map(v=>{
+      const key=identity(v),old=fresh.get(key)&&previous.get(key);
+      const ship={name:v.name,type:v.type,lock:v.lock||'unknown',refit:v.refit||'unknown',
+        busy:v.busy,level:v.level,verifiedGear:false};
+      for(const k of ['slots','equipped'])if(v[k]!=null)ship[k]=v[k];
+      if(old&&old.level<=v.level&&(!v.refit||v.refit==='unknown'||!old.refit||v.refit===old.refit)){
+        for(const k of ['skill','skillMax','full'])if(old[k]!=null)ship[k]=old[k];
+        if(!v.refit||v.refit==='unknown')ship.refit=old.refit||'unknown';
+      }
+      return ship;
+    });
+    for(const k of ['gear','gearLocks','mounted','inventory','pendingGear'])p[k]=src[k];
+    for(const area of ['ships','gear']){
+      p.expected[area]=expected[area];
+      p.seen[area]=seen[area];
+      delete p.verified[area];
+    }
+    for(const k of Object.keys(p.observed))if(/^(ship|gear)\|/.test(k))delete p.observed[k];
+    const changes=[];
+    for(let i=0;i<4;i++){
+      const team=a.fleets[i];
+      if(!data.fleets[i].some(v=>v.ship||v.gear)&&src.fleetSource[i]==='observed'&&team.some(v=>v.ship)&&
+         team.every(v=>!v.ship||src.ships.some(x=>x.name===v.ship))){
+        data.fleets[i]=team.map(v=>({ship:v.ship,gear:''}));
+        p.fleetSource[i]='observed';changes.push(i+1);
+      }
+    }
+    const sync=(key,index,assign)=>{
+      const stamp=src.observed[key]||0;
+      if(!stamp||stamp>now+300000||stamp<(p.observed[key]||0))return;
+      assign();p.observed[key]=stamp;
+      p.seen[index]=Math.max(p.seen[index]||0,stamp);
+    };
+    for(const [key,area] of [['stock','stocks'],['core','cores']]){
+      src[area].forEach((n,i)=>{if(n!==null)sync(key+'|'+i,area,()=>{p[area][i]=n})});
+    }
+    if(src.fast!==null)sync('item|快修','stocks',()=>{p.fast=src.fast});
+    for(const k in src.items)sync('item|'+k,'stocks',()=>{p.items[k]=src.items[k]});
+    if(src.commander)sync('commander|level','stocks',()=>{p.commander=src.commander});
+    let tasks=0;
+    for(const q of [...window.GUIDE.daily,...window.GUIDE.weekly,...L.events(now)]){
+      const id=q.id,key='task|'+id,stamp=src.observed[key];
+      if(!stamp||q.random||L.progressKey(id,stamp)!==L.progressKey(id,now)||!L.questState(a,id,now).known)continue;
+      const n=L.get(a,id,now);
+      if(n<L.get(data,id,now))continue;
+      sync(key,id.startsWith('x_')?'events':'daily',()=>{L.set(data,id,n,now);tasks++});
+    }
+    if(src.cores.every(v=>v!==null)&&src.cores.every((v,i)=>v===p.cores[i])&&src.coreDate)p.coreDate=src.coreDate;
+    H.read(p);
+    return {ships,gear,changes,tasks,at:Math.min(seen.ships,seen.gear),data};
+  }
+  return {preview};
+})(window.Lex,window.Harbor);

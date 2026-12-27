@@ -57,6 +57,15 @@ window.Lex = (function(C,G){
     return false;
   }
   const summary=(s,rows,now)=>({all:rows.length,done:rows.filter(t=>done(s,t.id,now)).length});
+  function questState(s,id,now=Date.now()){
+    const q=task(s,id,now),n=get(s,id,now),known=own(s.counts,progressKey(id,now));
+    const key=n>=q.max?'done':n?'active':!ready(s,q,now)?'blocked':!known?'unknown':'pending';
+    const label={done:'已完成',active:'进行中',blocked:'前置未完成',unknown:'未识别',pending:'未完成'}[key];
+    const unit=/^(kill|sink)/.test(q.metric)?'艘':'次';
+    const detail=q.random&&!q.enemy?'请先选择任务指定的舰种':q.max<=1?'':n>=q.max?'已完成 '+n+' '+unit:
+      known&&key!=='blocked'?'已做 '+n+' '+unit+'，还差 '+(q.max-n)+' '+unit:'目标 '+q.max+' '+unit;
+    return {key,label,detail,known};
+  }
   function record(s,metric,number=1,now=Date.now()){
     const keys=[metric];
     if(metric.startsWith('kill'))keys.push('sink');
@@ -223,7 +232,7 @@ window.Lex = (function(C,G){
       for(const key of Object.keys(bank))if(key.slice(0,10)<threshold&&!key.includes('christmas'))delete bank[key];
     }
   }
-  return {own,uniq,norm,matching,bounded,clock,isActive,events,farming,task,get,set,chooseEnemy,done,ready,summary,record,
+  return {own,uniq,norm,matching,bounded,clock,isActive,events,farming,task,progressKey,get,set,chooseEnemy,done,ready,summary,record,questState,
     shopMap,gearFor,stats,mapBy,findShips,enemy,chestGear,money,listing,budget,recommend,resources,expeditions,compare,
     maxCount,list,create,validateConfig,plan,backup,restore,prune};
 })(window.CATALOG,window.GUIDE);

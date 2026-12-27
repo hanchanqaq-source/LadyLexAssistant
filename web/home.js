@@ -45,7 +45,7 @@
   renderers.today=()=>{
     const c=L.clock(),d=L.summary(S,G.daily),w=L.summary(S,G.weekly);
     const hello=c.hour<5?'夜深了':c.hour<11?'早上好':c.hour<14?'中午好':c.hour<18?'下午好':'晚上好';
-    const launch=act('profile','识别港区','ScanLine','btn hero-main');
+    const launch=UI.linked?act('liveRead','读游戏画面','ScanLine','btn hero-main'):act('profile',android?'截图识别':'识别港区','ScanLine','btn hero-main');
     const groups=L.list.filter(k=>!['map','decisive'].includes(k)||S.selected.includes(k));
     return `<div class="hero">
       <div class="herodata">
@@ -56,6 +56,7 @@
       </div>
       <div class="signature">CV–2 &nbsp; / &nbsp; LEXINGTON</div>
     </div>
+    ${UI.scanStatus()}
     <div class="dashboard">
       <div>${panel(`<div class="tasks-head">${subnav()}${act('presets','常用方案','Layers','link')}</div>`,
       `<div class="joblist">${groups.map(entry).join('')}</div>
@@ -119,9 +120,9 @@
       const id='op-'+key;
       a[key]=typeof v==='boolean'?$(id).checked:typeof v==='number'?($(id).tagName==='SELECT'?+val(id):fromNum(id)):val(id);
     }
+    if(k==='battle'&&a.core!==S.config.battle.core)S.port.mode='manual';
     L.validateConfig(k,a);S.config[k]=a;
     if(k==='build')S.port.repeatBuild=$('op-repeat').checked;
-    if(k==='battle')S.port.mode='manual';
     if(!S.selected.includes(k))S.selected.push(k);
     if(k==='map')V.code=a.code;
     close();refresh();toast('已勾选'+G.operations[k][0]);
@@ -136,13 +137,14 @@
     }else if(q.id.startsWith('w_')&&/^\d+$/.test(q.id.slice(2))){
       handler=btn('data-chapter="'+q.id.slice(2)+'"','选图','Map','link');
     }else if(q.id==='battle'){handler=btn('data-edit="battle"','选战役','Shield','link')}
-    const locked=!L.ready(S,q);
+    const status=L.questState(S,q.id);
+    const locked=status.key==='blocked';
     const hint=locked?(q.id.startsWith('w_')&&q.prev.startsWith('d_')?'本周先完成每日任务「':'先完成「')+L.task(S,q.prev).title+'」':q.hint;
-    return `<div class="quest ${full?'completed':''}">
+    return `<div class="quest status-${status.key} ${full?'completed':''}">
       ${btn('data-complete="'+q.id+'" aria-pressed="'+full+'"','',full?'CircleCheck':'Circle','iconbtn completion',full?'取消完成':'标为完成')}
-      <div class="fill"><b>${esc(q.title)}</b>${hint?'<small>'+esc(hint)+'</small>':''}</div>
+      <div class="fill"><b>${esc(q.title)}</b>${status.detail?'<small class="count-detail">'+esc(status.detail)+'</small>':''}${hint?'<small>'+esc(hint)+'</small>':''}</div>
       <div class="row questopts">${handler}</div>
-      <button class="count" data-counter="${q.id}">${n} / ${q.random&&!q.enemy?'—':q.max}</button>
+      <button class="count" data-counter="${q.id}" aria-label="${esc(q.title+' · '+status.label+' · 修改进度')}">${status.label}</button>
       ${btn('data-inc="'+q.id+'"','','Plus','iconbtn plus','增加一次')}</div>`;
   }
   renderers.quests=()=>{
@@ -150,15 +152,20 @@
     const periods={daily:'每日',weekly:'每周',extra:'港区检查',...(L.events().length?{events:'限时'}:{})};
     const rows=V.period==='events'?L.events():G[V.period];
     const result=L.summary(S,rows);
+    const filter=V.questFilter||'all',current=rows.map(q=>({q,...L.questState(S,q.id)}));
+    const shown=current.filter(x=>filter==='all'||(filter==='open'?x.key!=='done':x.key===filter));
+    const unknown=current.filter(x=>x.key==='unknown').length;
     const info={daily:'每日 03:00 刷新。随机讨伐要按游戏实际发放的舰种选择，前置任务完成后再开始计下一环。',
       weekly:'周一 03:00 刷新。先完成 20 胜、击沉 60 艘，再按章节顺序做终点旗舰。演习、远征等六项从本周首次完成对应日常后开始计数。若游戏已开放，可直接点数字校准。',
       extra:'演习于 00、12、18 时换对手，战役零点刷新，好友经验按日常时间记录。磁盘兑换于周一零点刷新。',events:'限时任务与日常独立，只有「登记进度」会同步更新同类目标。'};
-    return panel(title('任务清单',act('record','登记进度','Plus','btn primary'),'记录保存在本机，不读取游戏账号。'),
-      `<div class="row spread filters">${segment('period',periods,V.period)}${tag(result.done+' / '+result.all+' 项完成','blue')}</div>
-      ${note(info[V.period])}<div class="quests">${rows.map(quest).join('')}</div>
+    return panel(title('任务清单',act('record','登记进度','Plus','btn primary'),'先读任务页，再点状态校准。未识别的项目暂时没有记录。'),
+      `<div class="row spread filters">${segment('period',periods,V.period)}${tag('已完成 '+result.done+' 项 · 共 '+result.all+' 项','blue')}</div>
+      <div class="row spread wraprow questfilters">${segment('questfilter',{all:'全部',open:'只看未完成',unknown:'未识别 '+unknown},filter)}${act('profile','识别港区','ScanLine','link')}</div>
+      ${note(info[V.period])}<div class="quests">${shown.map(x=>quest(x.q)).join('')||note(filter==='unknown'?'没有待识别项目':'本栏任务已完成','CircleCheck')}</div>
       <div class="row spread tail">${link('任务','任务与刷新规则')}${link('新手','演习规则')}</div>`);
   };
   on('click','[data-period]',b=>{V.period=b.dataset.period;draw()});
+  on('click','[data-questfilter]',b=>{V.questFilter=b.dataset.questfilter;draw()});
   on('change','select[id^="enemy-"]',el=>{L.chooseEnemy(S,el.id.slice(6),el.value);refresh()});
   function allow(id){
     const q=L.task(S,id);

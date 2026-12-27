@@ -1,0 +1,67 @@
+'use strict'
+const {test}=require('node:test')
+const assert=require('node:assert/strict')
+global.window=global
+for(const f of ['catalog','arsenal','guide','harbor','model','reader','fitting','review']) require('../web/'+f+'.js')
+const C=CATALOG,A=ARSENAL,R=DockReview
+const ship=(name,lock='main',level=1,extra={})=>({name,type:C.shipNames[name],level,lock,busy:false,...extra})
+const record=(...ships)=>{const s=Lex.create();s.port.ships=ships;return s}
+test('only public equipment names and numeric stats are used',()=>{
+  assert.ok(Object.keys(A.hulls).length>=650)
+  assert.ok(Object.keys(A.gear).length>=770)
+  assert.ok(Object.values(A.hulls).filter(x=>x.retro).length>=240)
+  for(const [name,row] of Object.entries(A.hulls)){
+    assert.ok(C.shipNames[name],name)
+    for(const n of [...row.gear,...(row.retro?.gear||[])])assert.ok(A.gear[n]&&C.gear[n],name+' '+n)
+    assert.equal(row.feed.length,4);assert.equal(row.breakdown.length,4)
+  }
+  assert.equal(A.gear['G7eT10线导鱼雷（潜艇）'].stars,6)
+  assert.equal(A.gear['MK.16鱼雷（潜艇）'].stars,5)
+  assert.equal(A.hulls['响'].retro.name,'信赖')
+  assert.equal(A.hulls['U-47'].retro.level,66)
+  assert.equal(A.hulls['U-96'].retro.cores,10)
+})
+test('retains the only copy, locked ships, ambiguous identities and active fleets',()=>{
+  const s=record(ship('U-96','copy'),ship('胡德'),ship('胡德','copy',50,{busy:true}),ship('Z1','unknown'),ship('拉菲','copy',1,{type:'驱逐'}))
+  const rows=R.hulls(s)
+  assert.deepEqual(rows.map(x=>x.key),['hold','main','hold','hold','hold'])
+  s.port.ships.push(ship('U-96'),ship('U-96'))
+  assert.equal(R.hulls(s)[0].key,'hold')
+})
+test('distinguishes leveling targets, initial gear and unknown retrofit state',()=>{
+  const s=record(ship('U-96'),ship('U-96','copy',40),ship('U-96','copy',60),ship('U-96','copy',62,{refit:'yes'}),ship('鹦鹉螺'),ship('鹦鹉螺','copy',1))
+  const before=JSON.stringify(s),r=R.hulls(s)
+  assert.equal(r[1].key,'train');assert.equal(r[1].need,20);assert.equal(r[1].priority,'彩鱼雷')
+  assert.equal(r[2].key,'hold');assert.equal(r[3].key,'collect')
+  assert.equal(r[5].priority,'金鱼雷');assert.equal(r[5].need,69)
+  assert.equal(JSON.stringify(s),before)
+})
+test('shop gear, rare gear, locks and missing counts cannot be proposed for recycling',()=>{
+  const s=record(),name=C.shop.find(x=>x[0]==='战利品'&&C.gear[x[2]])[2]
+  s.port.gear={[name]:99,'G7eT10线导鱼雷（潜艇）':70,'美国单装5英寸炮':32}
+  s.port.gearLocks={'美国单装5英寸炮':'locked'}
+  assert.ok(R.equipment(s).every(x=>!x.excess))
+  s.port.gearLocks={'美国单装5英寸炮':'open'}
+  assert.ok(R.equipment(s).find(x=>x.name==='美国单装5英寸炮').excess>0)
+  s.port.gearLocks={}
+  assert.ok(R.equipment(s).every(x=>!x.excess))
+})
+test('the first candidate is kept but enough spares stop repeated refit suggestions',()=>{
+  const s=record(ship('昆西'),ship('昆西','copy'),ship('昆西','copy'),ship('兰利'),ship('兰利','copy'),ship('兰利','copy'))
+  const reward='美国博福斯40毫米防空炮（四联）'
+  let a=R.hulls(s)
+  assert.equal(a[1].key,'train')
+  assert.notEqual(a[2].key,'train')
+  assert.equal(a[4].key,'hold')
+  assert.equal(a[5].key,'feed')
+  s.port.gear[reward]=12
+  a=R.hulls(s);assert.notEqual(a[1].key,'train')
+  assert.match(a[1].why,/闲置 12/)
+})
+test('gold and rainbow training have separate rewards and costs with no implicit spending',()=>{
+  const s=record(ship('鹦鹉螺'),ship('鹦鹉螺','copy',69,{trainCopy:true,refit:'no'}),ship('U-96'),ship('U-96','copy',40,{trainCopy:true,refit:'no'}))
+  s.port.cores[4]=12
+  const q=Fitting.duplicates(s)
+  assert.deepEqual(q.train.map(x=>[x.gift,x.need,x.coreGap]),[['MK.16鱼雷（潜艇）',1,3],['G7eT10线导鱼雷（潜艇）',20,0]])
+  assert.equal(s.port.cores[4],12)
+})

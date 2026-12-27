@@ -25,6 +25,50 @@ window.PortReader=(function(C,G,L,H){
   const shipName=text=>lookupShip(text)||short.get(canon(text));
   const lookupShop=index([...new Set(C.shop.map(v=>v[2]))]);
   const tasks=[...G.daily,...G.weekly,...G.extra,...G.christmas].filter(t=>!t.random);
+  // The game prints percentages separately from the goal. Never infer them from
+  // a reward quantity or a "前往" button, even on a familiar task.
+  const questCards=[
+    ['击退敌军舰队','舰队出征,获得一次胜利','d_first'],
+    ['常规[演习]','获得1次舰队演习胜利','d_exercise'],
+    ['常规[远征]','完成3次远征','d_expedition'],
+    ['[远征]大成功!','获得3次远征大成功','d_great'],
+    ['食堂开饭','在生活区的食堂制作1次料理','d_cook'],
+    ['大获全胜','舰队出征,获得20场战斗胜利(任意关卡)','w_wins'],
+    ['大规模远征作战','进行50次远征','w_expedition'],
+    ['让港区更热闹','进行12次建造','x_build'],
+    ['食材全带走','进行25次远征','x_expedition'],
+    ['享用盛宴','进行12次料理','x_cook'],
+    ['餐后运动','舰队出征,击沉25艘敌军舰队中的战列舰','x_bb']
+  ];
+  function readQuestCards(rows,k,emit){
+    for(const [title,goal,key] of questCards){
+      const labels=rows.filter(r=>r.x>240*k&&r.x<500*k&&r.text.replace('帯','带')===title);
+      if(labels.length!==1)continue;
+      const label=labels[0];
+      const objectives=rows.filter(r=>Math.abs(r.x-label.x)<45*k&&r.y>label.y+22*k&&r.y<label.y+92*k&&r.text.replace(/^任务目标:?/,'')===goal);
+      const bars=rows.filter(r=>r.x>870*k&&r.x<1110*k&&Math.abs(r.y-label.y)<34*k&&/^任务完成度:?(?:\d{1,3}%)?$/.test(r.text));
+      const rewards=rows.filter(r=>r.text==='领取奖励'&&r.x>945*k&&r.x<1150*k&&Math.abs(r.y-label.y-106*k)<26*k);
+      if(objectives.length!==1||bars.length+rewards.length!==1)continue;
+      const q=tasks.find(t=>t.id===key);
+      if(rewards.length){
+        emit(key.startsWith('x_')?'events':'daily','task',key,q.max,title,'已完成，奖励可领',
+          Math.min(label.score,objectives[0].score,rewards[0].score),'该任务旁有单独的领取按钮');
+        continue;
+      }
+      const bar=bars[0],numbers=rows.filter(r=>r.x>bar.x&&r.x<bar.x+245*k&&Math.abs(r.y-bar.y)<20*k&&/^\d{1,3}%$/.test(r.text));
+      if(bar.text.endsWith('%'))numbers.push(bar);
+      if(numbers.length!==1)continue;
+      const pct=Number(numbers[0].text.match(/(\d+)%/)[1]);
+      const possible=Array.from({length:q.max+1},(_,i)=>i).filter(i=>{
+        const value=i*100/q.max;
+        return Math.floor(value)===pct||Math.round(value)===pct;
+      });
+      if(possible.length!==1)continue;
+      const count=possible[0];
+      emit(key.startsWith('x_')?'events':'daily','task',key,count,title,count+' / '+q.max,
+        Math.min(label.score,objectives[0].score,bar.score,numbers[0].score),'游戏任务完成度 '+pct+'%');
+    }
+  }
   const clean=v=>simple(v).replace(/^[:：]+|[。:：]+$/g,'').replace(/(\d),(?=\d{3}(?:\D|$))/g,'$1');
   function linesOf(raw){
     if(typeof raw==='string')return raw.slice(0,30000).split(/[\r\n;；]+/).map((text,i)=>({text,score:1,box:[0,i*38,600,24]}));
@@ -39,12 +83,13 @@ window.PortReader=(function(C,G,L,H){
       .map(({text,box:[x,y,w,h],score})=>({text:clean(text),x,y:y+h/2,w,h,score}))
       .filter(x=>x.text&&!sensitive.test(x.text)).sort((a,b)=>a.y-b.y||a.x-b.x);
   }
-  function read(raw){
+  function read(raw,info={}){
     const result=new Map();
     const batches=Array.isArray(raw)?raw:[raw];
     if(batches.length>32)throw Error('一次最多核对 32 页');
-    for(const page of batches){
+    for(const [index,page] of batches.entries()){
       const rows=frames(page),scale=(page.width||1280)/1280;
+      const abbreviated=rows.some(v=>(v.y<page.height*.115||/燃油|燃料|弹药|钢材|铝材/.test(v.text))&&/\d(?:\.\d+)?[KM]$/i.test(v.text));
       const hullHits=[],paired=new Set();
       const text=rows.map(x=>x.text).join('\n');
       const store=/兑换商店|兑换列表|战利品商店|功勋商店/.test(text);
@@ -52,11 +97,16 @@ window.PortReader=(function(C,G,L,H){
       const special=/限时任务|特殊任务|活动任务/.test(text);
       function emit(area,kind,key,data,label,display,score,hint='',candidate=false){
         const id=kind+'|'+key;
-        const row={area,kind,key,id,data,label,display:String(display),score,hint,checked:score>=.84&&!candidate,conflict:false};
+        const row={area,kind,key,id,data,label,display:String(display),score,hint,checked:score>=.84&&!candidate,conflict:false,pages:[index+1]};
         if(!result.has(id))result.set(id,[]);
         const group=result.get(id);
         const same=group.find(v=>JSON.stringify(v.data)===JSON.stringify(data));
-        if(same){if(row.score>same.score)Object.assign(same,row);return same}
+        if(same){
+          const pages=same.pages;
+          if(!pages.includes(index+1))pages.push(index+1);
+          if(row.score>same.score)Object.assign(same,row,{pages});
+          return same;
+        }
         group.push(row);
         return row;
       }
@@ -154,6 +204,7 @@ window.PortReader=(function(C,G,L,H){
         }
         return false;
       }
+      if(typeof page!=='string')readQuestCards(rows,scale,emit);
       for(const row of rows){
         if(parse(row.text,row.score)||/^[\d,×:]+$/.test(row.text))continue;
         const group=rows.filter(x=>x!==row&&x.x>=row.x+row.w-4*scale&&Math.abs(row.y-x.y)<=Math.min(row.h,x.h)*.53)
@@ -210,14 +261,68 @@ window.PortReader=(function(C,G,L,H){
         }
         if(parts.length)hit.hint=[hit.hint,...parts].filter(Boolean).join(' · ');
       }
-      if(page.width>0&&page.height>0&&!rows.some(v=>reItem.test(v.text))){
+      const balances=rows.filter(v=>/^\d{1,7}\/[1-9]\d{2,6}$/.test(v.text));
+      const production=rows.find(v=>v.text==='资源产量'&&v.score>=.84);
+      const detail=production&&balances.length===4&&balances.every((v,i)=>{
+        const dy=i?v.y-balances[i-1].y:0;
+        return v.x>production.x&&(!i||dy>17*scale&&dy<65*scale)&&
+          Math.abs(v.x+v.w-balances[0].x-balances[0].w)<30*scale&&
+          v.text.split('/')[1]===balances[0].text.split('/')[1];
+      });
+      if(detail)balances.forEach((v,i)=>{
+        const balance=Number(v.text.split('/')[0]);
+        emit('stocks','stock',i,balance,H.materials[i],balance,Math.min(production.score,v.score),'母港资源明细');
+      });
+      else if(abbreviated)info.abbreviated=true;
+      if(page.width>0&&page.height>0&&!production&&!abbreviated&&!rows.some(v=>reItem.test(v.text))){
         const strip=rows.filter(v=>v.y<page.height*.115&&/^\d{1,7}$/.test(v.text)&&v.x>page.width*.18).sort((a,b)=>a.x-b.x);
-        if(strip.length===4&&strip.every((v,i)=>!i||Math.abs(v.y-strip[0].y)<v.h*.62&&v.x-strip[i-1].x>page.width*.065)){
-          strip.forEach((v,i)=>emit('stocks','stock',i,+v.text,H.materials[i],+v.text,v.score,'按顶栏顺序推测，请对照图标',true));
+        if([4,5].includes(strip.length)&&strip.every((v,i)=>!i||Math.abs(v.y-strip[0].y)<v.h*.62&&v.x-strip[i-1].x>page.width*.065)){
+          strip.slice(0,4).forEach((v,i)=>emit('stocks','stock',i,+v.text,H.materials[i],+v.text,v.score,'按顶栏顺序推测，请对照图标',true));
         }
       }
     }
     return [...result.values()].flatMap(group=>group.map(row=>group.length>1?{...row,conflict:true,checked:false}:row));
+  }
+  function audit(s,raw,now=Date.now()){
+    const p=s.port,report={abbreviated:false};
+    report.rows=read(raw,report);
+    for(const row of report.rows){
+      const {kind,key,data}=row;
+      let last,next=data,guard=false;
+      switch(kind){
+        case 'commander':last=p.commander;guard=true;break;
+        case 'core':last=p.cores[key];break;
+        case 'stock':last=p.stocks[key];break;
+        case 'item':last=key==='快修'?p.fast:p.items[key];break;
+        case 'gear':last=p.gear[key];break;
+        case 'bank':if(s.bank[key]||p.observed[row.id])last=s.bank[key];break;
+        case 'quote':last=p.quotes[key]?.price;break;
+        case 'boss':last=p.boss[key];guard=true;break;
+        case 'chapter':if(p.seen.expedition)last=p.chapter;guard=true;break;
+        case 'leader':last=p.leaders[key];break;
+        case 'expected':last=p.expected[key];break;
+        case 'stage':last=p.stage;break;
+        case 'disks':last=p.disks;break;
+        case 'current':last=p.currentMap;break;
+        case 'task':last=L.get(s,key,now)||null;guard=true;break;
+        case 'ship':{
+          // Only a unique, explicitly locked main ship is a stable identity.
+          const main=p.ships.filter(x=>x.name===data.name&&x.lock==='main');
+          if(data.lock==='main'&&main.length===1){
+            last=main[0].level;next=data.level;guard=true;
+          }
+          break;
+        }
+      }
+      if(last==null||last==='')continue;
+      row.previous=String(last);
+      row.unchanged=next===last&&kind!=='ship';
+      if(guard&&next<last){
+        row.checked=false;
+        row.hint=[row.hint,'低于原记录，请核对账号和页面'].filter(Boolean).join(' · ');
+      }
+    }
+    return report;
   }
   function touch(p,area,now=Date.now(),field){
     p.seen[area]=now;delete p.verified[area];
@@ -287,7 +392,7 @@ window.PortReader=(function(C,G,L,H){
         }
         case 'repair':{
           const bath=p.repairs.find(x=>x.name===key);
-          const data={name:key,minutes:d,at:now,scrub:'actual',needed:bath?.needed||false};
+          const data={name:key,minutes:d,at:now,scrub:'actual',needed:bath?.needed||false,substitute:bath?.substitute||false};
           if(bath)Object.assign(bath,data);else p.repairs.push(data);break;
         }
         default:throw Error('不支持的识别项');
@@ -298,24 +403,28 @@ window.PortReader=(function(C,G,L,H){
   function summary(s,now=Date.now()){
     const p=s.port,i=p.stocks.filter(v=>v!==null).length,c=p.cores.filter(v=>v!==null).length;
     const day=L.clock(now).day;
-    const isToday=t=>t&&L.clock(t).day===day;
-    const fresh=(k,n)=>Array.from({length:n},(_,j)=>isToday(p.observed[k+'|'+j])).every(Boolean);
-    const shipCount=p.ships.length,gearCount=Object.values(p.gear).reduce((a,b)=>a+b,0);
+    const isToday=t=>t&&t<=now&&L.clock(t).day===day;
+    const shipCount=p.ships.length,waiting=p.pendingGear?.reduce((n,g)=>n+g.qty,0)||0;
+    const gearCount=Object.values(p.gear).reduce((a,b)=>a+b,0)+waiting;
     const desc={
       stocks:(p.commander?'提督 Lv.'+p.commander+' · ':'')+i+' / 4 项资源 · 快修 '+(p.fast??'未知'),cores:c+' / 5 种核心',maps:'已通关 '+H.progress(s).count+' / '+C.maps.length+(p.currentMap?' · 当前 '+p.currentMap:''),
       expedition:p.seen.expedition?'第 '+p.chapter+' 章 · '+p.teams+' 队':'已开放章节和编队条件',
-      ships:shipCount+(p.expected.ships!=null?' / '+p.expected.ships:'')+' 艘登记',gear:gearCount+(p.expected.gear!=null?' / '+p.expected.gear:'')+' 件闲置',
+      ships:shipCount+(p.expected.ships!=null?' / '+p.expected.ships:'')+' 艘登记',gear:gearCount+(p.expected.gear!=null?' / '+p.expected.gear:'')+' 件闲置'+(waiting?' · '+waiting+' 件待核型':''),
       repair:p.repairs.length+' 条修理记录',daily:'今日完成 '+L.summary(s,G.daily,now).done+' / '+G.daily.length,
       events:s.missionNotes.length+' 条自录 · '+L.events(now).length+' 条日历任务',shop:Object.keys(p.quotes).length+' 条实测标价',
       decisive:(p.stage||'关卡未知')+' · 磁盘 '+(p.disks??'未知')
     };
     return Object.entries(H.areas).map(([id,name])=>{
-      const at=p.seen[id]||0,checked=p.verified[id]&&p.verified[id]>=at;
-      const ready=id==='cores'?c===5&&fresh('core',5):id==='stocks'?i===4&&fresh('stock',4):!!checked;
+      const at=p.seen[id]||0,checked=p.verified[id]&&p.verified[id]>=at&&p.verified[id]<=now;
+      const total=id==='ships'?shipCount:id==='gear'?gearCount:null;
+      const gap=total!==null&&p.expected[id]!=null?p.expected[id]-total:null;
+      const fields=id==='cores'?H.cores:id==='stocks'?H.materials:null;
+      const missing=fields?fields.filter((_,j)=>p[id][j]===null||!isToday(p.observed[(id==='cores'?'core':'stock')+'|'+j])):[];
+      const ready=fields?!missing.length:!!checked&&!gap&&!(id==='gear'&&waiting);
       const has=at||({ships:shipCount,gear:gearCount,stocks:i,cores:c,maps:s.cleared.length,events:s.missionNotes.length,repair:p.repairs.length})[id];
       const aged=at&&(!isToday(at)||id==='repair'&&now-at>1800000);
-      return {id,name,desc:desc[id],at,state:!has?'empty':aged?'stale':ready?'ready':'partial'};
+      return {id,name,desc:desc[id],at,missing,gap,state:!has?'empty':aged?'stale':ready?'ready':'partial'};
     });
   }
-  return {read,merge,summary,touch,shipName,lookupGear};
+  return {read,audit,merge,summary,touch,shipName,lookupGear};
 })(window.CATALOG,window.GUIDE,window.Lex,window.Harbor);

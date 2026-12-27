@@ -54,7 +54,7 @@
         ${p.notes[r.id]?'<p>'+esc(p.notes[r.id])+'</p>':''}
         <div class="row spread">${link('远征','百科条件')}${btn('data-route="'+r.id+'"',active?'调整安排':'选择与备注','Pencil','link')}</div></article>`;
     }).join('');
-    return `<div class="split rightwide"><aside>${panel(title('我的远征',act('routeSetup','条件','SlidersHorizontal','link')),
+    return `<div class="split expedition-layout"><aside>${panel(title('我的远征',act('routeSetup','条件','SlidersHorizontal','link')),
       `<div class="row wraprow gap">${tag('至第 '+p.chapter+' 章','blue')+tag(p.teams+' 支队伍')+tag('最长 '+duration(p.horizon))}</div>
       ${!p.seen.expedition?note('尚未核对解锁进度，先只显示第一章。请在「条件」里确认或识别。'):''}
       ${fieldset('route-resource',p.resource,H.resources,'优先补什么')}

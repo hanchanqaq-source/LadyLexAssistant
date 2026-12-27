@@ -27,6 +27,26 @@ def decide(kind,phase,frame):
         return (op,x+w//2,y+h//2)
     if phase=='back':
         return target('back','back') if kind=='sign' and has('title') and has('done') and not has('pending') else STOP
+    if kind=='sign' and any(h['text'] in spec['gridButton'] for h in hits):
+        # The port below the sign-in dialog also says 出征. Never tap its heading.
+        width,height=frame['width'],frame['height']
+        def inside(h,l,t,r,b):
+            x,y,w,a=h['box']
+            return l*width<x+w/2<r*width and t*height<y+a/2<b*height
+        if not any(h['text']=='每日签到' and inside(h,.08,.23,.25,.36) for h in strong):
+            return STOP
+        if phase=='take':
+            won=any(h['text']=='获得' and inside(h,.25,.21,.42,.34) for h in strong)
+            items={h['text'] for h in strong if h['text'] in spec['rewardItems'] and inside(h,.28,.35,.73,.55)}
+            return ('done',0,0) if won and len(items)>=2 else STOP
+        if any(k in h['text'] for h in hits for k in spec['gridBlock']):
+            return STOP
+        for i,day in enumerate(spec['days']):
+            expected=.175+i*.094 if i<6 else .782
+            if not any(h['text']==day and inside(h,expected-.04,.34,expected+.04,.46) for h in strong):
+                return STOP
+        choice=target('gridButton','take')
+        return choice if .45*width<choice[1]<.55*width and .61*height<choice[2]<.76*height else STOP
     if phase=='take' and has('receipt'):
         return ('done',0,0)
     if has('title') and has('done') and not has('pending'):

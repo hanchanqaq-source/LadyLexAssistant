@@ -2,6 +2,13 @@
 window.Fitting=(function(C,G,H,L,R){
   const canon=name=>R.lookupGear(name)||name;
   const gift='G7eT10线导鱼雷（潜艇）';
+  const torpedoes=Object.fromEntries(Object.entries(C.refits).map(([k,cost])=>[k,{cost,gift}]));
+  for(const [k,h] of Object.entries(window.ARSENAL?.hulls||{})){
+    const r=h.retro;
+    if(r?.core!=='潜艇')continue;
+    const n=r.gear.find(x=>C.gear[x]?.[0]==='潜艇鱼雷'&&window.ARSENAL.gear[x].stars>=5);
+    if(n)torpedoes[k]={cost:[r.level,r.cores,...r.cost],gift:n};
+  }
   const roles=['均衡','制空','轰炸','鱼雷机','炮击','反潜','雷击','导弹'];
   const aviation=['航母','装母','轻母'];
   const guns={战巡:'大型主炮',战列:'大型主炮',航战:'大型主炮',重炮:'大型主炮',轻巡:'中型主炮（轻）',重巡:'中型主炮（重）',驱逐:'小型主炮'};
@@ -20,7 +27,7 @@ window.Fitting=(function(C,G,H,L,R){
   function count(s,name){
     name=canon(name);
     const idle=s.port.gear[name]||0;
-    const used=s.port.ships.reduce((sum,v)=>sum+(v.equipped||[]).filter(k=>k===name).length,0);
+    const used=Math.max(s.port.mounted?.[name]||0,s.port.ships.reduce((sum,v)=>sum+(v.equipped||[]).filter(k=>k===name).length,0));
     return {used,idle,total:used+idle};
   }
   function roleList(ship,goal){
@@ -113,19 +120,19 @@ window.Fitting=(function(C,G,H,L,R){
   function duplicates(s,now=Date.now()){
     const p=s.port,groups={train:[],ready:[],collect:[],protected:[]};
     p.ships.forEach((ship,i)=>{
-      const rule=C.refits[ship.name],main=assigned(s,ship.name);
+      const rule=torpedoes[ship.name],main=assigned(s,ship.name);
       const protect=why=>groups.protected.push({name:ship.name,i,why});
       if(ship.lock!=='copy')return protect(ship.lock==='main'?'锁定主力':'锁定待确认');
-      if(!rule)return protect('未收录改造产物');
+      if(!rule?.cost)return protect('未收录改造产物');
       if(main!==1)return protect('没有唯一锁定主力');
       if(!ship.trainCopy)return protect('尚未指定为临时培养');
       if(!active(p,ship,now))return protect('占用或修理中');
       if(!['no','yes'].includes(ship.refit))return protect('改造状态未确认');
-      const [level,cores,...values]=rule;
+      const [level,cores,...values]=rule.cost;
       const materialGaps=values.map((n,k)=>n&&p.stocks[k]===null?null:Math.max(0,n-(p.stocks[k]||0)));
       const coreGap=p.cores[4]===null?null:Math.max(0,cores-p.cores[4]);
       const row={i,name:ship.name,level,current:ship.level,need:Math.max(0,level-ship.level),cores,coreGap,materialGaps,
-        affordable:coreGap===0&&materialGaps.every(x=>x===0),values,gift};
+        affordable:coreGap===0&&materialGaps.every(x=>x===0),values,gift:rule.gift};
       groups[ship.refit==='yes'?'collect':row.need?'train':'ready'].push(row);
     });
     groups.train.sort((a,b)=>a.need-b.need||a.cores-b.cores||a.i-b.i);
@@ -204,9 +211,11 @@ window.Fitting=(function(C,G,H,L,R){
         Object.entries(stats).every(([k,n])=>typeof n==='number'?(r.stats[k]||0)>=n:r.stats[k]===n)&&
         Object.entries(stats).some(([k,n])=>typeof n==='number'&&(r.stats[k]||0)>n));
       const why=keep.has(name)?'收藏、改造来源或编队在用':sale.has(name)?'商店装备':used?'同款已装备':!certain?'先核对完整库存':!competitive?'尚无明确面板替代':'已有更高面板的同类装备';
-      const protect=keep.has(name)||sale.has(name)||!!used||!competitive||!certain;
-      return {name,idle,used,why,keep:protect,excess:protect?0:Math.max(0,idle-6)};
+      const lock=s.port.gearLocks?.[name]||'unknown',rare=window.ARSENAL?.gear[name]?.stars>=5;
+      const protect=lock!=='open'||rare||keep.has(name)||sale.has(name)||!!used||!competitive||!certain;
+      const reason=lock==='locked'?'已锁定，保留':lock==='unknown'?'锁标待核对':rare?'高稀有度，核对来源后保留':why;
+      return {name,idle,used,why:reason,keep:protect,excess:protect?0:Math.max(0,idle-6)};
     }).sort((a,b)=>b.excess-a.excess||b.idle-a.idle);
   }
-  return {gift,roles,typeOf,slotsOf,roleList,status,count,fit,duplicates,lineup,exchange,audit};
+  return {gift,torpedoes,roles,typeOf,slotsOf,roleList,status,count,fit,duplicates,lineup,exchange,audit};
 })(window.CATALOG,window.GUIDE,window.Harbor,window.Lex,window.PortReader);

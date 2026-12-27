@@ -10,6 +10,7 @@
 - [新手入门](https://www.zjsnrwiki.com/wiki/新手入门)、[任务](https://www.zjsnrwiki.com/wiki/任务)与[远征](https://www.zjsnrwiki.com/wiki/远征)用于日常、周常、演习和后勤。每小时收益用基础量除以实际时长，不估算大成功率。
 - [海域资料](https://www.zjsnrwiki.com/wiki/海域资料)及各章的舰船经验、掉落表和敌舰表由脚本提取。每张地图可直接跳至对应章节的路线图。各节点展示同类敌舰数量范围，各数值上限可来自不同阵容。压制要求、分支条件和掉落评价独立。百科权重不能换算成固定百分比。
 - [沉默战士](https://www.zjsnrwiki.com/wiki/舰队决战——沉默战士)与[装备](https://www.zjsnrwiki.com/wiki/装备)用于分关卡舰娘箱、量产装备出处和基础属性。装备来自舰船初始配置，随机奖励不能指定。
+- [舰娘数据库](https://www.zjsnrwiki.com/wiki/模块:数据库/舰娘)和[装备数据库](https://www.zjsnrwiki.com/wiki/模块:数据库/装备)用于核对随舰装备、改造等级、消耗、强化收益和稀有度。可比对 [U-96](https://www.zjsnrwiki.com/wiki/U-96)、[U-47](https://www.zjsnrwiki.com/wiki/U-47)、[鹦鹉螺](https://www.zjsnrwiki.com/wiki/鹦鹉螺)。保留数量、优先顺序和分类是本项目的建议。
 - [舰R百科整理的 NGA 练船表与路线](https://www.zjsnrwiki.com/wiki/新手入门/推荐角色与游戏技巧)和[9-2 路线演示](https://www.bilibili.com/video/BV1eFP5zWEAB)用于练船与打捞参考。推荐表以活动攻坚为目标，取 2026 年 12 月 1 日版本。路线排序、配装建议与兑换优先级属于本项目的建议，需要结合已有船、装备、资源和实际战损。
 - [往期周年活动攻略](https://www.taptap.cn/moment/854569262600162352)及[贴吧讨论](https://c.tieba.baidu.com/p/11066233575?fr=good)用于梳理活动任务类型，不作为当前活动的开放依据。
 
@@ -27,7 +28,7 @@
 
 安卓分享码依据 [MaaFwApp 的 MXU 格式](https://github.com/Aliothmoon/MaaFwApp/blob/ef25bedca10785e446d8c2d891390f23d6019df6/app/src/main/java/com/aliothmoon/maafw/config/backup/MxuConfig.kt)和[选项映射](https://github.com/Aliothmoon/MaaFwApp/blob/ef25bedca10785e446d8c2d891390f23d6019df6/app/src/main/java/com/aliothmoon/maafw/config/backup/MxuConfigMapper.kt)独立实现。生成表前检查两个平台的 v3.2.7 任务定义是否相同。导出不包含定时策略、启动脚本、密码或设备标识。
 
-[舰R百科贡献者](https://www.zjsnrwiki.com/)的资料按 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh-hans) 使用。`web/catalog.js` 和 `web/guide.js` 内基于百科的资料按相同许可提供。修改包括抽取事实字段、规范分类、汇总节点范围、构建可查索引和改写为短提示。每章原始链接列在 `CATALOG.sources` 和 [提取脚本](../scripts/build_catalog.py) 内。
+[舰R百科贡献者](https://www.zjsnrwiki.com/)的资料按 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh-hans) 使用。`web/catalog.js`、`web/arsenal.js` 和 `web/guide.js` 内基于百科的资料按相同许可提供。修改包括抽取事实字段、对齐装备别名、规范分类、汇总节点范围、构建可查索引和改写为短提示。原始链接可查阅 `CATALOG.sources`、`ARSENAL.sources`、[海域提取脚本](../scripts/build_catalog.py)和[装备提取脚本](../scripts/build_arsenal.py)。
 
 [列克星敦 CV-2](https://www.zjsnrwiki.com/wiki/列克星敦%28CV-2%29) 为二创插图角色参考，封面为 AI 辅助创作。游戏名、商标、角色及其他权利归各自权利人所有。仓库不提供官方游戏包或游戏美术资源包。
 

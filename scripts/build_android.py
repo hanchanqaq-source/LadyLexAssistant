@@ -60,8 +60,8 @@ def prepare_assets(out,variant):
     app=tree.find('application')
     app.set(a+'extractNativeLibs','true')
     app.set(a+'name','android.app.Application')
-    tree.set(a+'versionCode','2')
-    tree.set(a+'versionName','1.1.0')
+    if not linked:
+        ET.SubElement(tree.find('queries'),'package',{a+'name':'io.ladylex.link'})
     activity=app.find('activity')
     activity.set(a+'name','io.ladylex.assistant.Main')
     for action in ('SEND',):
@@ -73,8 +73,9 @@ def prepare_assets(out,variant):
     if linked:
         tree.set('package','io.ladylex.link')
         tree.find('uses-sdk').set(a+'minSdkVersion','30')
-        app.set(a+'label','太太 · 联动版')
+        app.set(a+'label','太太·联动版')
         if variant=='linked':
+            app.set(a+'icon','@drawable/linked_icon')
             service=ET.SubElement(app,'service',{a+'name':'io.ladylex.assistant.GameService',
                 a+'exported':'true',a+'permission':'android.permission.BIND_ACCESSIBILITY_SERVICE',
                 a+'label':'太太 · 战舰少女R 联动'})
@@ -121,6 +122,8 @@ def build(variant):
         res=out/'res'
         shutil.copytree('android/res',res)
         if variant=='linked':
+            (res/'drawable').mkdir(exist_ok=True)
+            shutil.copyfile('android/linked_icon.xml',res/'drawable/linked_icon.xml')
             (res/'xml').mkdir(exist_ok=True)
             (res/'values').mkdir(exist_ok=True)
             shutil.copyfile('android/linked-strings.xml',res/'values/linked.xml')

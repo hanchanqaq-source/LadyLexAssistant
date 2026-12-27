@@ -97,16 +97,18 @@
     const item=(x,state)=>{
       const fields=[x.coreGap===null?'潜艇核心未知':x.coreGap?'缺 '+x.coreGap+' 核心':'',...x.materialGaps.map((v,i)=>v===null?H.materials[i]+'未知':v?'缺 '+v+' '+H.materials[i]:'')].filter(Boolean);
       const tip=state==='collect'?'请先卸下并核对装备，再取消临时培养标记':fields.join(' · ')||'按当前记录材料足够';
-      return `<button class="menurow" data-hull="${x.i}"><span><b>${esc(x.name)} · Lv.${x.current} / ${x.level}</b><small>${x.cores} 个潜艇核心 · ${esc(tip)}</small></span>
+      return `<button class="menurow" data-hull="${x.i}"><span class="fill"><b>${esc(x.name)} · Lv.${x.current} / ${x.level}</b><small>${esc(x.gift)} · ${x.cores} 个潜艇核心 · ${esc(tip)}</small></span>
         ${tag(state==='collect'?'核对产物':x.need?'差 '+x.need+' 级':'等级已到',x.need?'blue':'green')}${ic('ChevronRight')}</button>`;
     };
-    modal('潜艇副本轮换',`${note('目标装备 · '+F.gift+'。只有同名主力唯一锁定、本人未锁定且被明确指定临时培养的潜艇，才会进入队列。')}
+    const gifts=L.uniq(Object.values(F.torpedoes).map(r=>r.gift));
+    modal('潜艇副本轮换',`${note('先用闲置鱼雷，再按缺口取装。只有唯一上锁主力的同型未锁副本，明确标记临时培养后才会进入队列。')}
+      ${gifts.map(n=>{const c=F.count(S,n);return `<div class="menurow"><span><b>${esc(n)}</b><small>闲置 ${L.own(S.port.gear,n)?c.idle:'待核对'} · 已登记上舰 ${c.used}</small></span>${tag(n===F.gift?'彩鱼雷':'金鱼雷',n===F.gift?'blue':'gold')}</div>`}).join('')}
       <h3>下一艘练谁</h3>${q.train.map(x=>item(x,'train')).join('')||empty('请先在副本档案中核对未改造，并勾选临时练级。','Ship')}
       ${q.ready.length?'<h3>已到改造等级</h3>'+q.ready.map(x=>item(x,'ready')).join(''):''}
       ${q.collect.length?'<h3>已改造 · 核对产物</h3>'+q.collect.map(x=>item(x,'collect')).join(''):''}
       ${note('每次更新等级自动重排。舰队决战能否获得目标舰经验请先实测。当前不会代替换舰、改造、解锁或拆船。','ShieldAlert','warm')}
       <details><summary>改造门槛与产物来源</summary>
-      ${Object.entries(C.refits).map(([ship,[level,cores,...cost]])=>`<div class="menurow"><span><b>${ship} · Lv.${level}</b><small>潜艇核心 ${cores} · ${H.materials.map((k,i)=>k+' '+cost[i]).join(' ')}</small></span>${link(C.sources[ship],'核对')}</div>`).join('')}</details>
+      ${Object.entries(F.torpedoes).map(([ship,{gift,cost:[level,cores,...cost]}])=>`<div class="menurow"><span class="fill"><b>${ship} · Lv.${level}</b><small>${esc(gift)} · 潜艇核心 ${cores} · ${H.materials.map((k,i)=>k+' '+cost[i]).join(' ')}</small></span>${link(C.sources[ship]||'https://www.zjsnrwiki.com/wiki/'+encodeURIComponent(ship),'核对')}</div>`).join('')}</details>
       <div class="row wraprow tail">${link('鱼雷','装备来源')}${btn('data-map="8-5"','查看 8-5','Map','link')}${navButton('ops','decisive','决战资料')}</div>`,
       act('profile','识别舰船','ScanLine','btn secondary')+navButton('fleet','yard','核对副本','Ship','btn primary'),true);
   }

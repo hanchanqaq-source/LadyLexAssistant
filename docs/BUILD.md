@@ -39,6 +39,8 @@ python -X utf8 scripts/build_android.py
 
 生成 `packages/太太-Android.apk`。脚本使用 Android 35 平台、Build Tools 35 和 Temurin JDK 17。在本机首次签名时生成 `.private/local-signing.p12` 和配套密码文件。请妥善保存，后续覆盖安装需要同一把签名密钥。不要公开这两个文件。应用本身不申请联网、录屏、无障碍或 Root 权限。
 
+需要联动版时运行 `python -X utf8 scripts/build_android.py both`。同时生成普通版和适用于 Android 11 起的 `packages/太太-Android-联动.apk`。只有联动版声明无障碍服务，授权由本人在安卓系统管理。`qa` 构建独立测试包，用于合成识别测试。
+
 第三方执行组件可选。以下命令只下载并校验上游安卓包，放在 `packages` 目录。权限、配置和启动流程见[安卓独立使用](../README.md#安卓独立使用)。
 
 ```powershell
@@ -66,7 +68,13 @@ Get-Content -Encoding utf8 .cache/desktop-verify.txt
 前端测试使用 Node.js 24。浏览器测试优先查找本机的 Edge 或 Chrome，可以通过 `LEX_BROWSER` 指定可执行文件路径。测试在全新上下文中拦截外网请求，输出的页面截图只保存在 `.cache/screens`。
 
 ```powershell
-node --test tests/model.test.cjs tests/share.test.cjs
+node --test tests/*.test.cjs
+node tests/flows.cjs
+node tests/profile.cjs
+node tests/navigation.cjs
+node tests/yard.cjs
+node tests/rotation.cjs
+node tests/layout.cjs
 npm install --no-save --package-lock=false playwright@1.62.1
 node tests/bridge.cjs
 node tests/ui.cjs
@@ -77,6 +85,6 @@ node tests/ui.cjs
 ## 仅在更新资料或资源时使用
 
 - 修改任务选项后，先准备两个平台的 MRA，运行 `python -X utf8 scripts/build_mobile.py`。脚本比对两端的任务定义后重新生成 `web/bridge-data.js`。
-- 更新百科索引时安装 `lxml`，运行 `python -X utf8 scripts/build_catalog.py --download`，再核对数据变动与授权。活动时间、任务依赖和攻略建议在 `web/guide.js` 单独维护。资料来源见[调研记录](SOURCES.md)。
+- 更新百科索引时安装 `lxml`，运行 `python -X utf8 scripts/build_catalog.py --download` 和 `python -X utf8 scripts/build_arsenal.py --download`，再核对数据变动与授权。活动时间、任务依赖和攻略建议在 `web/guide.js` 单独维护。资料来源见[调研记录](SOURCES.md)。
 - 重建图标和许可清单需要已解压的 Windows 组件及 `lucide@1.8.0`、`sharp@0.35.6`。安装这两个 Node.js 依赖后运行 `node scripts/assets.cjs`。
 - `web` 更新后重新构建安卓包。电脑端重启窗口即可载入本地页面。发布源码前请检查变更，保留 `.gitignore` 对签名文件、个人配置、缓存、运行记录与安装包的排除。

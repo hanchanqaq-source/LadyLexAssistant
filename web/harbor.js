@@ -13,8 +13,9 @@ window.Harbor=(function(C,G){
   const create=()=>({
     cores:Array(5).fill(null),targets:Array(5).fill(0),enabled:Array(5).fill(true),mode:'lowest',coreDate:'',
     chapter:1,teams:1,leaders:Array(4).fill(null),comps:Array(4).fill(''),stocks:Array(4).fill(null),
-    resource:'自动',interval:60,horizon:240,assigned:[],notes:{},repairs:[],fast:null,reserve:0,cap:0,depart:0,
-    ships:[],gear:{},currentMap:'',boss:{},suppressed:[],daily:{...daily},checks:{},train:'',shipGoal:'首通',
+    resource:'自动',interval:60,horizon:240,assigned:[],notes:{},repairs:[],fast:null,reserve:0,cap:0,depart:0,natural:30,
+    ships:[],gear:{},gearLocks:{},inventory:{},pendingGear:[],mounted:{},currentMap:'',boss:{},suppressed:[],daily:{...daily},checks:{},train:'',shipGoal:'首通',
+    fleetSource:['manual','manual','manual','manual'],sessionMinutes:45,recipe:'low',
     seen:{},verified:{},expected:{},observed:{},quotes:{},items:{},special:[],stage:'',disks:null,limits:{},repeatBuild:false,commander:null,lootEnd:0
   });
   const int=(v,lo=0,hi=9999999)=>Number.isInteger(v)&&v>=lo&&v<=hi;
@@ -37,7 +38,8 @@ window.Harbor=(function(C,G){
     ok(int(p.interval,0,2880)&&int(p.horizon,15,2880)&&known(p.fast)&&int(p.reserve)&&int(p.cap,0,12)&&time(p.depart));
     ok(Array.isArray(p.assigned)&&p.assigned.length<=4&&p.assigned.every(x=>obj(x)&&int(x.team,5,8)&&route(x.id)));
     ok(obj(p.notes)&&Object.entries(p.notes).every(([id,n])=>route(id)&&str(n,250)));
-    ok(Array.isArray(p.repairs)&&p.repairs.length<=12&&p.repairs.every(x=>obj(x)&&str(x.name,40)&&time(x.at)&&int(x.minutes,1,43200)&&bool(x.needed)&&['todo','done','skip','actual'].includes(x.scrub)));
+    ok(int(p.natural,0,2880));
+    ok(Array.isArray(p.repairs)&&p.repairs.length<=12&&p.repairs.every(x=>obj(x)&&str(x.name,40)&&time(x.at)&&int(x.minutes,1,43200)&&bool(x.needed)&&(x.substitute===undefined||bool(x.substitute))&&['todo','done','skip','actual'].includes(x.scrub)));
     ok(Array.isArray(p.ships)&&p.ships.length<=1200&&p.ships.every(x=>obj(x)&&str(x.name,50)&&x.name&&classes.includes(x.type)&&int(x.level,1,130)&&bool(x.busy)));
     ok(p.ships.every(x=>(x.lock===undefined||['main','copy','unknown'].includes(x.lock))&&
       (x.refit===undefined||['unknown','yes','no','none'].includes(x.refit))&&
@@ -53,6 +55,12 @@ window.Harbor=(function(C,G){
     ok(Array.isArray(p.special)&&p.special.length<=100&&p.special.every(x=>str(x,100)));
     ok((p.stage===''||/^E[1-6]$/.test(p.stage))&&known(p.disks)&&obj(p.limits)&&Object.entries(p.limits).every(([k,n])=>['battle','exercise'].includes(k)&&int(n,0,99)));
     ok(obj(p.gear)&&Object.entries(p.gear).every(([k,n])=>own(C.gear,k)&&int(n,0,9999)));
+    ok(obj(p.gearLocks)&&Object.entries(p.gearLocks).every(([k,v])=>own(C.gear,k)&&['locked','open','unknown'].includes(v)));
+    ok(obj(p.inventory)&&Object.entries(p.inventory).every(([k,n])=>own(C.gear,k)&&int(n,0,9999)));
+    ok(obj(p.mounted)&&Object.entries(p.mounted).every(([k,n])=>own(C.gear,k)&&int(n,0,9999)));
+    ok(Array.isArray(p.pendingGear)&&p.pendingGear.length<=800&&p.pendingGear.every(x=>obj(x)&&str(x.name,80)&&int(x.qty,1,9999)&&['locked','open','unknown'].includes(x.lock)));
+    ok(arr(p.fleetSource,4,x=>['manual','observed','suggested','training','preset'].includes(x)));
+    ok([45,120,240,480].includes(p.sessionMinutes)&&['low','small','medium','large','carrier','light'].includes(p.recipe));
     ok((p.currentMap===''||mapCodes.includes(p.currentMap))&&obj(p.boss)&&Object.entries(p.boss).every(([k,n])=>mapCodes.includes(k)&&int(n,0,100)));
     ok(Array.isArray(p.suppressed)&&p.suppressed.length<=44&&p.suppressed.every(v=>mapCodes.includes(v)));
     ok(obj(p.daily)&&Object.keys(daily).every(k=>bool(p.daily[k]))&&Object.keys(p.daily).every(k=>own(daily,k)));
@@ -133,13 +141,19 @@ window.Harbor=(function(C,G){
       const shorter=Math.max(0,Math.ceil(r.minutes*9/10)-elapsed);
       const estimate=['todo','done'].includes(r.scrub)?shorter:normal;
       const remaining=r.scrub==='done'?shorter:normal;
-      const soon=r.needed&&p.depart>=now&&p.depart>0&&remaining>0&&
-        r.at+Math.ceil(r.minutes*(r.scrub==='done'?9:10)/10)*60000>p.depart;
-      return {...r,i,remaining,estimate,soon,recommend:false};
+        const soon=r.needed&&p.depart>0&&remaining>0&&
+          r.at+Math.ceil(r.minutes*(r.scrub==='done'?9:10)/10)*60000>p.depart;
+        const reason=!remaining?'预计已修完，请核对舰况':r.scrub==='todo'?'先搓澡，成功后再算时间':
+          !r.needed?'下轮不用，自然恢复':r.substitute?'先用替补，不花快修':
+          remaining<=p.natural?'短修自然恢复':!p.depart?'未设出发时间，先自然恢复':
+          !soon?'出发前能修好':p.fast==null?'先识别快修库存':
+          p.fast<=p.reserve?'已到保留量，等候或换人':!p.cap?'未开放快修额度':'';
+        return {...r,i,remaining,estimate,soon,reason,recommend:false};
     });
     let budget=Math.max(0,Math.min(p.cap,(p.fast??0)-p.reserve));
-    for(const row of rows.filter(r=>r.soon&&r.scrub!=='todo').sort((a,b)=>b.remaining-a.remaining)){
-      if(budget>0){row.recommend=true;budget--}
+      for(const row of rows.filter(r=>!r.reason).sort((a,b)=>b.remaining-a.remaining)){
+        if(budget>0){row.recommend=true;budget--;row.reason='出发前修不完，建议快修'}
+        else row.reason='本轮额度已分配，等候或换人';
     }
     return rows;
   }

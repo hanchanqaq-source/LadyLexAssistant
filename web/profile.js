@@ -2,15 +2,36 @@
 (function(R,H){
   const {L,G,C,S,V,$,win,android,esc,ic,btn,act,tag,badge,note,empty,title,panel,fmt,duration,bar,select,field,num,val,fromNum,check,on,action,toast,save,close,modal,go,navButton,refresh}=UI;
   const icons={stocks:'Layers',cores:'Shield',maps:'Map',expedition:'Ship',ships:'Ship',gear:'SlidersHorizontal',repair:'Bath',daily:'ListChecks',events:'CalendarDays',shop:'Gift',decisive:'Flag'};
-  const hints={stocks:'打开母港资源栏、仓库道具页，保留图标旁数量。',cores:'打开仓库里的改造核心列表，需要名称和数量。',maps:'逐章打开海域，保留关卡号、通关或压制字样、进度百分比。',expedition:'打开远征解锁页和第 5 至 8 队编成，核对旗舰等级与舰种。',ships:'打开船坞，显示舰名与等级，每次翻一页。相同名字和等级只登记一次，锁图标请在档案中核对。',gear:'切到未装备列表，拍到完整装备名和闲置数量。装备中的物品另记在舰船上。',repair:'打开浴室，保留舰名和剩余时间。',daily:'打开每日、周常任务和演习页，拍到任务名及进度。',events:'打开限时任务，保留标题、当前进度、目标和截止日期。',shop:'打开兑换商店，保留商品名、货币名与单价。',decisive:'打开舰队决战，保留 E1 至 E6 的关卡号和磁盘数量。'};
+  const hints={stocks:'点开母港资源栏查看完整数字，遇到 K 或 M 缩写时请用明细。快修等道具另看仓库。',cores:'打开仓库里的改造核心列表，需要名称和数量。',maps:'逐章打开海域，保留关卡号、通关或压制字样、进度百分比。',expedition:'打开远征解锁页和第 5 至 8 队编成，核对旗舰等级与舰种。',ships:'打开船坞，显示舰名与等级，每次翻一页。相同名字和等级只登记一次，锁图标请在档案中核对。',gear:'切到未装备列表，拍到完整装备名和闲置数量。装备中的物品另记在舰船上。',repair:'打开浴室，保留舰名和剩余时间。',daily:'打开每日、周常任务和演习页，拍到任务名及进度。',events:'打开限时任务，保留标题、当前进度、目标和截止日期。',shop:'打开兑换商店，保留商品名、货币名与单价。',decisive:'打开舰队决战，保留 E1 至 E6 的关卡号和磁盘数量。'};
   const states={empty:'未识别',partial:'部分记录',ready:'已核对',stale:'需更新'};
   const labels={empty:'',partial:'blue',ready:'green',stale:'gold'};
   const sections=UI.sections={};
   UI.linked=android?.mode?.()==='linked';
-  if(UI.linked)V.device.text='本机联动';
+  UI.connected=()=>!!(UI.linked&&android.connected?.());
+  UI.hasLinked=()=>!!(android&&!UI.linked&&android.hasLinked?.());
+  UI.linkButton=()=>UI.hasLinked()?act('openLinked','打开联动版','Smartphone','btn secondary'):act('linkHelp','如何联动','CircleHelp','btn secondary');
+  const offlineTip='普通版只读你选择或分享的截图。联动版能在你翻页时连续读屏。两版的本机档案分开保存，可在设置里复制备份后恢复。';
+  action('openLinked',()=>{
+    if(!UI.hasLinked()||!android.openLinked?.())linkHelp();
+  });
+  function linkHelp(){
+    modal('如何使用联动版',note(offlineTip)+
+      '<p>在同一部安卓 11 或以上的设备安装「太太-Android-联动.apk」，桌面上会多一个绿色的「太太·联动版」。</p><p>打开联动版后点「读游戏画面」，按提示授权。每次读屏前都要确认，授权本身不会开始盘点。</p>',
+      act('close','知道了','','btn primary'));
+  }
+  action('linkHelp',linkHelp);
   const summary=()=>R.summary(S);
   const when=t=>new Date(L.clock(t).t).toISOString().slice(5,16).replace('T',' ');
   const areaStatus=a=>tag(states[a.state],labels[a.state]);
+  const gapText=a=>a.gap?(a.gap>0?'还差 ':'多出 ')+Math.abs(a.gap)+(a.id==='gear'?' 件':' 艘'):
+    a.missing.length?'待补 · '+a.missing.join('、'):'';
+  UI.scanStatus=()=>{
+    if(!android)return '';
+    const rows=summary(),n=rows.filter(a=>a.state==='ready').length,at=Math.max(...rows.map(a=>a.at));
+    const status=at?'已保存 · 核对 '+n+' / '+rows.length+' 类':'尚未盘点';
+    const subtitle=UI.linked?(UI.connected()?'授权已就绪，确认后才读屏':'点「读游戏画面」按提示授权'):'普通版用截图，联动版可直接读游戏';
+    return `<div class="scan-status ${UI.linked?'is-linked':''}"><div><b>${status}</b><small>${subtitle}</small></div>${UI.linked?act('profile','港区档案','Layers','btn secondary'):UI.linkButton()}</div>`;
+  };
   const iconFor=id=>badge(icons[id],['stocks','repair','expedition'].includes(id)?'teal':id==='shop'||id==='cores'?'orange':'blue',18);
   const quick=(id,text=H.areas[id])=>btn('data-area="'+id+'"',text,icons[id],'btn secondary');
   UI.areaButton=quick;
@@ -25,20 +46,24 @@
   const scanButtons=()=>{
     const photo=android?.photos?act('photos','选择截图','ScanLine','btn primary'):'';
     const screenshot=win?act('scanDesktop','识别模拟器当前页','ScanLine','btn primary'):'';
-    return `<div class="port-actions">${UI.linked?act('liveRead','进游戏逐页识别','ScanLine','btn primary'):''}${screenshot}${photo}${act('pasteScan','粘贴文字','ClipboardCopy','btn '+(photo||screenshot?'secondary':'primary'))}</div>`;
+    return `<div class="port-actions">${UI.linked?act('liveRead','读游戏画面','ScanLine','btn primary'):''}${screenshot}${photo}${act('pasteScan','粘贴文字','ClipboardCopy','btn '+(photo||screenshot?'secondary':'primary'))}</div>`;
   };
   function profile(){
     const rows=summary(),n=rows.filter(r=>r.state==='ready').length;
-    modal('识别港区',`<div class="port-intro"><b>${n?'已经核对 '+n+' 类资料':'从资源和核心开始'}</b><p>${android?.photos?'可一次选多张游戏截图，或从相册分享到太太。':win?'把 0 号实例停在要读的游戏页面，每次读取一页。':'粘贴按行排列的游戏文字，或在安卓应用内选择截图。'}识别结果先预览，核对后才写入。截图留在本机。</p>${scanButtons()}</div>
-      <div class="port-list">${rows.map(a=>`<button class="menurow" data-area="${a.id}">${iconFor(a.id)}<span class="fill"><b>${a.name}</b><small>${esc(a.desc)}</small></span>${areaStatus(a)}${ic('ChevronRight',15)}</button>`).join('')}</div>
-      ${note('只记录看得见的项目。分页列表请读到最后一页，再核对总量。一天后提示更新，修理记录半小时后提示复查。') }`,act('close','完成','','btn secondary'),true);
+    const next=rows.find(r=>r.state!=='ready');
+    const instruction=UI.linked?'可直接读游戏画面。开「连续读」后自行翻页，点「完成」回来核对。':android?.photos?'普通版请从相册选 1 至 16 张游戏截图。想边翻页边识别，可用联动版。':win?'把 0 号实例停在要读的游戏页面，每次读取一页。':'可按行粘贴游戏文字。';
+    modal('识别港区',`<div class="port-intro"><div class="row spread"><b>已核对 ${n} / ${rows.length} 类</b>${next?tag('下一步 · '+next.name,'blue'):tag('核对完成','green')}</div>
+      ${bar(n,rows.length)}<p>${instruction}确认保存后才写入本机。</p>${scanButtons()}${UI.portFileButtons?.()||''}</div>
+      <div class="port-list">${rows.map(a=>`<button class="menurow" data-area="${a.id}">${iconFor(a.id)}<span class="fill"><b>${a.name}</b><small>${esc(a.desc)}</small>${gapText(a)?`<small class="missing">${esc(gapText(a))}</small>`:''}</span>${areaStatus(a)}${ic('ChevronRight',15)}</button>`).join('')}</div>
+      ${note('分页列表请读到最后一页，再点该分类核对总数。按北京时间凌晨 3 点提示更新，修理记录半小时后提示复查。') }`,(android&&!UI.linked?UI.linkButton():'')+act('close','完成','','btn secondary'),true);
   }
   action('profile',profile);
   function area(id){
     const a=summary().find(x=>x.id===id);
     if(!a)return;
     const p=S.port,total=id==='ships'?p.ships.length:Object.values(p.gear).reduce((a,b)=>a+b,0);
-    const mismatch=['gear','ships'].includes(id)&&p.expected[id]!=null&&p.expected[id]!==total;
+    const inventory=['gear','ships'].includes(id);
+    const mismatch=!!a.gap;
     let more='';
     if(id==='stocks')more=`<div class="statgrid">${H.materials.map((m,i)=>UI.tile(m,p.stocks[i]??'待识别')).join('')}${UI.tile('快速修理',p.fast??'待识别')}${Object.entries(p.items).map(([m,n])=>UI.tile(m,n)).join('')}</div>`;
     if(id==='cores')more=`<div class="statgrid">${H.cores.map((m,i)=>UI.tile(m,p.cores[i]??'待识别')).join('')}</div>`;
@@ -46,14 +71,22 @@
     const foot=act('profile','返回港区','','btn secondary')+edit(id,({ships:'舰船档案',gear:'装备库存',maps:'海域进度',cores:'选择核心',stocks:'补录资源',expedition:'远征方案',repair:'修理安排'})[id]);
     modal(a.name,`<div class="callout">${iconFor(id)}<div class="fill"><b>${esc(a.desc)}</b><small>${a.at?'最近核对 '+when(a.at)+' · 北京时间':'尚未更新'}</small></div>${areaStatus(a)}</div><p>${hints[id]}</p>
       ${scanButtons()}${more}
-      ${mismatch?note('已登记数量与页面总数不同，请检查漏页、重复舰或数量口径。','TriangleAlert','warm'):''}
-      ${!['cores','stocks','repair'].includes(id)&&a.state==='partial'&&a.at&&!mismatch?btn('data-verified="'+id+'"','我已核对这一类的全部页面','Check','btn secondary full'):''}`,foot);
+      ${inventory?`<div class="port-actions">${field(id==='gear'?'闲置装备总件数':'拥有舰船数',num('port-total',p.expected[id]??'',99999,0,'页面总数'))}${btn('data-action="saveTotal" data-kind="'+id+'"','核对总数','Check','btn secondary')}</div><small>已登记 ${total} ${id==='gear'?'件闲置装备，不含舰上装备':'艘舰船，含同名副本'}。填实际数量，留空可取消总数。</small>`:''}
+      ${mismatch?note(gapText(a)+'，请检查漏页、重复记录和总数范围。','TriangleAlert','warm'):''}
+      ${!['cores','stocks'].includes(id)&&a.state!=='ready'&&(a.at||id==='repair')&&!mismatch?btn('data-verified="'+id+'"','我已核对这一类的全部页面','Check','btn secondary full'):''}`,foot);
   }
   UI.showArea=area;
+  action('saveTotal',b=>{
+    const id=b.dataset.kind;
+    if(!['gear','ships'].includes(id))return;
+    const total=nullable('port-total');
+    if(total===null)delete S.port.expected[id];else S.port.expected[id]=total;
+    R.touch(S.port,id);refresh();area(id);
+  });
   on('click','[data-area]',b=>area(b.dataset.area));
   on('click','[data-verified]',b=>{
     const id=b.dataset.verified;
-    if(!H.areas[id])return;
+    if(!H.areas[id]||summary().find(x=>x.id===id)?.gap)return;
     S.port.seen[id]=S.port.verified[id]=Date.now();refresh();area(id);
   });
   const editStocks=()=>{
@@ -109,7 +142,9 @@
     const next=R.merge(S,rows);
     if(V.readonly)return toast('原数据校验失败，请先在设置里恢复备份');
     localStorage.setItem('lady.lex.v1',L.backup(next));
-    Object.assign(S,next);V.readings=[];refresh();profile();toast('已保存 '+rows.length+' 项，其他记录保留');
+    Object.assign(S,next);V.readings=[];refresh();
+    if(!UI.returnFromScan?.(rows))profile();
+    toast('已保存 '+rows.length+' 项，其他记录保留');
   });
   function matchHull(r){
     if(r.kind!=='ship')return '';
@@ -124,22 +159,25 @@
     return select('read-ship-'+r.i,opts,picked,'匹配 '+d.name);
   }
   function showScan(raw){
-    let rows;
-    try{rows=R.read(raw)}
+    let rows,abbreviated;
+    try{({rows,abbreviated}=R.audit(S,raw))}
     catch(e){toast(e.message||'识别失败');return}
+    const rounded=abbreviated?note('顶栏有 K 或 M 缩写，请点开资源栏查看明细，再读完整数值。','TriangleAlert','warm'):'';
     if(!rows.length){
-      modal('还没找到可登记的资料',note('请确认截图包含完整的中文名称与数量。仅有图标、无文字的锁、百分比进度条或模糊数字需要手动核对。')+scanButtons(),act('profile','返回港区','','btn secondary'));
+      modal('还没找到可登记的资料',rounded+note('请确认截图包含完整的中文名称与数量。仅有图标、无文字的锁、百分比进度条或模糊数字需要手动核对。')+scanButtons(),act('profile','返回港区','','btn secondary'));
       return;
     }
     V.readings=rows;
     const uncertain=rows.filter(row=>!row.checked).length;
     const info=uncertain?'有 '+uncertain+' 条需要核对。相互冲突的读数仅可选择一条。':'请和游戏核对数值。重复页面按当前数量更新，未勾选的项目保持原状。';
     const shipTip=rows.some(x=>x.kind==='ship')?note('同名同等级会合并。仅识别锁定文字，未锁定的舰船也会受保护。相同副本请在舰船档案里区分。'):'';
-    modal('核对识别结果',note(info,uncertain?'TriangleAlert':'Info',uncertain?'warm':'')+shipTip+
+    const batch=Array.isArray(raw)&&raw.length>1;
+    const details=r=>[batch?'第 '+r.pages.join('、')+' 页':'',r.conflict?'读数冲突':'',r.unchanged?'与上次相同':r.previous!=null?'上次 '+r.previous:'',r.hint,r.score<.84?'需要核对':''].filter(Boolean).join(' · ');
+    modal('核对识别结果','<p>读到 '+rows.length+' 项 · 尚未保存</p>'+rounded+note(info,uncertain?'TriangleAlert':'Info',uncertain?'warm':'')+shipTip+
       Object.entries(H.areas).map(([id,name])=>{
         const group=rows.map((v,i)=>({...v,i})).filter(x=>x.area===id);
         if(!group.length)return '';
-        return '<h3>'+name+'</h3>'+group.map(r=>`<label class="read-line check"><input type="checkbox" data-read="${r.i}" ${r.checked?'checked':''}><i>${ic('Check',14)}</i><span class="fill"><b>${esc(r.label)}</b><small>${esc([r.conflict?'读数冲突':'',r.hint,r.score<.84?'需要核对':''].filter(Boolean).join(' · '))}</small></span><strong>${esc(r.display)}</strong></label>${matchHull(r)}`).join('');
+        return '<h3>'+name+'</h3>'+group.map(r=>`<label class="read-line check"><input type="checkbox" data-read="${r.i}" ${r.checked?'checked':''}><i>${ic('Check',14)}</i><span class="fill"><b>${esc(r.label)}</b><small>${esc(details(r))}</small></span><strong>${esc(r.display)}</strong></label>${matchHull(r)}`).join('');
       }).join(''),act('profile','放弃','','btn secondary')+act('saveScan','保存','','btn primary'),true);
     estimate();
   }

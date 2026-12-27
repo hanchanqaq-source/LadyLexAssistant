@@ -23,6 +23,7 @@ class Packages(unittest.TestCase):
             with ZipFile(apk) as z:
                 self.assertIsNone(z.testzip())
                 self.assertEqual('res/xml/linked.xml' in z.namelist(),linked)
+                self.assertEqual('res/drawable/linked_icon.xml' in z.namelist(),linked)
                 self.assertEqual('assets/lady/jobs.json' in z.namelist(),linked)
                 self.assertIn(b'Apache License',z.read('assets/lady/jna-apache.txt'))
                 self.assertIn(b'Java Native Access',z.read('assets/lady/jna.txt'))
@@ -44,6 +45,8 @@ class Packages(unittest.TestCase):
                 manifest=subprocess.check_output([BUILD/'aapt.exe','dump','xmltree',check,'AndroidManifest.xml'])
                 self.assertNotIn(b'uses-permission:',permissions)
                 self.assertIn(package.encode(),permissions)
+                self.assertIn(b'1.2.0',manifest)
+                self.assertIn(b'io.ladylex.link',manifest)
                 self.assertEqual(b'BIND_ACCESSIBILITY_SERVICE' in manifest,linked)
                 self.assertEqual(b'io.ladylex.assistant.GameService' in manifest,linked)
                 self.assertIn(b'android.intent.action.SEND',manifest)

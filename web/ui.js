@@ -60,21 +60,49 @@ window.UI=(function(L,G,C){
     try{L.prune(S);localStorage.setItem(key,L.backup(S))}catch{toast('本机存储不可用，请导出备份')}
   }
   const toggle=(arr,k)=>{const i=arr.indexOf(k);if(i<0)arr.push(k);else arr.splice(i,1)};
+  // Keep live form controls, including unsaved selections and the internal scroll position.
+  const trail=[];
   function close(){
+    trail.length=0;
     const dialog=$('sheet');if(dialog.contains($('toast')))document.body.append($('toast'));
     if(dialog.open)dialog.close();
     dialog.innerHTML='';document.body.classList.remove('modal-open');
   }
+  function backTo(label){
+    const index=label?trail.findIndex(x=>x.label===label):trail.length-1;
+    if(index<0)return false;
+    const frame=trail[index],dialog=$('sheet');
+    if(dialog.contains($('toast')))document.body.append($('toast'));
+    trail.splice(index);
+    dialog.className=frame.cls;
+    dialog.replaceChildren(...frame.nodes);
+    dialog.querySelector('.sheet-body').scrollTop=frame.scroll;
+    // A return to an execution/permission prompt always requires fresh consent.
+    for(const box of dialog.querySelectorAll('.consent input, #agree, #mailAgree, #readAgree'))box.checked=false;
+    if(frame.focus?.isConnected&&frame.focus.tagName==='BUTTON')frame.focus.focus({preventScroll:true});
+    return true;
+  }
+  function backSheet(){if(!backTo())close()}
   function modal(label,body,foot='',wide=false){
     const dialog=$('sheet');
     if(dialog.contains($('toast')))document.body.append($('toast'));
+    if(dialog.open&&$('sheet-title')?.textContent!==label){
+      const existing=trail.findIndex(f=>f.label===label);
+      if(existing>=0)trail.splice(existing);
+      else{
+        trail.push({label:$('sheet-title')?.textContent,cls:dialog.className,nodes:[...dialog.childNodes],
+          scroll:dialog.querySelector('.sheet-body').scrollTop,focus:document.activeElement});
+        if(trail.length>14)trail.shift();
+      }
+    }
     dialog.className=wide?'wide':'';
-    dialog.innerHTML=`<div class="sheet-head"><h2 id="sheet-title">${esc(label)}</h2>${act('close','','X','iconbtn','关闭')}</div><div class="sheet-body">${body}</div>${foot?'<div class="sheet-foot">'+foot+'</div>':''}`;
+    dialog.innerHTML=`<div class="sheet-head">${act('backSheet','返回','ChevronLeft','link sheet-back','返回上一步')}<h2 id="sheet-title">${esc(label)}</h2>${act('close','','X','iconbtn','关闭全部窗口')}</div><div class="sheet-body">${body}</div>${foot?'<div class="sheet-foot">'+foot+'</div>':''}`;
     if(!dialog.open)dialog.showModal();
     document.body.classList.add('modal-open');
     dialog.querySelector('.sheet-body').scrollTop=0;
   }
-  action('close',close);
+  action('backSheet',backSheet);
+  action('close',b=>b?.closest('.sheet-foot')?backSheet():close());
   const go=(page,tab)=>{
     if(!tabs[page])return;
     close();V.page=page;V.tab=tab||Object.keys(tabs[page][2])[0];draw();
@@ -83,6 +111,7 @@ window.UI=(function(L,G,C){
   const navButton=(page,tab,label,icon='ChevronRight',cls='link')=>btn('data-go="'+page+'/'+tab+'"',label,icon,cls);
   function header(){
     const status=V.device;
+    if(android)status.text=UI.linked?'联动版 · '+(UI.connected()?'已授权':'未授权'):'普通版 · 截图';
     $('mast').innerHTML=`<div class="wrap mastinner"><button class="brand" data-go="home/today" aria-label="太太首页"><img src="assets/emblem.svg" alt=""><b>太太</b><span>战舰少女R 助手</span></button>
       <nav aria-label="主导航">${Object.entries(tabs).map(([key,[name,icon]])=>btn('data-nav="'+key+'" aria-current="'+(key===V.page?'page':'false')+'"',name,icon,key===V.page?'active':'')).join('')}</nav>
       <div class="end"><button data-action="device" class="device" title="${esc(status.text)}"><i class="dot ${V.ready?'green':status.state==='front'?'blue':''}"></i>${esc(win?V.ready?'母港已识别':status.state==='front'?'MuMu 已连接':'MuMu 0 号':status.text)}</button>${act('settings','','Settings','iconbtn','设置与资料')}</div></div>`;
@@ -131,9 +160,9 @@ window.UI=(function(L,G,C){
       });
     }
     document.addEventListener('compositionend',e=>e.target.dispatchEvent(new Event('input',{bubbles:true})));
-    $('sheet').addEventListener('cancel',e=>{e.preventDefault();close()});
+    $('sheet').addEventListener('cancel',e=>{e.preventDefault();backSheet()});
     $('sheet').addEventListener('click',e=>{
-      if(e.target===$('sheet')){const b=e.target.getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)close()}
+      if(e.target===$('sheet')){const b=e.target.getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)backSheet()}
     });
     setInterval(()=>{
       const c=L.clock();
@@ -143,5 +172,5 @@ window.UI=(function(L,G,C){
     if(readError)toast('原有进度未通过校验，已保护旧数据。可在设置中恢复备份。');
   }
   return {L,G,C,S,V,$,win,android,esc,ic,btn,act,tag,badge,note,empty,title,panel,fmt,duration,bar,link,opts,select,field,num,val,fromNum,
-    search,check,segment,tile,renderers,on,action,toast,save,toggle,close,modal,go,navButton,header,subnav,dock,draw,refresh,listen};
+    search,check,segment,tile,renderers,on,action,toast,save,toggle,close,modal,backTo,backSheet,go,navButton,header,subnav,dock,draw,refresh,listen};
 })(window.Lex,window.GUIDE,window.CATALOG);

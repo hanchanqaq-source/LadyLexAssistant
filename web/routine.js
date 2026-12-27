@@ -58,10 +58,12 @@
 
   function coreSettings(){
     const p=S.port;
+    const count=$('op-count')&&$('op-core')?$('op-count').value:S.config.battle.count;
+    const manual=$('op-core')?.value||S.config.battle.core;
     modal('按库存选核心',field('选择规则',select('core-mode',[['lowest','从库存最少的开始'],['target','优先补最大缺口'],['manual','指定一种核心']],p.mode,'选择规则'))+
       `<div class="core-grid core-head"><span>参与排序</span><span>现有</span><span>目标</span></div>
        ${H.cores.map((k,i)=>`<div class="core-grid">${check('id="core-on-'+i+'"',p.enabled[i],k)}${n('core-'+i,p.cores[i],k+'现有')}${n('goal-'+i,p.targets[i],k+'目标')}</div>`).join('')}
-       <div class="formgrid">${field('手动指定',select('manual-core',H.cores,S.config.battle.core,'指定核心'))}${field('战役次数',num('core-count',S.config.battle.count,8,1,'战役次数'))}</div>
+       <div class="formgrid">${field('手动指定',select('manual-core',H.cores,manual,'指定核心'))}${field('战役次数',num('core-count',count,8,1,'战役次数'))}</div>
        <div id="core-rank"></div>${note('空白代表未知，不参与排序。缺口为目标减库存。只影响本轮优先选择，不会连打五类。')}`,
        act('profile','识别港区','ScanLine','btn secondary')+act('useCore','保存并选择','Check','btn primary'));
     rankPreview();
@@ -79,6 +81,26 @@
   on('change','[id^="core-"],[id^="goal-"],#manual-core',rankPreview);
   on('input','input[id^="core-"],[id^="goal-"]',rankPreview);
   UI.sections.cores=coreSettings;
+  UI.returnFromScan=rows=>{
+    if(UI.backTo('入浴和快修')){
+      const draft={name:val('bath-name'),mins:val('bath-minutes'),needed:$('bath-needed').checked};
+      const recorded=rows.some(x=>x.kind==='item'&&x.key==='快修');
+      if(recorded)$('bath-fast').value=S.port.fast;
+      bathUpdate();
+      const p=V.bath;
+      for(const row of rows.filter(x=>x.kind==='repair')){
+        const scan=S.port.repairs.find(x=>x.name===row.key),old=p.repairs.find(x=>x.name===row.key);
+        if(old)Object.assign(old,{minutes:scan.minutes,at:scan.at,scrub:scan.scrub});
+        else if(p.repairs.length<12)p.repairs.push({...scan});
+      }
+      bathEditor();
+      $('bath-name').value=draft.name;$('bath-minutes').value=draft.mins;$('bath-needed').checked=draft.needed;
+      return true;
+    }
+    if(!UI.backTo('按库存选核心'))return false;
+    for(const row of rows)if(row.kind==='core')$('core-'+row.key).value=row.data;
+    rankPreview();return true;
+  };
   action('coreSettings',coreSettings);
   action('useCore',()=>{
     const p=coreValues(),count=fromNum('core-count');
@@ -88,7 +110,11 @@
     if(core){
       S.config.battle={...S.config.battle,core,count};mark('battle');
     }else S.selected=S.selected.filter(k=>k!=='battle');
-    close();refresh();toast(core?'已选 '+core+' · '+G.cores[core]:'无符合条件的核心，本轮不排战役');
+    if(UI.backTo(G.operations.battle[0]+'设置')){
+      if(core)$('op-core').value=core;
+      $('op-count').value=String(count);
+    }else UI.backSheet();
+    refresh();toast(core?'已选 '+core+' · '+G.cores[core]:'无符合条件的核心，本轮不排战役');
   });
 
   const scrubModes=[['todo','待搓澡'],['done','已成功减时'],['skip','未成功或跳过'],['actual','已是实际剩余时间']];
@@ -96,28 +122,42 @@
     const p=V.bath,rows=H.baths(p);
     const input=(id,v,m,max=9999999)=>field(m,n(id,v,m,max));
     const due=p.depart?Math.max(0,Math.ceil((p.depart-Date.now())/60000)):null;
-    const list=rows.map(r=>`<article class="card"><div class="row spread"><b>${esc(r.name)}</b>${tag(!r.remaining?'预计已修完':r.recommend?'建议快修':r.scrub==='todo'?'先搓澡':r.soon?'换人或等候':'自然修理',r.recommend?'gold':'green')}
+    const list=rows.map(r=>`<article class="card"><div class="row spread"><b>${esc(r.name)}</b><span id="advice-${r.i}">${tag(!r.remaining?'核对舰况':r.recommend?'建议快修':r.scrub==='todo'?'先搓澡':r.substitute?'先轮换':'等候',r.recommend?'gold':'green')}</span>
         ${btn('data-delbath="'+r.i+'"','','X','iconbtn','移除此条记录')}</div>
-        <p>剩余约 ${duration(r.remaining)}${r.scrub==='todo'?' · 搓澡成功后约 '+r.estimate+' 分钟':''}</p>
-        <div class="row wraprow gap">${select('scrub-'+r.i,scrubModes,r.scrub,'搓澡状态')}${check('id="need-'+r.i+'"',r.needed,'下次出击需要')}</div></article>`).join('');
-    modal('入浴和快修',`<div class="formgrid">${input('bath-fast',p.fast,'快修库存')+input('bath-reserve',p.reserve,'最低保留')+input('bath-cap',p.cap,'每轮最多用几次',12)+input('bath-due',due,'几分钟后要出击',2880)}</div>
+        <p id="bath-info-${r.i}">${esc(bathReason(r))}</p>
+        <div class="row wraprow gap">${select('scrub-'+r.i,scrubModes,r.scrub,'搓澡状态')}${check('id="need-'+r.i+'"',r.needed,'下次出击需要')}${check('id="substitute-'+r.i+'"',!!r.substitute,'有可用替补')}</div></article>`).join('');
+    modal('入浴和快修',`<div class="formgrid">${input('bath-fast',p.fast,'快修库存')+input('bath-reserve',p.reserve,'最低保留')+input('bath-cap',p.cap,'每轮最多用几次',12)+input('bath-due',due,'几分钟后要出击',2880)+input('bath-natural',p.natural,'自然修理上限（分钟）',2880)}</div>
+      <div class="row wraprow gap">${[15,30,60,120].map(m=>btn('data-natural="'+m+'"',duration(m),'','btn secondary')).join('')}</div>
       <div class="row spread">${check('id="bath-pick"',V.bathPick,'本轮全部入浴')}${link('浴室','搓澡规则')}</div>
-      ${note('全部入浴使用空闲修理位。默认先提醒搓澡，确认成功后再估算减时。短修建议等候，急用且来不及时才建议快修。')}
+      ${note('成功搓澡后按剩余时间判断。上限以内自然修理，有替补先换人。超时、急用且赶不上出发时，才按剩余时间从长到短安排快修。')}
       <div class="stack">${list}</div>
       <h3>登记待修舰船</h3><div class="formgrid">${field('舰名',plain('bath-name','','如 胡德',40))}${field('修理分钟数',n('bath-minutes',null,'修理时长',43200,1))}</div>
       <div class="row wraprow spread">${check('id="bath-needed"',false,'下次出击需要')}${act('addBath','添加记录','Plus','btn secondary')}</div>
       ${note('仅联动版与电脑端的舰队决战执行快修上限。预算按半小时内核对的库存扣除保留量，默认 0 次。浴室搓澡和道具使用均需手动。','ShieldAlert','warm')}`,
-      act('profile','识别港区','ScanLine','btn secondary')+act('bathApply','保存安排','Check','btn primary'),true);
+      act('profile','识别快修库存','ScanLine','btn secondary')+act('bathApply','保存安排','Check','btn primary'),true);
+  }
+  function bathReason(r){
+    return '剩余约 '+duration(r.remaining)+(r.scrub==='todo'?' · 搓澡成功后约 '+r.estimate+' 分钟':'')+' · '+r.reason;
   }
   function bathUpdate(){
     const p=V.bath,fast=nullNum('bath-fast'),due=nullNum('bath-due');
     if(fast!==p.fast)R.touch(p,'stocks',Date.now(),'item|快修');
     p.fast=fast;p.reserve=fromNum('bath-reserve');p.cap=fromNum('bath-cap');
+    p.natural=fromNum('bath-natural');
     if(due===null)p.depart=0;
     else if(Math.ceil((p.depart-Date.now())/60000)!==due)p.depart=Date.now()+due*60000;
-    p.repairs.forEach((r,i)=>{r.scrub=val('scrub-'+i);r.needed=$('need-'+i).checked});
+    p.repairs.forEach((r,i)=>{r.scrub=val('scrub-'+i);r.needed=$('need-'+i).checked;r.substitute=$('substitute-'+i).checked});
     V.bathPick=$('bath-pick').checked;
   }
+  function updateAdvice(){
+    bathUpdate();
+    for(const r of H.baths(V.bath)){
+      $('advice-'+r.i).innerHTML=tag(!r.remaining?'核对舰况':r.recommend?'建议快修':r.scrub==='todo'?'先搓澡':r.substitute?'先轮换':'等候',r.recommend?'gold':'green');
+      $('bath-info-'+r.i).textContent=bathReason(r);
+    }
+  }
+  on('change','#bath-fast,#bath-reserve,#bath-cap,#bath-due,#bath-natural,[id^="scrub-"],[id^="need-"],[id^="substitute-"]',updateAdvice);
+  on('click','[data-natural]',b=>{$('bath-natural').value=b.dataset.natural;updateAdvice()});
   UI.sections.repair=()=>{
     V.bath=JSON.parse(JSON.stringify(S.port));V.bathPick=S.selected.includes('repair');bathEditor();
   };
@@ -129,10 +169,12 @@
   });
   on('click','[data-delbath]',b=>{bathUpdate();V.bath.repairs.splice(+b.dataset.delbath,1);bathEditor()});
   action('bathApply',()=>{
-    bathUpdate();const p=H.read(V.bath);
+    bathUpdate();const draft=V.bath;
+    const p=H.read({...S.port,repairs:draft.repairs,fast:draft.fast,reserve:draft.reserve,cap:draft.cap,natural:draft.natural,depart:draft.depart});
+    if(p.fast!==S.port.fast)R.touch(p,'stocks',Date.now(),'item|快修');
     R.touch(p,'repair');S.port=p;V.bath=null;
     if(V.bathPick)mark('repair');else S.selected=S.selected.filter(k=>k!=='repair');
     const number=H.baths(p).filter(x=>x.recommend).length;
-    close();refresh();toast(number?'建议快修 '+number+' 艘，未消耗道具':'已保存，自然修理优先');
+    UI.backSheet();refresh();toast(number?'建议快修 '+number+' 艘，未消耗道具':'已保存，自然修理优先');
   });
 })(window.Harbor,window.DayPlan,window.PortReader);

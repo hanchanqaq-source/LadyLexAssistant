@@ -4,6 +4,37 @@
 .port-actions{flex-wrap:wrap;margin:14px 0}
 .port-actions .btn{flex:1 1 auto;justify-content:center}
 .port-intro p{margin:7px 0}
+.sheet-head .sheet-back{display:flex;flex-shrink:0;align-items:center;gap:2px;font-size:14px;min-height:36px}
+.sheet-head h2{flex:1;min-width:0;overflow-wrap:anywhere}
+.sheet-head .iconbtn{flex-shrink:0}
+.questfilters{margin:12px 0}
+.quest .count-detail{color:#355879;font-variant-numeric:tabular-nums}
+.quest.status-done .count{color:#086749;background:#e3f7ee}
+.quest.status-blocked .count,.quest.status-unknown .count{background:#f0f4f9;color:#526882}
+.quest.status-pending .count{background:#fff2d6;color:#925000}
+.quest.status-active .count{background:#e1efff;color:#1253a7}
+.quest.completed b{text-decoration:none;color:#4c7169}
+@media(max-width:470px){.questfilters .segment button{padding:6px 7px}.quest .count{padding:7px 6px}}
+.port-intro progress{width:100%;margin-top:9px}
+.port-list .missing{color:#965607}
+.scan-status{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 16px;border:1px solid #d5e6ff;border-radius:14px;margin:12px 0;background:#f6fbff;font-size:14px;color:#185493}
+.scan-status.is-linked{background:#effbf8;border-color:#b9e6da;color:#006459}
+.scan-status small{display:block;font-size:12px;color:#516880;margin-top:3px}
+.scan-status .btn{font-size:13px;padding:8px 10px;flex-shrink:0;background:white}
+@media(min-width:550px) and (max-height:520px) and (orientation:landscape){
+  .scan-status{margin:4px 0 0;padding:0 9px;border-radius:9px;font-size:12px}
+  .scan-status>div{display:flex;flex-wrap:wrap;column-gap:12px;align-items:center}
+  .scan-status small{margin-top:0;font-size:12px}
+  .scan-status .btn{min-height:30px;font-size:12px;line-height:1.2;padding:3px 6px;border:0;background:transparent}
+  .scan-status+.dashboard{margin-top:5px}
+}
+@media(min-width:550px) and (max-height:350px) and (orientation:landscape){
+  .hero{min-height:62px;padding-block:6px}
+  .tasks-head .subnav button{min-height:37px}
+}
+.port-actions .field{flex:1 1 125px;min-width:0;margin:0}
+.port-actions #port-total{width:100%}
+@media(max-width:360px){.scan-status{padding:10px}.scan-status .btn .ico{display:none}}
 .port-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 20px;margin:0 0 16px}
 .port-list .menurow{gap:9px}
 .port-list .tag{white-space:nowrap}
@@ -31,6 +62,15 @@
 .assignment p{font-size:13px;color:var(--muted);margin:5px 0;line-height:1.6}
 .routes .card .row.wraprow{margin-top:0}
 .routes .card{gap:7px}
+.routes.cardgrid{grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr))}
+.routes .row.spread{flex-wrap:wrap;row-gap:6px}
+.routes .card .row.spread>*{flex:0 0 auto;max-width:100%;white-space:normal}
+.routes .ref,.routes .link{min-height:35px}
+.product .row.spread,.shiprow .row.spread,.row.spread.tail{flex-wrap:wrap;row-gap:6px}
+.product .row.spread>.link,.row.spread.tail>.link{flex:0 0 auto;max-width:100%;white-space:normal}
+.card.product .price{flex-shrink:0}
+.routes .card>.row:last-child{margin-top:auto;border-top:1px solid var(--line);padding-top:5px}
+@media(min-width:841px){.split.expedition-layout{grid-template-columns:minmax(262px,.82fr) minmax(0,2fr)}}
 .routes .card.picked{border-color:#91bbf8;background:#f7fbff}
 .port-actions .btn .ico{flex-shrink:0}
 .formgrid[hidden]{display:none}
@@ -65,4 +105,19 @@
   .port-actions .btn{font-size:13px;padding:9px 11px}
   .read-line{font-size:13px}
   .read-line strong{font-size:13px}
+}
+.review-actions{display:grid;gap:8px;margin-top:10px}
+.review-tabs,.review-filter{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;gap:10px}
+.review-filter{margin:14px 0;grid-template-columns:minmax(0,1fr) minmax(135px,35%)}
+.review-filter>*{width:100%;min-width:0;max-width:100%}
+.review-totals{font-size:14px;font-weight:600;margin:14px 0}
+.review-entry{width:100%;min-width:0;display:grid;gap:5px;text-align:left;padding:14px 3px;border-bottom:1px solid var(--line);white-space:normal;overflow-wrap:anywhere}
+.review-entry:hover{background:rgba(43,127,165,.05)}
+.review-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:space-between}
+.review-entry small,.review-sub{display:block;font-size:13px;line-height:1.6;color:var(--muted)}
+.review-entry small{font-size:12px}
+@media(max-width:490px){
+  .review-tabs,.review-filter{gap:6px}
+  .review-filter{grid-template-columns:minmax(0,1fr)}
+  .review-tabs button{padding:8px 6px;font-size:13px;white-space:normal}
 }

@@ -25,6 +25,8 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.io.InputStream;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -43,12 +45,14 @@ public final class Main extends Activity {
     static final String GAME="com.huanmeng.zhanjian2";
     static final String GAME_CERT="d1bb98fb4b132df9d55c5f8ea23971028403d9d6f12216b95e8c6505599ebe42";
     static final String MRA="com.aliothmoon.maafw.mra";
+    static final String LINKED_APP="io.ladylex.link";
     static final String CERT="0c9aa5ccb97a786dbd3dde22afd3ac54c03e7e8e2f19c8161c0c5b2f202a61ec";
     static final Set<String> SOURCES=new HashSet<>(Arrays.asList(
         "www.jianniang.com","www.taptap.cn","www.zjsnrwiki.com","www.moefantasy.com",
         "www.bilibili.com","github.com","shizuku.rikka.app","creativecommons.org"));
     WebView view;
     static final int PHOTO=409;
+    static final int PORT_FILE=410;
     private final ExecutorService reader=Executors.newSingleThreadExecutor();
     private volatile boolean reading,visible,loaded,closed;
     interface Link {
@@ -90,7 +94,15 @@ public final class Main extends Activity {
             lastResult="";
         }
     }
-    boolean linked(){return "io.ladylex.link".equals(getPackageName());}
+    boolean linked(){return LINKED_APP.equals(getPackageName());}
+    private Intent pairedApp(){
+        if(linked()||closed)return null;
+        try{
+            PackageManager pm=getPackageManager();
+            if(pm.checkSignatures(getPackageName(),LINKED_APP)!=PackageManager.SIGNATURE_MATCH)return null;
+            return pm.getLaunchIntentForPackage(LINKED_APP);
+        }catch(Exception e){return null;}
+    }
     static boolean verified(PackageManager pm,String id,String cert){
         byte[] digest=new byte[32];
         for(int k=0;k<32;k++)digest[k]=(byte)Integer.parseInt(cert.substring(k*2,k*2+2),16);
@@ -213,6 +225,10 @@ public final class Main extends Activity {
     }
     @Override protected void onActivityResult(int code,int result,Intent data){
         super.onActivityResult(code,result,data);
+        if(code==PORT_FILE){
+            if(result==RESULT_OK&&data!=null&&data.getData()!=null)readInventory(data.getData());
+            return;
+        }
         if(code!=PHOTO||result!=RESULT_OK||data==null)return;
         List<Uri> list=new ArrayList<>();
         if(data.getClipData()!=null){
@@ -222,9 +238,60 @@ public final class Main extends Activity {
         readImages(list);
     }
 
+    private void readInventory(Uri uri){
+        if(reading||closed||!"content".equals(uri.getScheme())||service!=null&&service.busy()){
+            notice("文件不可用或还有任务在执行");return;
+        }
+        reading=true;
+        reader.execute(()->{
+            try(InputStream in=getContentResolver().openInputStream(uri);
+                ByteArrayOutputStream buf=new ByteArrayOutputStream()){
+                if(in==null)throw new IllegalArgumentException();
+                byte[] block=new byte[8192];
+                int len;
+                while((len=in.read(block))!=-1){
+                    if(closed||len==0||buf.size()+len>4500000)throw new IllegalArgumentException();
+                    buf.write(block,0,len);
+                }
+                String raw=new String(buf.toByteArray(),StandardCharsets.UTF_8);
+                if(raw.length()>1500000||!raw.trim().startsWith("{"))throw new IllegalArgumentException();
+                final String quoted=JSONObject.quote(raw).replace("\u2028","\\u2028").replace("\u2029","\\u2029");
+                runOnUiThread(()->{
+                    reading=false;
+                    if(loaded&&!closed&&HOME.equals(view.getUrl()))view.evaluateJavascript("window.onPortFile("+quoted+")",null);
+                });
+            }catch(Exception ignored){runOnUiThread(()->{reading=false;if(!closed)notice("不能读取盘点文件，请选择太太的 JSON 盘点");});}
+        });
+    }
+
     final class Local {
         @JavascriptInterface public String mode(){return linked()?"linked":"offline";}
         @JavascriptInterface public boolean connected(){return linked()&&service!=null;}
+        @JavascriptInterface public boolean portFile(){
+            if(closed||reading||!visible||!loaded||service!=null&&service.busy())return false;
+            runOnUiThread(()->{
+                if(!visible||closed||!view.hasWindowFocus())return;
+                Intent picker=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"application/json","text/plain","application/octet-stream"})
+                    .putExtra(Intent.EXTRA_LOCAL_ONLY,true).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                try{startActivityForResult(picker,PORT_FILE);}
+                catch(Exception e){notice("本机文件选择器不可用");}
+            });
+            return true;
+        }
+        @JavascriptInterface public boolean hasLinked(){return pairedApp()!=null;}
+        @JavascriptInterface public boolean openLinked(){
+            if(!visible||reading||!loaded||pairedApp()==null)return false;
+            runOnUiThread(()->{
+                if(!visible||closed||!view.hasWindowFocus())return;
+                try{
+                    Intent app=pairedApp();
+                    if(app==null)throw new IllegalStateException();
+                    startActivity(app);
+                }catch(Exception e){notice("请确认已安装同一签名的太太联动版");}
+            });
+            return true;
+        }
         @JavascriptInterface public boolean photos(){
             if(reading||closed||!visible)return false;
             runOnUiThread(()->{
