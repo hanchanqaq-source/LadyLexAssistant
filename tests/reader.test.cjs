@@ -82,3 +82,49 @@ test('backup rejects invalid observations and preserves previous manual settings
   t.port.seen.cores=-1
   assert.throws(()=>L.restore(L.backup(t)))
 })
+test('ship grid and ambiguous short names need review, icon alone never decides a lock',()=>{
+  const raw=frame(['舰船列表',500,60],['胡德',60,190,114],['Lv.90',69,145,92],['列克星敦',352,191,114],['Lv100',360,145,96],
+    ['萨拉托加',633,190,117],['Lv.65',651,145,91],['40',70,380,55])
+  const rows=R.read(raw).filter(r=>r.kind==='ship')
+  assert.deepEqual(rows.map(x=>x.data.level).sort(),[100,100,65,90])
+  assert.ok(rows.every(x=>!x.checked&&x.data.lock==='unknown'))
+  const cv=rows.filter(r=>r.data.name.includes('列克星敦'))
+  assert.ok(cv.every(r=>r.conflict))
+  assert.throws(()=>R.merge(L.create(),cv,time))
+  assert.equal(R.merge(L.create(),cv.slice(0,1),time).port.ships.length,1)
+})
+test('single-ship detail fields only attach when exactly one hull is identified, full and skill never inferred from level',()=>{
+  const t=review(L.create(),'舰船详情\n胡德改 Lv.120 已锁定\n技能等级 2/3\n强化已满\n装备格 4\n第1格 美国三联14英寸炮\n提督等级 85')
+  assert.equal(t.port.ships[0].refit,'yes')
+  assert.equal(t.port.ships[0].skill,2)
+  assert.equal(t.port.ships[0].skillMax,3)
+  assert.equal(t.port.ships[0].full,true)
+  assert.equal(t.port.ships[0].equipped[0],'美国三联14英寸炮')
+  assert.equal(t.port.ships[0].verifiedGear,undefined)
+  assert.equal(t.port.commander,85)
+  const s=review(L.create(),'舰船详情\n胡德Lv.120\n赤城Lv.120\n技能等级3/3\n强化已满')
+  assert.ok(s.port.ships.every(x=>!x.full&&x.skill===undefined))
+})
+test('a reviewed level update for a named training duplicate replaces it without overwriting locked main',()=>{
+  const s=review(L.create(),'U-81 Lv.105 已锁定\nU-81 Lv.59 未锁定')
+  s.port.ships[1].trainCopy=true
+  const rows=R.read('U-81 Lv.60 未锁定')
+  rows[0].match=1
+  const t=R.merge(s,rows,time)
+  assert.equal(t.port.ships.length,2)
+  assert.equal(t.port.ships[1].level,60)
+  assert.equal(t.port.ships[0].level,105)
+  rows[0].match=0
+  assert.throws(()=>R.merge(s,rows,time))
+})
+test('split equipment quantities and core labels on grid, meaningful quest title separate from progress',()=>{
+  const r=R.read(frame(['装备仓库',40,30],['F-4B',170,315,98],['×3',197,275,50],['轰-5',490,318,92],['×5',494,276,46],
+    ['射程',200,470,80],['改造核心',100,603,140],['5',90,560,30]))
+  assert.equal(r.filter(v=>v.kind==='gear').length,2)
+  assert.ok(r.every(x=>!x.checked))
+  const current=R.merge(L.create(),r,time)
+  assert.deepEqual(current.port.gear,{'F-4B':3,'轰-5':5})
+  const s=review(L.create(),frame(['每日任务',60,30],['完成远征',120,108,121],['2/3',910,110,49],['出征首胜',120,250,116],['1/1',920,251,49]))
+  assert.equal(L.get(s,'d_expedition',time),2)
+  assert.equal(L.get(s,'d_first',time),1)
+})

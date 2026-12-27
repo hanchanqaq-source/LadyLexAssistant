@@ -86,7 +86,7 @@
   renderers.loot=()=>{
     const active=L.farming(),rows=L.compare(S.sessions);
     const logged=S.sessions.filter(s=>s.date===L.clock().date).reduce((n,r)=>n+r.drops,0);
-    return `<div class="split rightwide"><div>${panel(title('战利品打捞',tag(active?'已收录开放期':'未收录当前开放期',active?'green':'')),
+    return `${UI.farmStatus()}<div class="split rightwide"><div>${panel(title('战利品打捞',tag(active?'已收录开放期':'未收录当前开放期',active?'green':'')),
       note(active?'开始前到游戏里确认本期规则和剩余次数。':'上期打捞已于 12 月 20 日结束。以下路线供下次开放参考，当前可查周常与节日奖励。','Info',active?'':'warm')+
       `<div class="cardgrid pair">${G.routes.map(([code,name,tip])=>{
         const m=L.mapBy(code);

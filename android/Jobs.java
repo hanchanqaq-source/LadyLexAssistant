@@ -23,6 +23,36 @@ public final class Jobs {
         }
     }
     static List<Job> compile(Context context,JSONObject plan)throws Exception{
+        if(plan.has("rotation")){
+            if(plan.length()!=3||!Boolean.FALSE.equals(plan.get("exitGame"))||plan.getJSONArray("items").length()!=1)
+                throw new IllegalArgumentException("仅限常规图单独轮换");
+            JSONObject item=plan.getJSONArray("items").getJSONObject(0),r=plan.getJSONObject("rotation");
+            Object start=r.get("startAt"),until=r.get("until");
+            if(r.length()!=3||!(start instanceof Long||start instanceof Integer)||!(until instanceof Long||until instanceof Integer)
+                    ||r.getLong("startAt")<0||r.getLong("startAt")>=r.getLong("until")||r.getLong("until")>8000000000000L)
+                throw new IllegalArgumentException("轮换时间无效");
+            JSONArray teams=r.getJSONArray("fleets");
+            if(!"map".equals(item.get("kind"))||item.getInt("nodes")<2||item.getString("code").startsWith("1-")
+                ||"5-5".equals(item.getString("code"))||teams.length()<1||teams.length()>4||item.getInt("fleet")!=teams.getInt(0))
+                throw new IllegalArgumentException("请核对海域与队伍");
+            Set<Integer> selected=new HashSet<>();
+            for(int i=0;i<teams.length();i++){
+                if(!(teams.get(i) instanceof Integer)||teams.getInt(i)<1||teams.getInt(i)>4||!selected.add(teams.getInt(i)))
+                    throw new IllegalArgumentException("轮换队伍无效");
+            }
+            JSONObject normal=new JSONObject(plan.toString());normal.remove("rotation");
+            compile(context,normal); // validate exact field names and types before expanding
+            List<Job> result=new ArrayList<>();
+            Map<Integer,Job> cache=new HashMap<>();
+            JSONObject row=normal.getJSONArray("items").getJSONObject(0);row.put("count",1);
+            for(int i=0;i<item.getInt("count");i++){
+                int fleet=teams.getInt(i%teams.length());
+                row.put("fleet",fleet);
+                if(!cache.containsKey(fleet))cache.put(fleet,compile(context,normal).get(0));
+                result.add(cache.get(fleet));
+            }
+            return result;
+        }
         if(plan.length()!=(plan.has("fastBudget")?3:2)||!Boolean.FALSE.equals(plan.get("exitGame")))throw new IllegalArgumentException("联动版完成后仅停止任务");
         JSONArray items=plan.getJSONArray("items");
         if(items.length()>8||items.length()==0)throw new IllegalArgumentException("请选择本轮项目");

@@ -167,7 +167,7 @@ window.Lex = (function(C,G){
   }
 
   function backup(s){
-    return JSON.stringify({version:1,data:{...s,exitGame:false}});
+    return JSON.stringify({version:1,data:{...s,port:{...s.port,lootEnd:0},exitGame:false}});
   }
   const isString=(s,n=120)=>typeof s==='string'&&s.length<=n;
   function restore(raw){
@@ -177,6 +177,7 @@ window.Lex = (function(C,G){
     const s=create(),v=o.data;
     ensure(Object.keys(s).every(k=>k==='port'||own(v,k)));
     s.port=window.Harbor.read(v.port);
+    s.port.lootEnd=0;
     for (const k of list)validateConfig(k,v.config[k]);
     s.config=Object.fromEntries(list.map(k=>[k,v.config[k]]));
     ensure(Array.isArray(v.selected)&&v.selected.every(k=>list.includes(k)));

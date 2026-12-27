@@ -17,6 +17,19 @@ if MAA:
 
 @unittest.skipUnless(MAA, 'Use embedded Python to test the native engine')
 class EngineTest(unittest.TestCase):
+    def test_rotation_wait_rechecks_foreground_and_deadline(self):
+        from lady.engine import check_rotation
+        now=[10]
+        checked=[]
+        wait=dict(startAt=13000,until=24000)
+        guard=Guard(check=lambda:checked.append(now[0]))
+        def tick(dt):now[0]+=dt
+        check_rotation(wait,guard,lambda *x:None,lambda:now[0],tick)
+        self.assertEqual(checked,[10,11,12])
+        with self.assertRaises(Abort):check_rotation(wait,guard,lambda *x:None,lambda:25,tick)
+        with self.assertRaises(Abort):check_rotation(dict(startAt=1200000,until=1500000),guard,lambda *x:None,lambda:10,tick)
+        guard.abort('离开游戏')
+        with self.assertRaises(Abort):check_rotation(wait,guard,lambda *x:None,lambda:10,tick)
     def test_only_budgeted_decisive_repairs_are_allowed_once_per_action(self):
         from types import SimpleNamespace
         for cap in (0,2):

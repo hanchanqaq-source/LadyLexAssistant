@@ -271,17 +271,40 @@ def connect(guard):
     return tasker
 
 
-def execute(jobs,report,exit_game=False,fast_budget=0):
+def check_rotation(rotation,guard,report,clock=time.time,pause=time.sleep):
+    if not rotation:
+        return
+    now=int(clock()*1000)
+    start,end=rotation['startAt'],rotation['until']
+    if start>now+900000 or end<=now or end>now+86400000:
+        raise Abort('活动已结束或等待时间超出范围')
+    if start>now:
+        report('info','等待短休整结束，保持游戏前台，随后重新检查母港')
+    while start>now:
+        guard.ensure()
+        guard.check()
+        pause(min(1,(start-now)/1000))
+        now=int(clock()*1000)
+    if now>=end:
+        raise Abort('已过活动截止时间，本轮不再出征')
+
+
+def execute(jobs,report,exit_game=False,fast_budget=0,rotation=None):
     guard=Guard(report=lambda node:report('node',node))
     if type(fast_budget) is not int or not 0<=fast_budget<=12:
         raise Abort('快修上限无效')
     guard.fast_budget=fast_budget
+    check_rotation(rotation,guard,report)
     report('info','校验实例与游戏画面')
     tasker=connect(guard)
     if not check_port(tasker,guard):
         raise Abort('没有识别到母港的「出征」，请手动登录并关掉弹窗')
-    for job in jobs:
+    for i,job in enumerate(jobs):
         guard.ensure()
+        if rotation:
+            if i and not check_port(tasker,guard):
+                raise Abort('轮换前未确认回港，已停止')
+            check_rotation(rotation,guard,report)
         report('step',job.label)
         guard.active=True
         try:

@@ -1,0 +1,131 @@
+'use strict';
+(function(T,R){
+  const {L,G,C,S,V,$,android,win,esc,ic,btn,act,tag,badge,note,empty,title,panel,fmt,duration,bar,link,select,field,num,val,fromNum,nullNum,check,segment,on,action,toast,close,modal,go,navButton,draw,refresh}=UI;
+  const frontLabel=p=>p.code?p.code+' '+L.mapBy(p.code).name+(p.percent===null?'':' · '+p.percent+'%'):p.source;
+  UI.mapStatus=()=>{
+    const p=T.front(S);
+    return `<div class="campaign-head"><span class="fill"><b>${p.code?'推图进度 · '+esc(frontLabel(p)):'我的推图进度'}</b><small>已通关 ${p.done} / ${p.all} · 已压制 ${S.port.suppressed.length} · ${p.source}</small></span><div class="row gap wraprow">${act('mapProgress','海域总览','Map','btn secondary')}${p.code?act('resumeMap','接着推图','ChevronRight','btn primary'):act('profile','识别进度','ScanLine','btn primary')}</div></div>`;
+  };
+  function overview(){
+    const p=T.front(S);
+    const cards=C.chapters.map((name,i)=>{
+      const rows=C.maps.filter(m=>m.code.startsWith(i+1+'-'));
+      return `<section class="chapter"><div class="row spread"><b>第 ${i+1} 章 · ${esc(name)}</b>${tag(rows.filter(m=>S.cleared.includes(m.code)).length+' / '+rows.length)}</div>
+        <div class="row gap wraprow">${rows.map(m=>{
+          const k=m.code,yes=S.cleared.includes(k),pct=S.port.boss[k];
+          return btn('data-set-map="'+k+'"',k+(pct!==undefined?' '+pct+'%':'')+(S.port.suppressed.includes(k)?' 压制':''),yes?'CircleCheck':'',yes?'pill trained':k===p.code?'pill selected':'pill');
+        }).join('')}</div></section>`;
+    }).join('');
+    modal('海域进度',`<div class="port-overview"><span><b>${esc(frontLabel(p))}</b><small>${p.source} · 已通关 ${p.done} / ${p.all}</small></span>${badge('Map')}</div>
+      ${bar(p.done,p.all)}<p>点海域可校准进度。通关和压制分别记录。只看到一张高章节地图时，前面的关卡仍需核对。</p>${cards}`,
+      act('profile','识别港区','ScanLine','btn secondary')+(p.code?act('resumeMap','接着推图','ChevronRight','btn primary'):act('close','完成','','btn primary')),true);
+  }
+  UI.sections.maps=overview;
+  action('mapProgress',overview);
+  const visit=code=>{
+    if(!L.mapBy(code))return;
+    V.code=code;V.query='';V.mapChapter=+code.split('-')[0];go('maps','atlas');
+    $('map-detail')?.scrollIntoView({behavior:'instant',block:'start'});
+  };
+  action('resumeMap',()=>visit(T.front(S).code));
+  action('mapTeam',()=>UI.planMap(V.code));
+  function edit(code){
+    const m=L.mapBy(code);V.progressCode=code;
+    modal(code+' · '+m.name,field('页面显示的进度（%）',num('boss-percent',S.port.boss[code]??'',100,0,'进度'))+
+      `<div class="stack">${check('id="map-here"',S.port.currentMap===code,'设为当前海域')}
+        ${check('id="map-passed"',S.cleared.includes(code),'已通关这张图')}
+        ${check('id="map-suppressed"',S.port.suppressed.includes(code),'已完成压制任务')}</div>
+        ${note('空白表示进度未知。压制要求 · '+(m.suppress||'待核对'))}`,
+      act('mapProgress','返回总览','','btn secondary')+act('saveMapState','保存进度','Check','btn primary'));
+  }
+  action('editProgress',()=>edit(V.code));
+  on('click','[data-set-map]',b=>edit(b.dataset.setMap));
+  action('saveMapState',()=>{
+    const p=S.port,code=V.progressCode,n=nullNum('boss-percent');
+    if(n===null)delete p.boss[code];else p.boss[code]=n;
+    if($('map-here').checked)p.currentMap=code;else if(p.currentMap===code)p.currentMap='';
+    for(const [arr,id] of [[S.cleared,'map-passed'],[p.suppressed,'map-suppressed']]){
+      if($(id).checked!==arr.includes(code))UI.toggle(arr,code);
+    }
+    R.touch(p,'maps');refresh();close();toast('已保存 '+code+'，没有改动其他海域');
+  });
+
+  UI.farmStatus=()=>{
+    const best=T.rank(S).best;
+    return `<div class="campaign-head"><span class="fill"><b>${best?'已通关图首选 · '+best.code:'按当前进度选图'}</b>
+      <small>${best?best.perHour+' 个 / 小时 · '+best.n+' 轮实测':'优先试刷现有海域，或先推至指定目标'}</small></span>
+      <div class="row gap wraprow">${act('mapProgress','海域进度','Map','btn secondary')}${act('farmSetup','打捞与轮换','Route','btn primary')}</div></div>`;
+  };
+  function setup(){
+    const push=V.farmMode==='push',cost=V.farmGoal==='cost',rank=T.rank(S,cost?'cost':'rate',push);
+    const chosen=rank.rows.find(x=>x.code===V.farmMap)||rank.best||rank.rows[0];
+    const current=T.front(S),until=T.windowEnd(S);
+    V.farmMap=chosen?.code||'';
+    let body=segment('farm-mode',{stay:'只刷已通关图',push:'先推到目标图'},push?'push':'stay')+
+      field('优先考虑',select('farm-goal',[['rate','每小时战利品最多'],['cost','每件消耗油弹最少']],cost?'cost':'rate','效率规则'))+
+      (chosen?field('目标海域',select('farm-code',rank.rows.map(r=>[r.code,r.code+' · '+r.label+(r.open?'':' · 未通关')]),chosen.code,'打捞目标')):empty('还没有已核对的可打捞海域，请先登记进度。','Map'));
+    if(chosen)body+=`<div class="assignment"><b>${chosen.code} · ${esc(chosen.label)} ${chosen.comparable?tag('实测 '+chosen.n+' 轮','green'):tag('样本不足','gold')}</b>
+      ${chosen.n?'<p>'+chosen.n+' 轮 · '+chosen.minutes+' 分钟 · '+chosen.perHour+' 个 / 小时 · '+(chosen.perDrop===null?'尚无掉落':'每个油弹合计 '+chosen.perDrop)+'</p>':''}
+      ${chosen.tip?'<p>'+esc(chosen.tip)+'</p>':''}</div>`;
+    body+=note('按每张图至少 3 轮、合计 15 分钟且有掉落排序，零掉落轮次也计入耗时。油弹未记录时不作成本排名。');
+    let foot=act('mapProgress','海域总览','','btn secondary');
+    if(chosen&&!chosen.open){
+      body+=note((current.code?'从 '+current.code+' 开始，':'先确认当前进度，')+'目标 '+chosen.code+'。请先核对带路并逐图推到目标，只有确认通关后才能进入轮换。','TriangleAlert','warm');
+      foot+=act('pushTarget','去推图','Map','btn primary');
+    }else if(chosen){
+      const p=S.config.map;
+      body+='<h3>轮换编队</h3>'+[1,2,3,4].map(id=>{
+        const entry=T.readiness(S,id);
+        return `<div class="optional-row">${check('id="farm-team'+id+'"',id===p.fleet,'第 '+id+' 队')}<small>${esc(entry.why)}</small></div>`;
+      }).join('')+`<div class="row spread tail">${navButton('fleet','lineup','核对编队')}${btn('data-manage="repair"','查看修理','Bath','link')}</div>
+      <div class="formgrid">${field('出征次数',num('farm-count',Math.max(1,p.count),20,1,'出征次数'))}
+        ${field('每轮战斗节点',select('farm-nodes',[2,3,4,5,6],Math.max(2,p.nodes),'每轮战斗节点'))}
+        ${field('阵型',select('farm-formation',G.formations,p.formation,'阵型'))}
+        ${field('今日已获得',num('farm-gain',T.today(S),500,0,'已获得战利品'))}
+        ${check('id="farm-wait"',false,'全队短修时，等最早结束的队伍，最多等 15 分钟','span2')}
+        ${check('id="farm-detour"',p.detour,'优先尝试迂回','span2')}</div>
+      ${until?note('本次有效至北京时间 '+new Date(L.clock(until).t).toISOString().slice(5,16).replace('T',' ')):
+      note('未收录当前打捞开放期。只有在游戏中明确看到活动开放时，才填写本期截止时间。本次确认不会随备份或重启保留。','TriangleAlert','warm')+
+        field('本期活动截止时间 · 北京时间','<input type="datetime-local" id="farm-end">')}
+      ${check('id="farm-verify"',false,'已核对活动、今日额度、游戏内队号、阵容和当前战损','consent')}`;
+      foot+=act('planFarm','检查轮换','ListChecks','btn primary');
+    }else foot+=act('profile','识别港区','ScanLine','btn primary');
+    modal('打捞与轮换',body,foot,true);
+  }
+  action('farmSetup',setup);
+  on('click','[data-farm-mode]',b=>{V.farmMode=b.dataset.farmMode;V.farmMap='';setup()});
+  on('change','#farm-goal',e=>{V.farmGoal=e.value;V.farmMap='';setup()});
+  on('change','#farm-code',e=>{V.farmMap=e.value;setup()});
+  action('pushTarget',()=>{
+    if(!S.pinned.includes(V.farmMap))S.pinned.push(V.farmMap);
+    UI.save();visit(T.front(S).code||V.farmMap);toast('已收藏目标图 '+V.farmMap+'。确认通关后再安排轮换');
+  });
+  action('planFarm',()=>{
+    if(!$('farm-verify').checked)throw Error('请先核对游戏内的活动、队伍和战损');
+    const cfg={code:val('farm-code'),formation:val('farm-formation'),count:fromNum('farm-count'),nodes:+val('farm-nodes'),
+      teams:[1,2,3,4].filter(i=>$('farm-team'+i).checked),detour:$('farm-detour').checked,allowWait:$('farm-wait').checked,logged:fromNum('farm-gain')};
+    let end=S.port.lootEnd;
+    if($('farm-end')){
+      end=Date.parse(val('farm-end')+':00+08:00');
+      if(!Number.isFinite(end)||end<=Date.now()||end>Date.now()+45*86400000)throw Error('请核对活动截止时间，非活动期不要启动');
+    }
+    const plan=T.rotation({...S,port:{...S.port,lootEnd:end}},cfg);
+    S.port.lootEnd=end;V.rotationCfg=cfg;V.rotation=plan;
+    const {fleets,startAt}=plan.rotation;
+    const order=Array.from({length:cfg.count},(_,i)=>fleets[i%fleets.length]+' 队');
+    const available=win||UI.linked&&android.connected();
+    modal('确认打捞轮换',`<div class="callout">${badge('Route')}<span class="fill"><b>${cfg.code} · ${cfg.count} 次 · ${cfg.nodes} 个战斗节点</b><small>${cfg.formation} · ${cfg.detour?'优先迂回':'不迂回'} · 不消耗快修</small></span></div>
+      <p>${order.join(' → ')}</p>${startAt?note('先等实际修理计时结束，约 '+Math.ceil((startAt-Date.now())/60000)+' 分钟。保持母港前台。'):''}
+      ${note('只操作本次选中的游戏内队号，休整中的其他编队不参战。遇到中破、大破、满舱或未确认回港时停止。每轮可能自动补给、续派远征和夜战。')}
+      ${note('掉落数量需在游戏核对，无法按未识别的掉落自动停。请按剩余额度设置出征次数。单次运行最多 45 分钟。','TriangleAlert','warm')}
+      ${available?note('个人开发，仅供个人使用。模拟操作可能违反游戏协议，存在资源损失与封号风险。在适用法律允许的范围内开发者不承担责任。','ShieldAlert','warm')+
+        check('id="farm-consent"',false,'接受风险，确认本轮编队和操作','consent'):note('此处只预览方案。执行需电脑端连接专用模拟器，或安卓联动版手动授权。')}`,
+      act('farmSetup','修改安排','','btn secondary')+(available?act('launchFarm','开始轮换','Play','btn primary'):act('device','查看设备','Settings','btn primary')));
+  });
+  action('launchFarm',()=>{
+    if(!$('farm-consent')?.checked)return toast('请先核对本轮操作与风险提示');
+    const plan=T.rotation(S,V.rotationCfg);
+    if(JSON.stringify(plan)!==JSON.stringify(V.rotation)){setup();return toast('编队或时间已变化，请重新检查')}
+    if(!UI.runRotation(plan))toast('任务未开始，请检查当前设备');
+  });
+})(window.Sortie,window.PortReader);

@@ -16,9 +16,11 @@ window.PortReader=(function(C,G,L,H){
     return text=>map.get(canon(text));
   };
   const lookupShip=index(Object.keys(C.shipNames)),lookupGear=index(Object.keys(C.gear));
-  const short=new Map();
+  const short=new Map(),variants=new Map();
   for(const name of Object.keys(C.shipNames)){
     const key=canon(name.split('(')[0]);short.set(key,short.has(key)?null:name);
+    if(!variants.has(key))variants.set(key,[]);
+    variants.get(key).push(name);
   }
   const shipName=text=>lookupShip(text)||short.get(canon(text));
   const lookupShop=index([...new Set(C.shop.map(v=>v[2]))]);
@@ -43,6 +45,7 @@ window.PortReader=(function(C,G,L,H){
     if(batches.length>32)throw Error('一次最多核对 32 页');
     for(const page of batches){
       const rows=frames(page),scale=(page.width||1280)/1280;
+      const hullHits=[],paired=new Set();
       const text=rows.map(x=>x.text).join('\n');
       const store=/兑换商店|兑换列表|战利品商店|功勋商店/.test(text);
       const gearPage=/装备仓库|装备管理|未装备|闲置装备|仓库装备/.test(text);
@@ -53,11 +56,15 @@ window.PortReader=(function(C,G,L,H){
         if(!result.has(id))result.set(id,[]);
         const group=result.get(id);
         const same=group.find(v=>JSON.stringify(v.data)===JSON.stringify(data));
-        if(same){if(row.score>same.score)Object.assign(same,row);return}
+        if(same){if(row.score>same.score)Object.assign(same,row);return same}
         group.push(row);
+        return row;
       }
       function parse(t,score,combined=false){
         let m,n;
+        if((m=t.match(/^提督(?:等级|Lv\.?):?(\d{1,3})$/i))&&+m[1]>=1&&+m[1]<=300){
+          emit('stocks','commander','level',+m[1],'提督等级','Lv.'+m[1],score);return true;
+        }
         if((m=t.match(/^(驱逐|巡洋|战列|航母|潜艇)(?:舰)?(?:改造)?核心(?:持有|拥有|数量)?[:×x*]?(\d{1,7})$/i))){
           emit('cores','core',H.cores.indexOf(m[1]),+m[2],m[1]+'核心',+m[2],score);return true;
         }
@@ -120,11 +127,16 @@ window.PortReader=(function(C,G,L,H){
           }
         }
         if((m=t.match(/^(?:舰名:?)?(.{1,42}?)(改)?(?:Lv\.?|等级):?(\d{1,3})(已锁定|未锁定|上锁|未上锁)?(远征中|入浴中|出征中)?$/i))&&+m[3]>=1&&+m[3]<=130){
-          const name=shipName(m[1]);
-          if(!name)return false;
+          const match=shipName(m[1]),names=match?[match]:variants.get(canon(m[1]));
+          if(!names?.length)return false;
           const lock=!m[4]?'unknown':m[4].startsWith('未')?'copy':'main';
-          const ship={name,level:+m[3],busy:!!m[5],lock,refit:m[2]?'yes':'unknown',type:C.shipNames[name]};
-          emit('ships','ship',name+'|'+m[3],ship,name,'Lv.'+m[3]+' · '+({main:'已锁定',copy:'未锁定',unknown:'锁定待核对'})[lock],score,m[5]||'');return true;
+          for(const name of names){
+            const ship={name,level:+m[3],busy:!!m[5],lock,refit:m[2]?'yes':'unknown',type:C.shipNames[name]};
+            const key=(match||m[1])+'|'+(lock==='main'?'main':m[3]);
+            const hint=names.length>1?'同名舰，请选择舰号':m[5]||'';
+            hullHits.push(emit('ships','ship',key,ship,name,'Lv.'+m[3]+' · '+({main:'已锁定',copy:'未锁定',unknown:'锁定待核对'})[lock],score,hint,names.length>1));
+          }
+          return true;
         }
         if(store&&(m=t.match(/^(.+?)(战利品|功勋|战备券)[:×x*]?(\d{1,6})$/i))&&+m[3]>0){
           const name=lookupShop(m[1])||lookupGear(m[1])||m[1];
@@ -146,15 +158,57 @@ window.PortReader=(function(C,G,L,H){
         if(parse(row.text,row.score)||/^[\d,×:]+$/.test(row.text))continue;
         const group=rows.filter(x=>x!==row&&x.x>=row.x+row.w-4*scale&&Math.abs(row.y-x.y)<=Math.min(row.h,x.h)*.53)
           .sort((a,b)=>a.x-b.x);
+        if(/每日任务|日常任务|周常任务|每周任务/.test(text)&&tasks.some(q=>simple(q.title)===row.text)){
+          const counter=group.filter(x=>/^\d{1,4}\/\d{1,4}$/.test(x.text));
+          if(counter.length===1&&parse(row.text+counter[0].text,Math.min(row.score,counter[0].score),true))continue;
+        }
         let prev=row,t=row.text,score=row.score;
         for(const next of group.slice(0,3)){
           if(next.x-prev.x-prev.w>Math.max(90*scale,prev.h*3.8))break;
           t+=next.text;score=Math.min(score,next.score);prev=next;
-          if(parse(t,score,true))break;
+          if(parse(t,score,true)){paired.add(row);paired.add(next);break;}
           if(gearPage&&lookupGear(row.text)&&/^\d{1,4}$/.test(next.text)){
             parse(row.text+'×'+next.text,Math.min(.81,score),true);break;
           }
         }
+      }
+      // A nearby unlabelled number is only a suggestion. Do not cross cards or consume it twice.
+      if(typeof page!=='string')for(const row of rows){
+        if(paired.has(row))continue;
+        const ship=shipName(row.text.replace(/改$/,''))||variants.has(canon(row.text));
+        const gear=gearPage&&lookupGear(row.text),core=/^(驱逐|巡洋|战列|航母|潜艇)(舰)?(改造)?核心$/.test(row.text);
+        if(!ship&&!gear&&!core)continue;
+        const near=rows.filter(x=>{
+          const delta=Math.abs(x.y-row.y),mid=Math.abs(x.x+x.w/2-row.x-row.w/2);
+          return !paired.has(x)&&x!==row&&delta>row.h*.48&&delta<Math.max(row.h,x.h)*3.9&&mid<Math.max(76*scale,row.w*.84)&&
+            (ship?/^(?:Lv\.?|等级)\d{1,3}$/i:/^[×x*]?\d{1,5}$/i).test(x.text);
+        });
+        if(near.length!==1)continue;
+        const x=near[0];
+        if(parse(row.text+(ship?'':'×')+x.text.replace(/^[×x*]/i,''),Math.min(.82,x.score,row.score),true)){
+          paired.add(row);paired.add(x);
+        }
+      }
+      const single=new Set(hullHits);
+      if(single.size===1&&/舰船详情|舰娘详情|舰船属性|装备详情|技能等级/.test(text)){
+        const [hit]=single,d=hit.data,parts=[];
+        for(const row of rows){
+          if(row.score<.84)continue;
+          const m=row.text.match(/^技能等级:?(\d)\/([1-3])$/),slots=row.text.match(/^装备格(?:数)?:?([1-5])$/);
+          const pos=row.text.match(/^第([1-5])格:?(.+)$/);
+          if(m&&+m[1]<=+m[2]){
+            d.skill=+m[1];d.skillMax=+m[2];parts.push('技能 '+m[1]+'/'+m[2]);
+          }else if(/^(强化已满|已强化满|强化未满)$/.test(row.text)){
+            d.full=!row.text.includes('未');parts.push(row.text);
+          }else if(slots){d.slots=+slots[1];parts.push(d.slots+' 个装备格')}
+          else if(pos&&lookupGear(pos[2])){
+            const name=lookupGear(pos[2]);
+            d.equipped=d.equipped||[];
+            while(d.equipped.length<+pos[1])d.equipped.push('');
+            d.equipped[+pos[1]-1]=name;parts.push('格 '+pos[1]+' '+name);
+          }
+        }
+        if(parts.length)hit.hint=[hit.hint,...parts].filter(Boolean).join(' · ');
       }
       if(page.width>0&&page.height>0&&!rows.some(v=>reItem.test(v.text))){
         const strip=rows.filter(v=>v.y<page.height*.115&&/^\d{1,7}$/.test(v.text)&&v.x>page.width*.18).sort((a,b)=>a.x-b.x);
@@ -170,15 +224,17 @@ window.PortReader=(function(C,G,L,H){
     if(field)p.observed[field]=now;
   }
   function merge(s,rows,now=Date.now()){
-    const v=L.restore(L.backup(s));v.exitGame=s.exitGame;
+    const v=L.restore(L.backup(s));v.exitGame=s.exitGame;v.port.lootEnd=s.port.lootEnd;
     const p=v.port,used=new Set();
-    for(const {kind,key,data:d,id,area} of rows){
+    const changedShips=new Set();
+    for(const {kind,key,data:d,id,area,match} of rows){
       if(used.has(id))throw Error('同一项有不同读数，请只保留正确的一条');
       used.add(id);
       touch(p,area,now,kind==='ship'?'ship|'+d.name:id);
       switch(kind){
         case 'core':p.cores[key]=d;p.coreDate=L.clock(now).day;break;
         case 'stock':p.stocks[key]=d;break;
+        case 'commander':p.commander=d;break;
         case 'item':if(key==='快修')p.fast=d;else p.items[key]=d;break;
         case 'gear':p.gear[key]=d;break;
         case 'bank':v.bank[key]=d;break;
@@ -202,13 +258,30 @@ window.PortReader=(function(C,G,L,H){
         }
         case 'ship':{
           const same=p.ships.filter(x=>x.name===d.name);
-          const existing=d.lock==='main'?same.find(x=>x.lock==='main')||same.find(x=>x.level===d.level&&(!x.lock||x.lock==='unknown')):
+          let existing=d.lock==='main'?same.find(x=>x.lock==='main')||same.find(x=>x.level===d.level&&(!x.lock||x.lock==='unknown')):
             same.find(x=>x.level===d.level&&(d.lock==='unknown'||x.lock===d.lock||!x.lock||x.lock==='unknown'));
+          if(match!==undefined){
+            if(match===-1)existing=null;
+            else{
+              existing=p.ships[match];
+              if(!existing||existing.name!==d.name||existing.lock&&existing.lock!=='unknown'&&d.lock!=='unknown'&&existing.lock!==d.lock)
+                throw Error('请核对同名舰的锁定状态和记录');
+            }
+          }
           if(existing){
+            if(changedShips.has(existing))throw Error('多条读数指向同一艘舰，请分别确认');
+            changedShips.add(existing);
             existing.level=d.level;
             if(d.busy)existing.busy=true;
             if(d.lock!=='unknown')existing.lock=d.lock;
             if(d.refit!=='unknown')existing.refit=d.refit;
+            for(const field of ['full','skill','skillMax','slots'])if(d[field]!==undefined)existing[field]=d[field];
+            if(d.equipped){
+              const eq=[...(existing.equipped||[])];
+              d.equipped.forEach((k,i)=>{while(eq.length<=i)eq.push('');if(k)eq[i]=k});
+              if(JSON.stringify(eq)!==JSON.stringify(existing.equipped))existing.verifiedGear=false;
+              existing.equipped=eq;
+            }
           }else p.ships.push({...d});
           break;
         }
@@ -229,7 +302,7 @@ window.PortReader=(function(C,G,L,H){
     const fresh=(k,n)=>Array.from({length:n},(_,j)=>isToday(p.observed[k+'|'+j])).every(Boolean);
     const shipCount=p.ships.length,gearCount=Object.values(p.gear).reduce((a,b)=>a+b,0);
     const desc={
-      stocks:i+' / 4 项资源 · 快修 '+(p.fast??'未知'),cores:c+' / 5 种核心',maps:'已通关 '+H.progress(s).count+' / '+C.maps.length+(p.currentMap?' · 当前 '+p.currentMap:''),
+      stocks:(p.commander?'提督 Lv.'+p.commander+' · ':'')+i+' / 4 项资源 · 快修 '+(p.fast??'未知'),cores:c+' / 5 种核心',maps:'已通关 '+H.progress(s).count+' / '+C.maps.length+(p.currentMap?' · 当前 '+p.currentMap:''),
       expedition:p.seen.expedition?'第 '+p.chapter+' 章 · '+p.teams+' 队':'已开放章节和编队条件',
       ships:shipCount+(p.expected.ships!=null?' / '+p.expected.ships:'')+' 艘登记',gear:gearCount+(p.expected.gear!=null?' / '+p.expected.gear:'')+' 件闲置',
       repair:p.repairs.length+' 条修理记录',daily:'今日完成 '+L.summary(s,G.daily,now).done+' / '+G.daily.length,

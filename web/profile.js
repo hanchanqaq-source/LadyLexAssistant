@@ -99,13 +99,30 @@
   });
   action('saveScan',()=>{
     if(V.busy)return toast('请等当前操作结束');
-    const rows=selected().map(el=>V.readings[el.dataset.read]);
+    const rows=selected().map(el=>{
+      const i=el.dataset.read,r=V.readings[i],target=$('read-ship-'+i);
+      if(!target)return r;
+      if(target.value==='')throw Error('请为 '+r.data.name+' 核对同名记录，或选择新增副本');
+      return {...r,match:+target.value};
+    });
     if(!rows.length)return toast('请勾选已经核对的读数');
     const next=R.merge(S,rows);
     if(V.readonly)return toast('原数据校验失败，请先在设置里恢复备份');
     localStorage.setItem('lady.lex.v1',L.backup(next));
     Object.assign(S,next);V.readings=[];refresh();profile();toast('已保存 '+rows.length+' 项，其他记录保留');
   });
+  function matchHull(r){
+    if(r.kind!=='ship')return '';
+    const d=r.data;
+    const matches=S.port.ships.map((s,i)=>({...s,i})).filter(v=>v.name===d.name&&
+      (!v.lock||v.lock==='unknown'||d.lock==='unknown'||v.lock===d.lock));
+    if(!matches.length)return '';
+    const exact=matches.filter(x=>x.level===d.level);
+    const picked=exact.length===1?exact[0].i:d.lock==='main'&&matches.length===1?matches[0].i:'';
+    const opts=[['','请核对同名舰'],...matches.map(x=>[x.i,'更新第 '+(x.i+1)+' 条 · Lv.'+x.level+(x.lock==='main'?' · 主力':x.trainCopy?' · 临时培养':'')])];
+    if(d.lock!=='main')opts.push([-1,'新增一艘同名舰']);
+    return select('read-ship-'+r.i,opts,picked,'匹配 '+d.name);
+  }
   function showScan(raw){
     let rows;
     try{rows=R.read(raw)}
@@ -122,7 +139,7 @@
       Object.entries(H.areas).map(([id,name])=>{
         const group=rows.map((v,i)=>({...v,i})).filter(x=>x.area===id);
         if(!group.length)return '';
-        return '<h3>'+name+'</h3>'+group.map(r=>`<label class="read-line check"><input type="checkbox" data-read="${r.i}" ${r.checked?'checked':''}><i>${ic('Check',14)}</i><span class="fill"><b>${esc(r.label)}</b><small>${esc([r.conflict?'读数冲突':'',r.hint,r.score<.84?'低置信度':''].filter(Boolean).join(' · '))}</small></span><strong>${esc(r.display)}</strong></label>`).join('');
+        return '<h3>'+name+'</h3>'+group.map(r=>`<label class="read-line check"><input type="checkbox" data-read="${r.i}" ${r.checked?'checked':''}><i>${ic('Check',14)}</i><span class="fill"><b>${esc(r.label)}</b><small>${esc([r.conflict?'读数冲突':'',r.hint,r.score<.84?'需要核对':''].filter(Boolean).join(' · '))}</small></span><strong>${esc(r.display)}</strong></label>${matchHull(r)}`).join('');
       }).join(''),act('profile','放弃','','btn secondary')+act('saveScan','保存','','btn primary'),true);
     estimate();
   }

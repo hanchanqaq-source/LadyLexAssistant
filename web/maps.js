@@ -31,6 +31,7 @@
       <div class="row">${act('pinMap',pin?'已收藏':'收藏','Star',pin?'link marked':'link')}${act('clearMap',done?'已通关':'标记通关','CircleCheck',done?'link positive':'link')}</div></div>`,
       `<div class="row spread detail-title"><h1>${m.code} <span>${esc(m.name)}</span></h1>
         ${m.code.startsWith('10-')?tag('手动开荒'):btn('data-edit="map" data-from="map"','加入出征','Plus','btn primary')}</div>
+      <div class="row gap wraprow">${act('mapTeam','按本图配队配装','Ship','link')}${act('editProgress',S.port.boss[m.code]!==undefined?'本图进度 '+S.port.boss[m.code]+'%':'更新本图进度','Pencil','link')}${S.port.suppressed.includes(m.code)?tag('已压制','green'):''}</div>
       <div class="statgrid mapmetrics">${tile('舰船基础经验',m.xp)}${tile('压制任务条件',m.suppress||'未收录')}${tile('战利品权重',m.weight||'未收录')}</div>
       ${note('压制是额外任务条件。带路请查路线图，权重也不能直接当成掉率。')}
       <div class="row spread">${link(ref,'查看路线图与带路条件')}${navButton('fleet','lineup','安排编队','Ship')}</div>
@@ -38,7 +39,7 @@
       <div class="details">${enemies}</div><h3>捞船与胜利条件</h3><div class="details">${drops}</div>
       <h3>我的路线笔记</h3><textarea id="map-note" maxlength="500" rows="3" aria-label="路线笔记" placeholder="记录带路、阵型和撤退节点，会自动保存在本机。">${esc(S.mapNotes[m.code]||'')}</textarea>`);
   }
-  renderers.atlas=()=>`<div class="split atlas">${panel(title('常规海域',tag(C.maps.length+' 张图')),`<div class="filtercol">${search('map-query',V.query,'搜关卡、海域或掉落舰船')}
+  renderers.atlas=()=>`${UI.mapStatus()}<div class="split atlas">${panel(title('常规海域',tag(C.maps.length+' 张图')),`<div class="filtercol">${search('map-query',V.query,'搜关卡、海域或掉落舰船')}
     ${select('map-chapter',[[0,'全部章节'],...C.chapters.map((n,i)=>[i+1,'第 '+(i+1)+' 章 · '+n])],V.mapChapter,'选择章节')}</div>
     <div id="maps-list" class="maplist">${matches()}</div>`,'mapselector')}<div id="map-detail">${mapDetail()}</div></div>`;
   on('input','#map-query',el=>{V.query=el.value.trim();$('maps-list').innerHTML=matches()});
@@ -57,7 +58,7 @@
   on('click','[data-chapter]',b=>{
     V.mapChapter=+b.dataset.chapter;V.query='';V.code=V.mapChapter+'-1';go('maps','atlas');
   });
-  action('clearMap',()=>{toggle(S.cleared,V.code);refresh()});
+  action('clearMap',()=>{toggle(S.cleared,V.code);PortReader.touch(S.port,'maps');refresh()});
   action('pinMap',()=>{toggle(S.pinned,V.code);refresh()});
   function shipResults(){
     if(!V.ship)return empty('输入舰名即可查常规图的掉落点与胜利要求。','Ship');

@@ -10,6 +10,19 @@ def plan(*items, **extra):
 
 
 class TestPlan(unittest.TestCase):
+    def test_bounded_rotation_expands_one_sortie_at_a_time(self):
+        base=dict(kind='map',code='8-5',nodes=2,count=5,fleet=2)
+        rotating=dict(fleets=[2,4],startAt=0,until=1798270030000)
+        series=compile_plan(plan(base,rotation=rotating))
+        self.assertEqual([x.options['选择编队'] for x in series],['第二编队','第四编队']*2+['第二编队'])
+        self.assertEqual([x.options['战斗指定次数'] for x in series],[1]*5)
+        for bad in [dict(rotating,fleets=a) for a in ([],[1,1],[2,2],[2,5],[True,2])]+[
+                dict(rotating,startAt=True),dict(rotating,startAt=1798270040000),dict(rotating,until=0),
+                dict(rotating,extra=True),{}]:
+            with self.assertRaises(ValueError):compile_plan(plan(base,rotation=bad))
+        for job in [dict(base,nodes=1),dict(base,code='1-4'),dict(base,code='5-5'),dict(kind='build')]:
+            with self.assertRaises(ValueError):compile_plan(plan(job,rotation=rotating))
+        with self.assertRaises(ValueError):compile_plan(plan(base,dict(kind='claim'),rotation=rotating))
     def test_optional_repair_budget_is_limited_to_decisive(self):
         for n in (0,1,12):
             self.assertIn('decisive',validate(plan({'kind':'decisive'},fastBudget=n)))

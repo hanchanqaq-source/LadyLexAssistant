@@ -175,6 +175,14 @@
     modal(win?'确认本轮任务':linked?'确认本机任务':android?'本机执行方案':'本轮计划',body,foot);
   }
   action('review',review);
+  UI.runRotation=plan=>{
+    if(V.busy||!plan?.rotation||plan.exitGame||!$('farm-consent')?.checked)return false;
+    if(win){close();request('run',{plan,confirmed:true});log();return true}
+    if(connected()&&android.startLocal(JSON.stringify({type:'run',confirmed:true,plan}))){
+      close();return true;
+    }
+    return false;
+  };
   action('runLocal',()=>{
     if(!connected())return review();
     if(!$('agree')?.checked)return toast('请先核对编队与风险提示');

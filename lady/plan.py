@@ -24,7 +24,7 @@ RULES = {
 
 
 def validate(plan):
-    if (type(plan) is not dict or set(plan)-{'fastBudget'} != {'items','exitGame'} or type(plan['exitGame']) is not bool
+    if (type(plan) is not dict or set(plan)-{'fastBudget','rotation'} != {'items','exitGame'} or type(plan['exitGame']) is not bool
             or type(plan['items']) is not list or not 1 <= len(plan['items']) <= len(RULES)):
         raise ValueError('请选择要执行的任务')
     result = {}
@@ -45,6 +45,18 @@ def validate(plan):
         result[kind] = chosen
     if 'fastBudget' in plan and ('decisive' not in result or type(plan['fastBudget']) is not int or not 0<=plan['fastBudget']<=12):
         raise ValueError('决战快修预算无效')
+    if 'rotation' in plan:
+        rotation=plan['rotation']
+        if type(rotation) is not dict or set(rotation)!={'fleets','startAt','until'}:
+            raise ValueError('轮换设置不完整')
+        fleets=rotation['fleets']
+        if (set(result)!={'map'} or plan['exitGame'] or result['map']['nodes']<2
+                or result['map']['code'].startswith('1-') or result['map']['code']=='5-5'
+                or type(fleets) is not list or not 1<=len(fleets)<=4
+                or not all(type(i) is int and 1<=i<=4 for i in fleets) or len(set(fleets))!=len(fleets)
+                or result['map']['fleet']!=fleets[0] or type(rotation['startAt']) is not int
+                or type(rotation['until']) is not int or not 0<=rotation['startAt']<rotation['until']<=8*10**12):
+            raise ValueError('请核对打捞轮换、时限与已选编队')
     return {k:result[k] for k in RULES if k in result}
 
 
@@ -118,6 +130,16 @@ def toggle(value):
 
 def compile_plan(plan):
     actions = validate(plan)
+    if 'rotation' in plan:
+        fleets=plan['rotation']['fleets']
+        jobs=[]
+        for index in range(actions['map']['count']):
+            team=fleets[index%len(fleets)]
+            one=dict(actions['map'],kind='map',fleet=team,count=1)
+            job,=compile_plan(dict(items=[one],exitGame=False))
+            job.label+=f' · 第 {team} 队 · 第 {index+1} 轮'
+            jobs.append(job)
+        return jobs
     jobs = []
     for kind, a in actions.items():
         label = LABELS[kind]

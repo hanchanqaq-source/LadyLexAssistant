@@ -35,6 +35,15 @@ public final class Check extends Instrumentation {
                 JSONObject plan=new JSONObject("{\"items\":[{\"kind\":\"map\",\"code\":\"3-4\",\"count\":2,\"nodes\":1,\"detour\":false,\"fleet\":1,\"formation\":\"单纵阵\"}],\"exitGame\":false}");
                 Jobs.Job j=Jobs.compile(getTargetContext(),plan).get(0);
                 if(j.pipe.getJSONObject("战斗次数").getInt("max_hit")!=2)throw new AssertionError("plan");
+                plan.getJSONArray("items").getJSONObject(0).put("nodes",2);
+                plan.put("rotation",new JSONObject("{\"fleets\":[1,3],\"startAt\":0,\"until\":1798260000000}"));
+                java.util.List<Jobs.Job> rotation=Jobs.compile(getTargetContext(),plan);
+                if(rotation.size()!=2||rotation.get(1).pipe.getJSONObject("战斗次数").getInt("max_hit")!=1||
+                    rotation.get(0).pipe.toString().equals(rotation.get(1).pipe.toString()))throw new AssertionError("rotation");
+                plan.getJSONObject("rotation").put("fleets",new org.json.JSONArray("[1,1]"));
+                boolean invalid=false;
+                try{Jobs.compile(getTargetContext(),plan);}catch(IllegalArgumentException expected){invalid=true;}
+                if(!invalid)throw new AssertionError("duplicate team");
                 String unit="{\"%s\":{\"recognition\":\"DirectHit\",\"action\":\"Click\",\"target\":[210,290,1,1],\"next\":[],\"post_delay\":0}}";
                 v.execute(new Jobs.Job("claim","自检点击",new JSONObject(String.format(unit,"自检点击"))));
                 if(inputs[0]!=1||stage[0]!=1)throw new AssertionError("callback "+inputs[0]+" "+stage[0]);
@@ -45,7 +54,14 @@ public final class Check extends Instrumentation {
                 answer.putString("checks","Chinese OCR, negative and positive offline preflight, map 3-4, synthetic tap, zero real inputs, repair budget");
             }
             try(Vision v=new Vision(getTargetContext(),null)){
-                if(v.scan(image).getJSONArray("lines").length()<5)throw new AssertionError("offline mode");
+                java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();
+                image.compress(Bitmap.CompressFormat.PNG,100,bytes);
+                Bitmap decoded=Pictures.decode(new java.io.ByteArrayInputStream(bytes.toByteArray()));
+                if(v.scan(decoded).getJSONArray("lines").length()<5)throw new AssertionError("offline mode");
+                decoded.recycle();
+                boolean rejected=false;
+                try{Pictures.decode(new java.io.ByteArrayInputStream(new byte[100]));}catch(java.io.IOException ok){rejected=true;}
+                if(!rejected)throw new AssertionError("accepted an invalid image");
             }
             try(Vision v=new Vision(getTargetContext(),stub,1)){
                 if(!v.port())throw new AssertionError("port");

@@ -44,7 +44,7 @@ public final class GameService extends AccessibilityService implements Main.Link
         if(!Main.verified(getPackageManager(),Main.GAME,Main.GAME_CERT))throw new IllegalStateException();
         final boolean read="scan".equals(type);
         if(read&&plan.length()!=0)throw new IllegalArgumentException();
-        final Session s=new Session(read,read?Collections.emptyList():Jobs.compile(this,plan),plan.optInt("fastBudget",0));
+        final Session s=new Session(read,read?Collections.emptyList():Jobs.compile(this,plan),plan.optInt("fastBudget",0),plan.optJSONObject("rotation"));
         current=s;
         worker.execute(s);
     }
@@ -144,6 +144,7 @@ public final class GameService extends AccessibilityService implements Main.Link
     private final class Session implements Runnable,Vision.Device {
         final boolean read;
         final int budget;
+        final long startAt,untilTime;
         final List<Jobs.Job> jobs;
         final AtomicBoolean manual=new AtomicBoolean();
         final long expires=now()+45*60000;
@@ -153,7 +154,14 @@ public final class GameService extends AccessibilityService implements Main.Link
         volatile String reason="";
         long lastFrame;
         int screenW,screenH;
-        Session(boolean read,List<Jobs.Job> jobs,int budget){this.read=read;this.jobs=jobs;this.budget=budget;}
+        Session(boolean read,List<Jobs.Job> jobs,int budget,JSONObject rotation){
+            this.read=read;this.jobs=jobs;this.budget=budget;
+            startAt=rotation==null?0:rotation.optLong("startAt");
+            untilTime=rotation==null?Long.MAX_VALUE:rotation.optLong("until");
+            long currentTime=System.currentTimeMillis();
+            if(rotation!=null&&(startAt>currentTime+900000L||untilTime<=currentTime||untilTime>currentTime+86400000L))
+                throw new IllegalArgumentException("休整或活动时限已失效");
+        }
         int window(){
             if(!running||current!=this||now()>=expires)return -1;
             int id=gameWindow(!read||Build.VERSION.SDK_INT<34);
@@ -266,8 +274,12 @@ public final class GameService extends AccessibilityService implements Main.Link
                 try(Vision v=new Vision(GameService.this,this,budget)){
                     if(read)collect(v,pages);
                     else{
+                        while(live()&&System.currentTimeMillis()<startAt){
+                            stage("等待短休整");SystemClock.sleep(600);
+                        }
                         for(Jobs.Job j:jobs){
                             if(!live()||!v.port()){stop("未确认母港，请登录并关闭弹窗后重新开始");return;}
+                            if(System.currentTimeMillis()>=untilTime){stop("已到活动截止时间，不再出征");return;}
                             v.execute(j);
                         }
                         stop("流程已结束，请按游戏结果核对");
