@@ -92,6 +92,22 @@ class Guard:
         if self.error:
             raise Abort(self.error)
 
+    def capture(self,frame=grab):
+        # A slow emulator may time out while streaming a frame. Only retry
+        # the read, with a fresh foreground check. Never replay a gesture.
+        for attempt in range(2):
+            self.ensure()
+            self.check()
+            try:
+                img=frame()
+            except subprocess.TimeoutExpired as exc:
+                if attempt:
+                    raise Abort('连续两次读屏超时，已停止，请检查模拟器') from exc
+                continue
+            self.check()
+            self.ensure()
+            return img
+
     def send(self,mode,*points):
         try:
             self.ensure()
@@ -135,9 +151,7 @@ class Controller(CustomController):
 
     def screencap(self):
         try:
-            self.guard.ensure()
-            self.guard.check()
-            img = self.frame()
+            img = self.guard.capture(self.frame)
             size = (img.shape[1],img.shape[0])
             if self.guard.size and self.guard.size != size:
                 raise Abort('画面尺寸发生变化，已暂停')
@@ -263,10 +277,7 @@ def scan_frame(tasker,image):
 
 def guarded_io(tasker,guard):
     def read():
-        guard.ensure()
-        guard.check()
-        image=grab()
-        guard.check()
+        image=guard.capture(grab)
         size=(image.shape[1],image.shape[0])
         if guard.size and guard.size!=size:
             raise Abort('画面尺寸发生变化，已停止')
@@ -304,9 +315,7 @@ def tour(emit):
 def scan():
     guard=Guard()
     tasker=connect(guard)
-    guard.check()
-    frame=grab()
-    guard.check()
+    frame=guard.capture(grab)
     result=scan_frame(tasker,frame)
     guard.check()
     return result

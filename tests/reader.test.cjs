@@ -6,6 +6,27 @@ const R=PortReader,H=Harbor,L=Lex
 const time=Date.parse('2026-12-27T17:00:00+08:00')
 const frame=(...rows)=>({width:1280,height:720,lines:rows.map(([text,x=10,y=0,w=100,score=.98])=>({text,box:[x,y,w,30],score}))})
 const review=(s,x)=>R.merge(s,R.read(x).filter(row=>row.checked),time)
+test('a stale quest list immediately after Monday reset needs review, event tasks remain usable',()=>{
+  const s=L.create(),before=Date.parse('2026-12-28T02:59:00+08:00'),after=before+120000
+  const pg=frame(['[远征]大成功！',330,95],['任务目标:获得3次远征大成功',330,153,290],['任务完成度:',985,107],['66%',1098,104,54],
+    ['大获全胜',330,274],['任务目标:舰队出征,获得20场战斗胜利(任意关卡)',330,333,423],['任务完成度:',985,288],['85%',1098,285,54],
+    ['食材全带走',330,457],['任务目标:进行25次远征',330,511,250],['任务完成度:',985,465],['40%',1098,465,54])
+  const old=R.audit(s,pg,before).rows
+  assert.deepEqual(old.filter(r=>r.checked).map(r=>r.key).sort(),['d_great','w_wins','x_expedition'])
+  const saved=R.merge(s,old,before)
+  assert.throws(()=>R.merge(s,old,after),/刷新/)
+  const rows=R.audit(saved,pg,after).rows
+  assert.deepEqual(rows.filter(r=>r.checked).map(r=>r.key),['x_expedition'])
+  assert.match(rows.find(r=>r.key==='d_great').hint,/刷新/)
+  const fresh=R.audit(saved,frame(['大获全胜',330,95],['任务目标:舰队出征,获得20场战斗胜利(任意关卡)',330,153,423],
+    ['任务完成度:',985,108],['0%',1098,105,54]),after)
+  assert.ok(fresh.rows.find(r=>r.key==='w_wins').checked)
+  L.set(saved,'d_first',1,before);L.set(saved,'d_wins',10,before)
+  const restarted=R.audit(saved,frame(['击退敌军舰队',330,95],['任务目标:舰队出征,获得一次胜利',330,153,270],['领取奖励',1054,204],
+    ['击退敌军舰队10次',330,274],['任务目标:舰队出征,获得10次战斗胜利',330,333,343],['任务完成度:',985,288],['0%',1098,285,54]),after)
+  assert.deepEqual(restarted.rows.filter(r=>r.checked).map(r=>r.key).sort(),['d_first','d_wins'])
+  assert.ok(R.audit(saved,pg,after+24*3600000).rows.find(r=>r.key==='w_wins').checked)
+})
 const rosterPage=(...entries)=>{
   const page=frame(['选择舰船',144,12],['快速编队',1115,210],['船坞容量',1001,23],['67/100',1132,22],['排列顺序',1119,335],['显示切换',1120,110],['全部舰船',1105,135])
   const word=(text,score=.98)=>({text,score})

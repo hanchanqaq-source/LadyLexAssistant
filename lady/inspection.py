@@ -9,13 +9,14 @@ STOP=re.compile(RULE['stop'])
 STOCK=re.compile(RULE['stock'])
 RATIO=re.compile(RULE['ratio'])
 RIGHT=re.compile(RULE['right'])
+FOOTER=re.compile(RULE['battleFooter'])
 
 
 class TourPaused(ValueError):
     pass
 
 
-def _rows(frame):
+def _rows(frame,kind=''):
     w,h=frame['width'],frame['height']
     if h<640 or h>4320 or abs(w/h-16/9)>.018 or not 3<=len(frame['lines'])<=180:
         raise TourPaused('请以 16:9 横屏打开母港，关闭遮挡后重试')
@@ -23,8 +24,13 @@ def _rows(frame):
     for r in frame['lines']:
         t=r['text']
         x,y,a,b=r['box']
-        if (STOP.search(t) or len(t)>86 or not 0<=r['score']<=1 or
+        if (len(t)>86 or not 0<=r['score']<=1 or
                 min(x,y)<0 or min(a,b)<=0 or x+a>w or y+b>h):
+            raise TourPaused('画面变化或出现弹窗，已停止检查')
+        if STOP.search(t):
+            if (kind=='battle' and 15<x*1920/w<105 and 956<y*1080/h<1032
+                    and r['score']>=.86 and FOOTER.fullmatch(t)):
+                continue
             raise TourPaused('画面变化或出现弹窗，已停止检查')
         out.append((t,x*1920/w,y*1080/h,r))
     return out
@@ -72,7 +78,7 @@ def action(name,frame):
         return None
     kind,*pts=RULE['steps'][name]
     try:
-        if not _match(_rows(frame),kind):
+        if not _match(_rows(frame,kind),kind):
             return None
     except TourPaused:
         return None
@@ -84,7 +90,7 @@ def action(name,frame):
 
 
 def cleaned(kind,frame):
-    rows=_rows(frame)
+    rows=_rows(frame,kind)
     if not _match(rows,{'quests':'tasks'}.get(kind,kind)):
         raise TourPaused('未确认当前页面，已停止检查')
     lines=[]

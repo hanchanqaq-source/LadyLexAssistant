@@ -11,13 +11,14 @@ import org.json.JSONObject;
 /** Only the fixed inspection route can use these gestures. The WebView cannot supply coordinates. */
 final class Inspection {
     private final JSONObject rules;
-    private final Pattern stop,stock,ratio,right;
+    private final Pattern stop,stock,ratio,right,battleFooter;
     Inspection(Context context)throws Exception{
         rules=new JSONObject(Vision.read(context.getAssets().open("inspection.json")));
         stop=Pattern.compile(rules.getString("stop"));
         stock=Pattern.compile(rules.getString("stock"));
         ratio=Pattern.compile(rules.getString("ratio"));
         right=Pattern.compile(rules.getString("right"));
+        battleFooter=Pattern.compile(rules.getString("battleFooter"));
     }
     static class Line {
         final String text;
@@ -32,7 +33,7 @@ final class Inspection {
             x=a*1920.0/w;y=b*1080.0/h;
         }
     }
-    private List<Line> rows(JSONObject p)throws Exception{
+    private List<Line> rows(JSONObject p,String kind)throws Exception{
         int w=p.getInt("width"),h=p.getInt("height");
         JSONArray data=p.getJSONArray("lines");
         if(h<640||h>4320||Math.abs((double)w/h-16.0/9)>.018||data.length()<3||data.length()>180)
@@ -40,7 +41,11 @@ final class Inspection {
         List<Line> out=new ArrayList<>();
         for(int i=0;i<data.length();i++){
             Line r=new Line(data.getJSONObject(i),w,h);
-            if(stop.matcher(r.text).find())throw new IllegalArgumentException("画面变化或出现弹窗，已停止检查");
+            if(stop.matcher(r.text).find()){
+                if(kind.equals("battle")&&r.x>15&&r.x<105&&r.y>956&&r.y<1032&&r.score>=.86&&
+                    battleFooter.matcher(r.text).matches())continue;
+                throw new IllegalArgumentException("画面变化或出现弹窗，已停止检查");
+            }
             out.add(r);
         }
         return out;
@@ -108,7 +113,7 @@ final class Inspection {
     int[] action(String name,JSONObject p)throws Exception{
         JSONArray spec=rules.getJSONObject("steps").optJSONArray(name);
         if(spec==null)return null;
-        try{if(!match(rows(p),spec.getString(0)))return null;}
+        try{String kind=spec.getString(0);if(!match(rows(p,kind),kind))return null;}
         catch(IllegalArgumentException ex){return null;}
         int[] command=new int[spec.length()-1];
         for(int i=0;i<command.length;i++){
@@ -118,7 +123,7 @@ final class Inspection {
         return command;
     }
     JSONObject cleaned(String kind,JSONObject p)throws Exception{
-        List<Line> list=rows(p);
+        List<Line> list=rows(p,kind);
         if(!match(list,kind.equals("quests")?"tasks":kind))throw new IllegalStateException("未确认目标页面，已停止检查");
         JSONArray lines=new JSONArray();
         for(Line r:list){

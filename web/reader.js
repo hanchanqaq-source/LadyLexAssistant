@@ -478,6 +478,22 @@ window.PortReader=(function(C,G,L,H){
     report.hunts=[1,2].map(n=>[L.task(s,'d_enemy'+n,now).enemy,n]).filter(([enemy])=>enemy);
     report.rows=read(raw,report);
     delete report.hunts;
+    // An open client can still return yesterday's cards just after the reset.
+    // Keep event observations and all non-quest readings independent.
+    const at=+new Date(now),clock=L.clock(at),previous=at-3600000;
+    const stale=new Set();
+    if(clock.hour===3){
+      const restarted=new Set();
+      for(const row of report.rows){
+        if(row.kind!=='task'||!/^([dw])_/.test(row.key)||!row.checked)continue;
+        const {key,data}=row,n=data?.n??data;
+        if(L.progressKey(key,previous)===L.progressKey(key,at))continue;
+        if(n<L.get(s,key,previous))restarted.add(key[0]);
+        if(n>0&&!L.questState(s,key,at).known&&L.get(s,key,previous)===n
+          &&(!data?.enemy||L.task(s,key,previous).enemy===data.enemy))stale.add(key[0]);
+      }
+      for(const key of restarted)stale.delete(key);
+    }
     for(const row of report.rows){
       const {kind,key,data}=row;
       let last,next=data,guard=false;
@@ -497,6 +513,11 @@ window.PortReader=(function(C,G,L,H){
         case 'disks':last=p.disks;break;
         case 'current':last=p.currentMap;break;
         case 'task':{
+          row.period=L.progressKey(key,now);
+          if(stale.has(key[0])){
+            row.checked=false;
+            row.hint='与刷新前的任务相同，请回港更新后核对';
+          }
           const prior=L.task(s,key,now).enemy;
           if(data?.enemy&&prior&&prior!==data.enemy){
             row.checked=false;row.hint='已选'+prior+'，目标不同，请核对任务奖励';
@@ -530,7 +551,8 @@ window.PortReader=(function(C,G,L,H){
     const v=L.restore(L.backup(s));v.exitGame=s.exitGame;v.port.lootEnd=s.port.lootEnd;
     const p=v.port,used=new Set();
     const changedShips=new Set();
-    for(const {kind,key,data:d,id,area,match} of rows){
+    for(const {kind,key,data:d,id,area,match,period} of rows){
+      if(kind==='task'&&period&&period!==L.progressKey(key,now))throw Error('任务已经刷新，请重新识别任务页');
       if(used.has(id))throw Error('同一项有不同读数，请只保留正确的一条');
       used.add(id);
       touch(p,area,now,kind==='ship'?'ship|'+d.name:id);

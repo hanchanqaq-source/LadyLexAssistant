@@ -39,6 +39,19 @@ EVENT=quests('限时任务',False)
 
 
 class InspectionTests(unittest.TestCase):
+    def test_campaign_footer_is_only_an_explanation_on_confirmed_battle_page(self):
+        line='战役中获得B胜及以上结算评分将消耗战役挑战次数以及获得奖励'
+        self.assertEqual(action('backFromBattle',extend(BATTLE,(line,52,988))),('tap',61,57))
+        self.assertIsNone(action('backFromBattle',extend(BATTLE,(line,319,550))))
+        for prefix in ('当日','当'):
+            warning=prefix+'连续消耗七次战役挑战次数都没有获得核心时，第八次挑战成功必定获得一个改造核心'
+            page=extend(BATTLE,(warning,52,988))
+            self.assertEqual(action('backFromBattle',page),('tap',61,57))
+            self.assertNotIn(warning,str(cleaned('battle',page)))
+            self.assertIsNone(action('resources',extend(PORT,(warning,52,988))))
+            self.assertIsNone(action('backFromBattle',extend(page,('消耗钻石',300,620))))
+            for msg,x,y in [(warning,52,440),(warning,471,986),('消耗资源',52,988),(warning+'确认',52,988)]:
+                self.assertIsNone(action('backFromBattle',extend(BATTLE,(msg,x,y))))
     def test_fixed_route_and_compact_review_pages(self):
         frames=[PORT,STOCK,PORT,FIRST,DAY,DAY,WEEK,WEEK,EVENT,PORT,SEA,BATTLE,PORT]
         calls=[]

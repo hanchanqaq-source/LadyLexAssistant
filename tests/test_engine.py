@@ -17,6 +17,35 @@ if MAA:
 
 @unittest.skipUnless(MAA, 'Use embedded Python to test the native engine')
 class EngineTest(unittest.TestCase):
+    def test_one_screenshot_retry_rechecks_game_and_never_repeats_input(self):
+        events=[]
+        good=np.full((720,1280,3),78,dtype=np.uint8)
+        def slow():
+            events.append('read')
+            if events.count('read')==1:raise subprocess.TimeoutExpired('screencap',7)
+            return good
+        guard=Guard(check=lambda:events.append('check'),send=lambda *a:self.fail('unexpected input'))
+        screen=Controller(guard,frame=slow)
+        self.assertIs(screen.screencap(),good)
+        self.assertEqual(events.count('read'),2)
+        self.assertIn('check',events[2:events.index('read',2)])
+        self.assertIsNone(guard.error)
+        self.assertEqual(guard.inputs,0)
+        events.clear()
+        def drift():
+            if events:raise Abort('已离开游戏')
+        guard=Guard(check=drift)
+        self.assertFalse(Controller(guard,frame=slow).screencap().any())
+        self.assertEqual(events.count('read'),1)
+        self.assertTrue(guard.error)
+        events.clear()
+        def unavailable():
+            events.append('read')
+            raise subprocess.TimeoutExpired('screencap',7)
+        guard=Guard(check=lambda:None)
+        self.assertFalse(Controller(guard,frame=unavailable).screencap().any())
+        self.assertEqual(len(events),2)
+        self.assertTrue(guard.error)
     def test_extended_wait_is_bounded_by_session_and_event(self):
         from lady.engine import check_rotation
         g=Guard(check=lambda:None,session_minutes=120)

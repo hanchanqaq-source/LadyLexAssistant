@@ -8,6 +8,7 @@ import android.webkit.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import org.json.JSONObject;
+import org.json.JSONArray;
 import java.util.Arrays;
 
 /** Synthetic tests run without an activity, accessibility service or connection to a game. */
@@ -43,6 +44,19 @@ public final class Check extends Instrumentation {
         }
         if(i.action("scroll",p)[4]!=957||i.action("events",p)[0]!=1342||
             i.cleaned("quests",p).getJSONArray("lines").length()!=12)throw new AssertionError("tour tasks");
+        p=new JSONObject().put("width",1920).put("height",1080).put("lines",new JSONArray());
+        j=0;
+        for(String t:new String[]{"出征","演习","远征","战役","决战"})hit(p,t,300+248*j++,20);
+        hit(p,"重置",1706,130);
+        j=0;
+        for(String t:new String[]{"驱逐","巡洋","战列","航母","潜艇"}){
+            hit(p,t+"改造核心",182+366*j,822);hit(p,"5/8",317+368*j++,900);
+        }
+        hit(p,"当连续消耗七次战役挑战次数都没有获得核心时，第八次挑战成功必定获得一个改造核心",52,988);
+        if(i.action("backFromBattle",p)==null||i.cleaned("battle",p).toString().contains("消耗"))
+            throw new AssertionError("battle explanation");
+        hit(p,"消耗资源",52,988);
+        if(i.action("backFromBattle",p)!=null)throw new AssertionError("battle blocked");
     }
     private void checkShipCards()throws Exception{
         JSONObject page=new JSONObject("{\"width\":1920,\"height\":1080,\"lines\":[]}");
