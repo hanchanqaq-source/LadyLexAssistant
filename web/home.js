@@ -1,0 +1,192 @@
+'use strict';
+(function(){
+  const {L,G,C,S,V,$,win,android,esc,ic,btn,act,tag,badge,note,empty,title,panel,fmt,duration,bar,link,opts,select,field,num,val,fromNum,search,check,segment,tile,renderers,on,action,toast,save,toggle,close,modal,go,navButton,header,subnav,dock,draw,refresh,listen}=UI;
+
+  const color={expedition:'blue',exercise:'purple',battle:'orange',build:'green',map:'blue',decisive:'orange',repair:'teal',claim:'rose'};
+  function describe(k){
+    const a=S.config[k];
+    const n='第 '+a.fleet+' 编队 · '+a.formation;
+    switch(k){
+      case 'expedition':return '收取已完成的远征，按原配置续派';
+      case 'exercise':return G.slots[L.clock().slot]+'场 · '+n+' · 不刷新';
+      case 'battle':return a.core+'核心 · '+(a.hard?'困难':'普通')+' · '+a.count+' 次';
+      case 'build':return '30 / 30 / 60 / 30 · '+a.count+' 次';
+      case 'map':return a.code+' · '+n+' · '+a.nodes+' 战斗节点 · '+a.count+' 次';
+      case 'decisive':return a.stage+' '+G.stages[+a.stage[1]-1]+' · '+a.count+' 次'+(a.kearsarge?' · 奇尔沙治':'');
+      case 'repair':return '空闲船坞全部入浴';
+      case 'claim':return '最后收取可领取的任务奖励';
+    }
+  }
+  UI.describe=describe;
+  function entry(k){
+    const [name,icon]=G.operations[k],yes=S.selected.includes(k);
+    return `<div class="job ${yes?'picked':''}">
+      <label class="jobcontrol">
+        ${badge(icon,color[k])}<span class="jobdesc"><b>${name}</b><small>${esc(describe(k))}</small></span>
+        <span class="check"><input type="checkbox" data-pick="${k}" aria-label="选择${name}" ${yes?'checked':''}><i>${ic('Check',14)}</i></span>
+      </label>
+      ${btn('data-edit="'+k+'"','',Object.keys(S.config[k]).length?'SlidersHorizontal':'ChevronRight','iconbtn','设置'+name)}</div>`;
+  }
+  const brief=(t)=>`<button class="brief" data-counter="${t.id}"><span>${esc(t.goal||t.title)}</span><span class="fill">${bar(L.get(S,t.id),t.max)}</span><b>${L.get(S,t.id)}<i> / ${t.max}</i></b></button>`;
+  function schedule(){
+    const c=L.clock();
+    return panel(title('演习时段',tag('北京时间')),`<div class="rounds">${G.slots.map((label,i)=>{
+      const n=L.get(S,'slot'+i);
+      return `<button class="round ${i===c.slot?'now':''}" data-counter="slot${i}">
+        ${ic(['Sunrise','Sun','Moon'][i],20)}<strong>${label}</strong><small>${['00–12 时','12–18 时','18–24 时'][i]}</small>
+        <span>${n===5?'已完成':n?n+' / 5':i<c.slot?'时段已过':i===c.slot?'本轮 · 5 人':'待刷新'}</span>
+      </button>`}).join('')}</div><p class="muted tail">${ic('Clock3',15)}<span>下次刷新还有 <b id="next-time">${duration(c.until)}</b></span></p>`);
+  }
+  function seasonal(){
+    const rows=L.events();
+    if(!rows.length)return panel(title('限时活动',navButton('ops','events','活动页')),note('本地日历暂无进行中的限时任务。请查看最新公告。')+link('官网','查看官网'));
+    return panel(title('圣诞节限时任务',navButton('ops','events','详情')),`<div class="row gap"><span class="caption">${ic('CalendarDays',15)} 12 月 31 日 24 时结束</span>${tag('战利品 × 37','gold')}</div>
+      <div class="briefs">${rows.map(brief).join('')}</div>`,'holiday');
+  }
+  renderers.today=()=>{
+    const c=L.clock(),d=L.summary(S,G.daily),w=L.summary(S,G.weekly);
+    const hello=c.hour<5?'夜深了':c.hour<11?'早上好':c.hour<14?'中午好':c.hour<18?'下午好':'晚上好';
+    const launch=win&&V.device.state==='front'?act('check','识别母港','ScanLine','btn hero-main'):win||android?act('open','打开游戏','Play','btn hero-main'):act('record','登记进度','Plus','btn hero-main');
+    const groups=L.list.filter(k=>!['map','decisive'].includes(k)||S.selected.includes(k));
+    return `<div class="hero">
+      <div class="herodata">
+        <div class="date">${ic('CalendarDays',16)} ${c.month} 月 ${c.dom} 日 <span></span> 星期${c.weekday}</div>
+        <h1>${hello}，提督</h1>
+        <div class="hero-progress"><button data-progress="daily">日常 <b>${d.done}</b> / ${d.all} ${ic('ChevronRight',15)}</button><span></span><button data-progress="weekly">周常 <b>${w.done}</b> / ${w.all} ${ic('ChevronRight',15)}</button></div>
+        <div class="hero-actions">${launch}${win||android?act('record','登记进度','Plus','btn glass'):navButton('ops','events','限时活动','Flag','btn glass')}</div>
+      </div>
+      <div class="signature">CV–2 &nbsp; / &nbsp; LEXINGTON</div>
+    </div>
+    <div class="dashboard">
+      <div>${panel(`<div class="tasks-head">${subnav()}${act('presets','常用方案','Layers','link')}</div>`,
+      `<div class="joblist">${groups.map(entry).join('')}</div>
+        <div class="row spread jobbottom">${btn('data-go="maps/atlas"','添加推图','Plus','link')}${btn('data-go="ops/decisive"','添加决战','Plus','link')}<span class="fill"></span>${act('clearSelection','清空选择','','link subdued')}</div>`,'jobs')}
+        ${panel(title('手动检查',navButton('home','quests','全部任务')),`<div class="quickchecks">${['sign','d_cook','d_develop','d_enhance','friend','shop'].map(id=>brief(L.task(S,id))).join('')}</div>`)}
+      </div>
+      <aside>${schedule()}${seasonal()}${panel(title('执行记录',act('log','查看','ChevronRight','link')),`<p class="muted">${esc(V.last||S.runs[0]||'尚未执行任务')}</p>`)}</aside>
+    </div>`;
+  };
+  on('change','[data-pick]',el=>{
+    if(V.busy==='run'){el.checked=!el.checked;toast('执行期间无法修改这一轮');return}
+    toggle(S.selected,el.dataset.pick);refresh();
+  });
+  on('change','[data-exit]',el=>{S.exitGame=el.checked;dock()});
+  on('click','[data-progress]',el=>{V.period=el.dataset.progress;go('home','quests')});
+  action('clearSelection',()=>{S.selected=[];S.exitGame=false;refresh()});
+  action('presets',()=>modal('常用日常方案',[
+    ['轻量收菜','收发远征、领取奖励'],['常规日常','远征、演习、战役、修理、领奖'],['只做演习','当前时段的舰队演习'],['只收远征','收发一轮后停止']
+  ].map(([name,desc],i)=>`<button class="menurow" data-presetdaily="${i}"><span><b>${name}</b><small>${desc}</small></span>${ic('ChevronRight')}</button>`).join('')+note('只会更改勾选项，沿用各项设置。不会立即开始执行。')));
+  on('click','[data-presetdaily]',b=>{
+    S.selected=['expedition claim','expedition exercise battle repair claim','exercise','expedition'][+b.dataset.presetdaily].split(' ');
+    S.exitGame=false;close();refresh();
+  });
+  function config(k,from){
+    if(V.busy==='run')return toast('执行中，请先停止');
+    V.edit=k;V.from=from;
+    const a={...S.config[k]};
+    if(from==='map')a.code=V.code;
+    if(from==='decisive'&&['E4','E5','E6'].includes(V.chestStage))a.stage=V.chestStage;
+    const [name,icon,about]=G.operations[k];
+    let fields='';
+    if(k==='map')fields+=field('常规海域',select('op-code',C.maps.filter(m=>!m.code.startsWith('10-')).map(m=>[m.code,m.code+' '+m.name]),a.code,'海域'),'span2');
+    if(k==='battle')fields+=field('战役与核心',select('op-core',Object.entries(G.cores).map(([k,n])=>[k,k+' · '+n]),a.core,'战役核心'),'span2');
+    if(k==='decisive')fields+=field('重打关卡',select('op-stage',[4,5,6].map(n=>['E'+n,'E'+n+' · '+G.stages[n-1]]),a.stage,'关卡'),'span2');
+    if(a.fleet)fields+=field('出战编队',select('op-fleet',[1,2,3,4].map(n=>[n,'第 '+n+' 编队']),a.fleet,'编队'));
+    if(a.formation)fields+=field('阵型',select('op-formation',G.formations,a.formation,'阵型'));
+    if(a.nodes)fields+=field('战斗节点数',select('op-nodes',[1,2,3,4,5,6],a.nodes,'战斗节点数'));
+    if(a.count)fields+=field('重复次数 · 最多 '+L.maxCount[k],num('op-count',a.count,L.maxCount[k],1,'次数'));
+    if('hard' in a)fields+=check('id="op-hard"',a.hard,'困难难度','span2');
+    if('detour' in a)fields+=check('id="op-detour"',a.detour,'末节点前优先迂回，失败不重开','span2');
+    if('kearsarge' in a)fields+=check('id="op-kearsarge"',a.kearsarge,'使用奇尔沙治','span2');
+    modal(name+'设置',`<div class="callout">${badge(icon,color[k])}<p>${esc(about)}</p></div>${fields?'<div class="formgrid">'+fields+'</div>':''}
+      ${k==='map'?note('节点数只计算可能进入战斗的节点。1 表示只打第一战，带路、船型和练度须在游戏中确认。'):''}
+      ${k==='decisive'?note('决战有独立的修理、招募和出战规则。初次通关请手动进行。','TriangleAlert','warm'):''}`,
+      act('close','取消','','btn secondary')+act('saveConfig','保存并勾选','Check','btn primary'));
+  }
+  UI.config=config;
+  on('click','[data-edit]',b=>config(b.dataset.edit,b.dataset.from));
+  action('saveConfig',()=>{
+    const k=V.edit,a={};
+    for(const [key,v] of Object.entries(S.config[k])){
+      const id='op-'+key;
+      a[key]=typeof v==='boolean'?$(id).checked:typeof v==='number'?($(id).tagName==='SELECT'?+val(id):fromNum(id)):val(id);
+    }
+    L.validateConfig(k,a);S.config[k]=a;
+    if(!S.selected.includes(k))S.selected.push(k);
+    if(k==='map')V.code=a.code;
+    close();refresh();toast('已勾选'+G.operations[k][0]);
+  });
+
+  function quest(t){
+    const q=L.task(S,t.id),n=L.get(S,t.id),full=n===q.max;
+    let handler='';
+    if(q.random){
+      handler=select('enemy-'+q.id,[['','选舰种'],...Object.keys(G.targets)],q.enemy||'','随机目标');
+      if(q.enemy)handler+=btn('data-find-enemy="'+q.enemy+'"','找图','Search','link');
+    }else if(q.id.startsWith('w_')&&/^\d+$/.test(q.id.slice(2))){
+      handler=btn('data-chapter="'+q.id.slice(2)+'"','选图','Map','link');
+    }else if(q.id==='battle'){handler=btn('data-edit="battle"','选战役','Shield','link')}
+    const locked=!L.ready(S,q);
+    const hint=(locked?'先完成「'+L.task(S,q.prev).title+'」':q.hint);
+    return `<div class="quest ${full?'completed':''}">
+      ${btn('data-complete="'+q.id+'" aria-pressed="'+full+'"','',full?'CircleCheck':'Circle','iconbtn completion',full?'取消完成':'标为完成')}
+      <div class="fill"><b>${esc(q.title)}</b>${hint?'<small>'+esc(hint)+'</small>':''}</div>
+      <div class="row questopts">${handler}</div>
+      <button class="count" data-counter="${q.id}">${n} / ${q.random&&!q.enemy?'—':q.max}</button>
+      ${btn('data-inc="'+q.id+'"','','Plus','iconbtn plus','增加一次')}</div>`;
+  }
+  renderers.quests=()=>{
+    if(V.period==='events'&&!L.events().length)V.period='daily';
+    const periods={daily:'每日',weekly:'每周',extra:'港区检查',...(L.events().length?{events:'限时'}:{})};
+    const rows=V.period==='events'?L.events():G[V.period];
+    const result=L.summary(S,rows);
+    const info={daily:'每日 03:00 刷新。随机讨伐要按游戏实际发放的舰种选择，前置任务完成后再开始计下一环。',
+      weekly:'周一 03:00 刷新。先完成 20 胜、击沉 60 艘，再按章节顺序做终点旗舰。演习、远征等六项需先完成相应日常，按游戏进度校准。',
+      extra:'演习于 00、12、18 时换对手，战役零点刷新，好友经验按日常时间记录。磁盘兑换于周一零点刷新。',events:'限时任务与日常独立，只有「登记进度」会同步更新同类目标。'};
+    return panel(title('任务清单',act('record','登记进度','Plus','btn primary'),'记录保存在本机，不读取游戏账号。'),
+      `<div class="row spread filters">${segment('period',periods,V.period)}${tag(result.done+' / '+result.all+' 项完成','blue')}</div>
+      ${note(info[V.period])}<div class="quests">${rows.map(quest).join('')}</div>
+      <div class="row spread tail">${link('任务','任务与刷新规则')}${link('新手','演习规则')}</div>`);
+  };
+  on('click','[data-period]',b=>{V.period=b.dataset.period;draw()});
+  on('change','select[id^="enemy-"]',el=>{L.chooseEnemy(S,el.id.slice(6),el.value);refresh()});
+  function allow(id){
+    const q=L.task(S,id);
+    if(q.random&&!q.enemy){toast('请先按游戏任务选择舰种');return false}
+    return true;
+  }
+  on('click','[data-complete]',b=>{const id=b.dataset.complete;if(allow(id)){L.set(S,id,L.done(S,id)?0:L.task(S,id).max);refresh()}});
+  on('click','[data-inc]',b=>{const id=b.dataset.inc;if(allow(id)){L.set(S,id,L.get(S,id)+1);refresh()}});
+  on('click','[data-counter]',b=>{
+    const id=b.dataset.counter;if(!allow(id))return;
+    const q=L.task(S,id);V.counter=id;
+    modal(q.title,field((q.goal||'当前进度')+' · 最多 '+q.max,num('new-count',L.get(S,id),q.max,0,q.title))+note('只校准这一项。若要同步记录同类日常和活动，请用「登记进度」。'),
+      act('counterFull','全部完成','CheckCheck','btn secondary')+act('counterSave','保存进度','Save','btn primary'));
+  });
+  function countSave(full){const id=V.counter;L.set(S,id,full?L.task(S,id).max:fromNum('new-count'));close();refresh()}
+  action('counterFull',()=>countSave(true));action('counterSave',()=>countSave(false));
+  action('record',()=>{
+    const list=[['win','出征胜利'],['boss','终点胜利'],['exerciseWin','演习胜利'],['exercise','参加演习（未胜）'],['expedition','完成远征'],['great','远征大成功'],['battle','历史战役'],['build','建造舰船'],['develop','开发装备'],['enhance','强化舰船'],['repair','修理'],['supply','补给'],['cook','制作料理'],['sink','击沉任意敌舰'],
+      ...Object.keys(G.targets).map(n=>['kill'+n,'击沉'+n]),...C.chapters.map((n,i)=>['flag'+(i+1),'第 '+(i+1)+' 章 · 终点胜利且击沉旗舰'])];
+    modal('登记实际进度',field('刚完成了什么',select('record-what',list,'win','完成事项'))+
+      field('本次增加',num('record-num',1,500,1,'完成数量'))+
+      note('按本轮已开放的目标一起记。远征大成功包含远征次数，演习胜利包含当期场数，指定舰种包含总击沉数。任务刚解锁时请分批登记。'),
+      act('close','取消','','btn secondary')+act('recordSave','登记','Check','btn primary'));
+  });
+  action('recordSave',()=>{
+    const changed=L.record(S,val('record-what'),fromNum('record-num'));
+    close();refresh();toast(changed.length?'已同步 '+changed.length+' 项进度':'该目标尚未解锁，或已经完成');
+  });
+  renderers.expeditions=()=>{
+    const rows=L.expeditions(V.minutes,V.resource);
+    return panel(title('远征推荐',link('远征','资料来源'),'按每小时的基础收入排序，未计大成功、加成和空等。选择后请在游戏里配置远征。'),
+      `<div class="row filters">${field('最晚多久收一次',select('ex-time',[15,30,60,90,120,180,240,360,480,720,1440].map(n=>[n,duration(n)]),V.minutes,'可用时间'))}
+        ${field('优先资源',select('ex-type',L.resources,V.resource,'资源'))}</div>
+        <div class="cardgrid">${rows.map(r=>`<article class="card"><div class="row spread"><b>${esc(r.id+' '+r.name)}</b>${tag(r.rate+' / 小时','blue')}</div>
+        <p>${duration(r.minutes)} · 旗舰等级 ≥ ${r.level}</p><p>${esc(r.team||'无指定舰种')}</p>
+        <div class="row gap wraprow">${r.values.map((v,i)=>v?tag(L.resources[i]+' '+v,L.resources[i]===V.resource?'green':''):'').join('')}</div></article>`).join('')||empty('没有符合时长和资源的远征，试试放宽时间。')}</div>`);
+  };
+  on('change','#ex-time',el=>{V.minutes=+el.value;draw()});
+  on('change','#ex-type',el=>{V.resource=el.value;draw()});
+
+})();

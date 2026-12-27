@@ -1,0 +1,210 @@
+'use strict';
+window.Lex = (function(C,G){
+  const own=(obj,key)=>Object.prototype.hasOwnProperty.call(obj,key);
+  const uniq=a=>Array.from(new Set(a));
+  const norm=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/[\s·“”"'‘’－\-._]/g,'');
+  const matching=(text,q)=>norm(text).includes(norm(q));
+  const bounded=(v,hi=999999)=>Math.min(hi,Math.max(0,Math.floor(Number(v)||0)));
+  const hr=3600000;
+  const ymd=t=>new Date(t).toISOString().slice(0,10);
+  const monday=t=>ymd(t-((new Date(t).getUTCDay()+6)%7)*24*hr);
+  const clock=(now=Date.now())=>{
+    const t=+new Date(now)+8*hr, d=new Date(t),hour=d.getUTCHours(), slot=hour<12?0:hour<18?1:2;
+    return {t,hour,slot,date:ymd(t),day:ymd(t-3*hr),week:monday(t-3*hr),monday:monday(t),
+      weekday:'日一二三四五六'[d.getUTCDay()],month:d.getUTCMonth()+1,dom:d.getUTCDate(),
+      until:Math.ceil((([12,18,24][slot])*hr-t%(24*hr))/60000)};
+  };
+  function isActive(ev,now=Date.now()){
+    return +new Date(now)>=Date.parse(ev.start)&&+new Date(now)<Date.parse(ev.end);
+  }
+  const events=now=>G.calendar.some(ev=>ev.type==='christmas'&&isActive(ev,now))?G.christmas:[];
+  const farming=now=>G.calendar.some(ev=>ev.type==='loot'&&isActive(ev,now));
+  const qAll=[...G.daily,...G.weekly,...G.extra,...G.christmas];
+  const qIndex=Object.fromEntries(qAll.map(q=>[q.id,q]));
+  function period(id,now){
+    const c=clock(now);
+    if(id.startsWith('x_'))return '2026-christmas';
+    if(id.startsWith('w_'))return c.week;
+    if(id.startsWith('slot')||id==='battle')return c.date;
+    if(id==='disk')return c.monday;
+    return c.day;
+  }
+  const progressKey=(id,now)=>period(id,now)+'|'+id;
+  function task(s,id,now){
+    const item=qIndex[id];
+    if(!item)throw new Error('未知的任务');
+    const enemy=item.random&&s.random[progressKey(id,now)];
+    if(!enemy)return item;
+    return {...item,title:item.title+' · '+enemy,max:G.targets[enemy],metric:'kill'+enemy,enemy};
+  }
+  function chooseEnemy(s,id,target,now){
+    if(!qIndex[id]?.random || (target&&!own(G.targets,target)))throw Error('请选择有效舰种');
+    s.random[progressKey(id,now)]=target;
+    set(s,id,0,now);
+  }
+  function get(s,id,now){return bounded(s.counts[progressKey(id,now)],task(s,id,now).max)}
+  function set(s,id,value,now){s.counts[progressKey(id,now)]=bounded(value,task(s,id,now).max)}
+  const done=(s,id,now)=>get(s,id,now)>=task(s,id,now).max;
+  const ready=(s,t,now)=>!t.prev||done(s,t.prev,now);
+  const summary=(s,rows,now)=>({all:rows.length,done:rows.filter(t=>done(s,t.id,now)).length});
+  function record(s,metric,number=1,now=Date.now()){
+    const keys=[metric];
+    if(metric.startsWith('kill'))keys.push('sink');
+    if(metric==='exerciseWin'||metric==='exercise')keys.push('exercise','round'+clock(now).slot);
+    if(metric==='great')keys.push('expedition');
+    if(metric==='boss'||metric.startsWith('flag'))keys.push('boss','win');
+    const rows=[...G.daily,...G.weekly,...G.extra,...events(now)].map(t=>task(s,t.id,now))
+      .filter(t=>keys.includes(t.metric)&&ready(s,t,now)&&!done(s,t.id,now));
+    for (const t of rows) set(s,t.id,get(s,t.id,now)+bounded(number),now);
+    return rows;
+  }
+
+  const shopMap=new Map(C.shop.map(row=>[row[0]+'|'+row[2],row]));
+  const gearIndex=new Map(Object.keys(C.gear).map(n=>[norm(n),n]));
+  const gearFor=name=>C.gear[name]||C.gear[gearIndex.get(norm(name))];
+  const stats=name=>Object.entries(gearFor(name)?.[1]||{}).map(([k,v])=>k+' '+(typeof v==='number'&&v>0?'+':'')+v).join('  ·  ');
+  const mapBy=code=>C.maps.find(m=>m.code===code);
+  const findShips=query=>!norm(query)?[]:C.maps.flatMap(m=>m.drops.flatMap(([tier,names])=>{
+    const matches=names.split(/[，、]/).filter(n=>matching(n,query));
+    return matches.length?[{code:m.code,name:m.name,tier,matches}]:[];
+  }));
+  const enemy=type=>C.maps.flatMap(m=>Object.entries(m.enemies).filter(([,v])=>v[type])
+    .map(([node,v])=>({code:m.code,name:m.name,node,min:v[type][0],max:v[type][1],xp:m.xp})))
+    .sort((a,b)=>(Number(b.node==='A')-Number(a.node==='A'))||b.min-a.min||b.max-a.max);
+  const chestGear=q=>G.chestGear.filter(v=>[v.item,v.ship,v.stages].some(n=>matching(n,q)));
+  const money=['战利品','功勋','战备券'];
+  function budget(s,currency){
+    const rows=[];
+    let cost=0;
+    for (const [id,num] of Object.entries(s.wish)){
+      const r=shopMap.get(id);
+      if(!r||r[0]!==currency)continue;
+      const qty=bounded(num,Math.max(0,(r[4]||99)-bounded(s.owned[id])));
+      if(qty){rows.push({id,name:r[2],qty,price:r[3]});cost+=qty*r[3]}
+    }
+    return {rows,cost,short:Math.max(0,cost-bounded(s.bank[currency]))};
+  }
+  function recommend(s,role){
+    return (G.priorities[role]||[]).map(([name,reason])=>{
+      const id='战利品|'+name,item=shopMap.get(id);
+      if(!item||bounded(s.owned[id])>=(item[4]||99))return null;
+      return [...item,reason];
+    }).filter(Boolean);
+  }
+  const resources=['燃料','弹药','钢材','铝材'];
+  function expeditions(minutes,res){
+    const index=resources.indexOf(res);
+    return C.expeditions.filter(r=>r[2]<=minutes && r[5+index]>0).map(row=>{
+      const [id,name,minutes,team,level,...values]=row;
+      return {id,name,minutes,team,level,values,yield:values[index],rate:Math.round(values[index]*600/minutes)/10};
+    }).sort((a,b)=>b.rate-a.rate || b.yield-a.yield);
+  }
+  function compare(sessions){
+    const totals={};
+    for (const session of sessions){
+      if(!mapBy(session.code)||!bounded(session.minutes))continue;
+      const row=totals[session.code]||(totals[session.code]={code:session.code,n:0,drops:0,minutes:0,fuel:0,ammo:0});
+      row.n++;
+      for(const k of ['minutes','drops','fuel','ammo'])row[k]+=bounded(session[k]);
+    }
+    return Object.values(totals).map(r=>({...r,perHour:Math.round(r.drops*600/r.minutes)/10,
+      perDrop:r.drops?Math.round((r.fuel+r.ammo)*10/r.drops)/10:null})).sort((a,b)=>b.perHour-a.perHour);
+  }
+  const team={fleet:1,formation:'单纵阵'};
+  const defaults={
+    expedition:{},exercise:{...team},battle:{core:'驱逐',count:1,hard:false,formation:'单纵阵'},
+    build:{count:1},map:{...team,code:'3-4',count:1,nodes:1,detour:false},
+    decisive:{stage:'E4',count:1,kearsarge:true},repair:{},claim:{}
+  };
+  const maxCount={battle:8,build:4,map:20,decisive:3};
+  const list=Object.keys(defaults);
+  function create(){
+    return {counts:{},random:{},selected:['expedition','exercise','claim'],exitGame:false,config:JSON.parse(JSON.stringify(defaults)),
+      bank:{战利品:0,功勋:0,战备券:0},owned:{},wish:{},favorites:[],trained:[],training:[],
+      sessions:[],fleets:Array.from({length:4},()=>Array.from({length:6},()=>({ship:'',gear:''}))),
+      fleetIndex:0,mapNotes:{},pinned:[],goal:'制空',runs:[],missionNotes:[],cleared:[]};
+  }
+  function ensure(condition){if(!condition)throw Error('数据无效，请核对格式、次数或关卡')}
+  const integer=(x,min,max)=>Number.isInteger(x)&&x>=min&&x<=max;
+  function validateConfig(kind,cfg){
+    ensure(own(defaults,kind)&&cfg&&typeof cfg==='object'&&!Array.isArray(cfg));
+    const d=defaults[kind];
+    ensure(Object.keys(cfg).length===Object.keys(d).length);
+    for(const k of Object.keys(d)){
+      let x=cfg[k];ensure(typeof d[k]===typeof x);
+      if(k==='formation')ensure(G.formations.includes(x));
+      if(k==='count')ensure(integer(x,1,maxCount[kind]));
+      if(k==='nodes')ensure(integer(x,1,6));
+      if(k==='fleet')ensure(integer(x,1,4));
+      if(k==='stage')ensure(['E4','E5','E6'].includes(x));
+      if(k==='core')ensure(own(G.cores,x));
+      if(k==='code')ensure(!!mapBy(x)&&!x.startsWith('10-'));
+    }
+  }
+  function plan(s){
+    ensure(Array.isArray(s.selected)&&s.selected.length&&s.selected.every(k=>list.includes(k))&&uniq(s.selected).length===s.selected.length);
+    const items=list.filter(k=>s.selected.includes(k)).map(kind=>{
+      validateConfig(kind,s.config[kind]);return {kind,...s.config[kind]};
+    });
+    return {items,exitGame:s.exitGame===true};
+  }
+
+  function backup(s){
+    return JSON.stringify({version:1,data:{...s,exitGame:false}});
+  }
+  const isString=(s,n=120)=>typeof s==='string'&&s.length<=n;
+  function restore(raw){
+    ensure(isString(raw,1500000));
+    const o=JSON.parse(raw,(k,v)=>{ensure(!['__proto__','prototype','constructor'].includes(k));return v});
+    ensure(o?.version===1 && o.data && typeof o.data==='object'&&!Array.isArray(o.data));
+    const s=create(),v=o.data;
+    ensure(Object.keys(s).every(k=>own(v,k)));
+    for (const k of list)validateConfig(k,v.config[k]);
+    s.config=Object.fromEntries(list.map(k=>[k,v.config[k]]));
+    ensure(Array.isArray(v.selected)&&v.selected.every(k=>list.includes(k)));
+    s.selected=uniq(v.selected);
+    for(const k of ['counts','random','bank','owned','wish','mapNotes']){
+      ensure(v[k]&&typeof v[k]==='object'&&!Array.isArray(v[k]));
+      for (const [id,val] of Object.entries(v[k])){
+        if(k==='counts'||k==='random'){
+          ensure(/^(?:\d{4}-\d{2}-\d{2}|2026-christmas)\|[\w]+$/.test(id)&&own(qIndex,id.split('|')[1]));
+          ensure(k==='counts'?integer(val,0,9999):val===''||own(G.targets,val));
+        }else if(k==='mapNotes'){ensure(mapBy(id)&&isString(val,500))}
+        else {ensure((k==='bank'?money.includes(id):shopMap.has(id))&&integer(val,0,999999))}
+        s[k][id]=val;
+      }
+    }
+    for(const k of ['favorites','trained','training','pinned','cleared']){
+      ensure(Array.isArray(v[k])&&v[k].length<=1000&&v[k].every(x=>isString(x,90)));
+      s[k]=uniq(v[k]);
+    }
+    ensure(integer(v.fleetIndex,0,3)&&Array.isArray(v.fleets)&&v.fleets.length===4&&own(G.priorities,v.goal));
+    s.fleetIndex=v.fleetIndex;s.goal=v.goal;
+    s.fleets=v.fleets.map(f=>{
+      ensure(Array.isArray(f)&&f.length===6);
+      return f.map(({ship,gear})=>{ensure(isString(ship,50)&&isString(gear,220));return {ship,gear}});
+    });
+    ensure(Array.isArray(v.sessions)&&v.sessions.length<=500);
+    s.sessions=v.sessions.map(({code,drops,minutes,fuel,ammo,date})=>{
+      ensure(mapBy(code)&&integer(drops,0,500)&&integer(minutes,1,1440)&&integer(fuel,0,999999)&&integer(ammo,0,999999)&&isString(date,20));
+      return {code,drops,minutes,fuel,ammo,date};
+    });
+    ensure(Array.isArray(v.missionNotes)&&v.missionNotes.length<=80);
+    s.missionNotes=v.missionNotes.map(({title,end,progress,max})=>{
+      ensure(isString(title,80)&&isString(end,10)&&integer(max,1,9999)&&integer(progress,0,max));
+      return {title,end,progress,max};
+    });
+    ensure(Array.isArray(v.runs)&&v.runs.length<=50&&v.runs.every(x=>isString(x,300)));
+    s.runs=v.runs;
+    return s;
+  }
+  function prune(s,now){
+    const threshold=ymd(clock(now).t-42*24*hr);
+    for(const bank of [s.random,s.counts]){
+      for(const key of Object.keys(bank))if(key.slice(0,10)<threshold&&!key.includes('christmas'))delete bank[key];
+    }
+  }
+  return {own,uniq,norm,matching,bounded,clock,isActive,events,farming,task,get,set,chooseEnemy,done,ready,summary,record,
+    shopMap,gearFor,stats,mapBy,findShips,enemy,chestGear,money,budget,recommend,resources,expeditions,compare,
+    maxCount,list,create,validateConfig,plan,backup,restore,prune};
+})(window.CATALOG,window.GUIDE);

@@ -1,0 +1,32 @@
+# 资料来源与使用范围
+
+更新核对日期为 2026-12-27。活动使用北京时间。离线快照不会随官网自动更新。
+
+## 游戏与资料
+
+- [国服官网](https://www.jianniang.com/)和[用户协议](https://www.moefantasy.com/yhxy.html)是客户端与使用规则的来源。官方协议限制模拟用户操作，使用前请先读[免责声明](DISCLAIMER.md)。
+- [圣诞更新公告](https://www.jianniang.com/2026-12-23/1798020720d7044.html)、[官方动态](https://www.taptap.cn/moment/884858696830550858)与[任务表](https://www.zjsnrwiki.com/wiki/任务)用于核对四个节日目标。建造与料理两项分别给 12 和 25 个战利品。开始时间按更新完成时间估计，截止时间按 12 月 31 日 24 时。
+- [11 月更新](https://www.jianniang.com/2026-11-26/1795688194d7036.html)和[战利品与功勋](https://www.zjsnrwiki.com/wiki/战利品与功勋)用于核对上期开放时间、商店价格、限购及掉落规则。第 86 期于 12 月 20 日结束。商店索引涵盖历史条目，限时上架与实际库存请核实游戏。
+- [新手入门](https://www.zjsnrwiki.com/wiki/新手入门)、[任务](https://www.zjsnrwiki.com/wiki/任务)与[远征](https://www.zjsnrwiki.com/wiki/远征)用于日常、周常、演习和后勤。每小时收益用基础量除以实际时长，不估算大成功率。
+- [海域资料](https://www.zjsnrwiki.com/wiki/海域资料)及各章的舰船经验、掉落表和敌舰表由脚本提取。每张地图可直接跳至对应章节的路线图。各节点展示同类敌舰数量范围，各数值上限可来自不同阵容。压制要求、分支条件和掉落评价独立。百科权重不能换算成固定百分比。
+- [沉默战士](https://www.zjsnrwiki.com/wiki/舰队决战——沉默战士)与[装备](https://www.zjsnrwiki.com/wiki/装备)用于分关卡舰娘箱、量产装备出处和基础属性。装备来自舰船初始配置，随机奖励不能指定。
+- [舰R百科整理的 NGA 练船表与路线](https://www.zjsnrwiki.com/wiki/新手入门/推荐角色与游戏技巧)和[9-2 路线演示](https://www.bilibili.com/video/BV1eFP5zWEAB)用于练船与打捞参考。推荐表以活动攻坚为目标，取 2026 年 12 月 1 日版本。路线排序、配装建议与兑换优先级属于本项目的建议，需要结合已有船、装备、资源和实际战损。
+- [往期周年活动攻略](https://www.taptap.cn/moment/854569262600162352)及[贴吧讨论](https://c.tieba.baidu.com/p/11066233575?fr=good)用于梳理活动任务类型，不作为当前活动的开放依据。
+
+## GitHub 同类项目
+
+| 参考 | 本项目的取舍 |
+| --- | --- |
+| [Saratoga-Official/MRA](https://github.com/Saratoga-Official/MRA/releases/tag/v3.2.7) | 采用 v3.2.7 的图像识别资源与公开任务定义，限制允许选项。Windows 使用独立安装的原版组件，Android 可选配套应用。 |
+| [MaaFramework](https://github.com/MaaXYZ/MaaFramework/tree/v5.16.1) | 通过官方 Python 接口加载本地资源。对接独立控制器，限制前台应用和允许的输入类型。 |
+| [Aliothmoon/MaaFwApp](https://github.com/Aliothmoon/MaaFwApp) | 参考 Android 配置及运行机制。第三方应用与「太太」分开安装，未修改其安装包。授权方法见 [Shizuku 官方指南](https://shizuku.rikka.app/zh-hans/guide/setup/)。 |
+| [OpenWSGR/AutoWSGR](https://github.com/OpenWSGR/AutoWSGR) | 调研任务与关卡规划方式，未复制其代码、识别模板或配置。 |
+| [a2893005741/WarshipPilot](https://github.com/a2893005741/WarshipPilot) | 参考网页操作流程。桌面端采用本地窗口与一次性进程通信，无需监听网络端口。 |
+
+## 署名与许可
+
+[舰R百科贡献者](https://www.zjsnrwiki.com/)的资料按 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh-hans) 使用。`web/catalog.js` 和 `web/guide.js` 内基于百科的资料按相同许可提供。修改包括抽取事实字段、规范分类、汇总节点范围、构建可查索引和改写为短提示。每章原始链接列在 `CATALOG.sources` 和 [提取脚本](../scripts/build_catalog.py) 内。
+
+[列克星敦 CV-2](https://www.zjsnrwiki.com/wiki/列克星敦%28CV-2%29) 为二创插图角色参考，封面为 AI 辅助创作。游戏名、商标、角色及其他权利归各自权利人所有。仓库不提供官方游戏包或游戏美术资源包。
+
+[Lucide 许可](LUCIDE-LICENSE.txt)随图标保留。[MRA 的 MIT 许可](https://github.com/Saratoga-Official/MRA/blob/v3.2.7/LICENSE)和 [MaaFramework 的 LGPL 许可](https://github.com/MaaXYZ/MaaFramework/blob/v5.16.1/LICENSE.md)在应用内可查。原版运行组件、WebView2 和平台工具各自受对应上游许可约束。本项目的个人使用说明不改变第三方许可。

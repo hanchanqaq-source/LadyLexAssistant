@@ -1,0 +1,125 @@
+"""Run under runtime/MRA/python/python.exe. No device connection is made."""
+import importlib.util
+import struct
+import subprocess
+import unittest
+
+from lady.plan import compile_plan
+
+MAA = importlib.util.find_spec('maa') is not None
+if MAA:
+    import numpy as np
+    from maa.tasker import Tasker
+    from lady.engine import (Controller,check_port,load_resources,decode,NodeWatch,
+                             Abort,Guard,NotificationType)
+
+
+@unittest.skipUnless(MAA, 'Use embedded Python to test the native engine')
+class EngineTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.res = load_resources()
+
+    def test_real_pipeline_accepted_for_every_operation(self):
+        for item in [dict(kind=x) for x in ['battle','exercise','repair','expedition','claim','build']] + [
+                dict(kind='map',code='3-4',count=3,detour=True,nodes=3),dict(kind='map',code='9-5',nodes=6),
+                dict(kind='decisive',stage='E4'),dict(kind='decisive',stage='E5'),dict(kind='decisive',stage='E6')]:
+            with self.subTest(item=item):
+                job, = compile_plan(dict(exitGame=False,items=[item]))
+                self.assertIn(job.entry,self.res.node_list)
+                self.assertTrue(self.res.override_pipeline(job.pipeline))
+
+    def test_frames_bgr_and_reject_bad_or_vertical_frame(self):
+        src = struct.pack('<4I',1280,720,1,0)+bytes([9,80,120,255])*(1280*720)
+        self.assertEqual(decode(src)[0,0].tolist(),[120,80,9])
+        for raw in [src[:-5],b'',struct.pack('<4I',720,1280,1,0)+src[16:],src[:8]+b'\0'*4+src[12:]]:
+            with self.assertRaises(ValueError):
+                decode(raw)
+
+    def test_no_actions_until_verified_port_every_click_checks_foreground(self):
+        events = []
+        def fg():
+            if len(events)>0:
+                raise ValueError("switched")
+        guard = Guard(check=fg, send=lambda *args:events.append(args))
+        with self.assertRaises(Abort):
+            guard.send('tap',1,2)
+        self.assertEqual(events,[])
+        guard = Guard(check=fg, send=lambda *args:events.append(args))
+        guard.active=True
+        guard.send('tap',10,20)
+        with self.assertRaises(Abort):
+            guard.send('tap',10,22)
+        self.assertEqual(events,[('input','tap','10','20')])
+        self.assertFalse(guard.active)
+
+    def test_abort_on_ship_capacity_or_damage_not_task_success(self):
+        for key in ['战斗船舱满','决战解装','建造解装','任务出错','战斗修理检测大破','战役修理检测中破']:
+            guard=Guard()
+            guard.active=True
+            NodeWatch(guard).on_node_action(None,NotificationType.Starting,type('Node',(),dict(name=key)))
+            self.assertFalse(guard.active)
+            self.assertTrue(guard.error)
+
+    def test_ocr_on_blank_screen_never_sends_an_input(self):
+        events = []
+        guard = Guard(check=lambda:None,send=lambda *args:events.append(args))
+        screen = Controller(guard,frame=lambda:np.full((720,1280,3),80,dtype=np.uint8))
+        self.assertTrue(screen.post_connection().wait().succeeded)
+        tasker=Tasker()
+        self.assertTrue(tasker.bind(self.res,screen))
+        self.assertFalse(check_port(tasker,guard))
+        self.assertFalse(guard.active)
+        self.assertEqual(events,[])
+
+    def test_ocr_accepts_port_text_without_acting(self):
+        # Render only the two test characters, never a game login or account.
+        cmd = """
+        Add-Type -AssemblyName System.Drawing
+        $b = New-Object Drawing.Bitmap(72,38)
+        $g = [Drawing.Graphics]::FromImage($b)
+        $g.Clear([Drawing.Color]::Black)
+        $font=New-Object Drawing.Font('Microsoft YaHei',19)
+        $g.DrawString('出征',$font,[Drawing.Brushes]::White,4,0)
+        $pixels=foreach($y in 0..37){foreach($x in 0..71){$b.GetPixel($x,$y).R}}
+        [Convert]::ToBase64String([byte[]]$pixels)
+        """
+        import base64
+        mask=base64.b64decode(subprocess.check_output(['powershell.exe','-NoProfile','-NonInteractive','-Command',cmd]))
+        img=np.zeros((720,1280,3),dtype=np.uint8)
+        img[661:699,1198:1270,:]=np.frombuffer(mask,dtype=np.uint8).reshape((38,72,1))
+        events=[]
+        guard=Guard(check=lambda:None,send=lambda *args:events.append(args))
+        screen=Controller(guard,frame=lambda:img)
+        self.assertTrue(screen.post_connection().wait().succeeded)
+        tasker=Tasker()
+        self.assertTrue(tasker.bind(self.res,screen))
+        self.assertTrue(check_port(tasker,guard))
+        self.assertFalse(guard.active)
+        self.assertEqual(events,[])
+
+    def test_capacity_event_is_delivered_by_real_engine(self):
+        events=[]
+        guard=Guard(check=lambda:None,send=lambda *args:events.append(args))
+        screen=Controller(guard,frame=lambda:np.zeros((720,1280,3),dtype=np.uint8))
+        self.assertTrue(screen.post_connection().wait().succeeded)
+        tasker=Tasker()
+        self.assertTrue(tasker.bind(self.res,screen))
+        self.assertIsNotNone(tasker.add_context_sink(NodeWatch(guard)))
+        guard.active=True
+        name='战斗船舱满'
+        tasker.post_task(name,{name:dict(recognition='DirectHit',action='DoNothing',next=[],on_error=[])}).wait()
+        self.assertFalse(guard.active)
+        self.assertTrue(guard.error)
+        self.assertEqual(events,[])
+
+    def test_screen_after_disconnect_returns_empty_frame_not_stale_pixels(self):
+        def lost():
+            raise ValueError('lost')
+        guard=Guard(check=lost)
+        guard.active=True
+        screen=Controller(guard,frame=lambda:np.ones((720,1280,3),dtype=np.uint8))
+        result=screen.screencap()
+        self.assertIsInstance(result,np.ndarray)
+        self.assertFalse(result.any())
+        self.assertFalse(guard.active)

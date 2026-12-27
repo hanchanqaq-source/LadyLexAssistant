@@ -1,0 +1,257 @@
+"""Isolated MAA adapter. Screens live in RAM. Only taps and swipes are implemented."""
+import struct
+import subprocess
+import time
+
+import numpy as np
+from maa.context import ContextEventSink, NotificationType
+from maa.controller import CustomController
+from maa.custom_action import CustomAction
+from maa.define import LoggingLevelEnum
+from maa.resource import Resource
+from maa.tasker import Tasker
+from maa.toolkit import Toolkit
+
+from . import device
+from .plan import MRA, ROOT
+
+
+class Abort(ValueError):
+    pass
+
+
+class ResetBattleNotice(CustomAction):
+    def run(self,context,argv):
+        # The only hit counter reset by the selected MRA v3.2.7 tasks is its
+        # once-per-battle information message. Never clear task repetition limits.
+        context.clear_hit_count('识别战斗优劣')
+        return True
+
+
+def load_resources():
+    local = ROOT/'.local'/'engine'
+    local.mkdir(parents=True,exist_ok=True)
+    Toolkit.init_option(local,{'logging':False,'save_on_error':False,'save_draw':False})
+    Tasker.set_log_dir('')
+    Tasker.set_stdout_level(LoggingLevelEnum.Off)
+    Tasker.set_recording(False)
+    Tasker.set_save_draw(False)
+    Tasker.set_save_on_error(False)
+    Tasker.set_debug_mode(False)
+    res = Resource()
+    res.set_cpu()
+    # Native AgentServer and the in-process SDK use different DLL bindings.
+    # Keep the informational node's unconditional hit without logging OCR.
+    if not (res.register_custom_action('clear_node_hit',ResetBattleNotice()) and
+            res.post_bundle(MRA/'resource').wait().succeeded and
+            res.override_pipeline({'识别战斗优劣':{'recognition':'DirectHit'}})):
+        raise Abort('识别组件未能加载，请检查安装目录')
+    return res
+
+
+def decode(raw):
+    if len(raw) < 16:
+        raise ValueError('模拟器没有返回画面')
+    w,h,fmt = struct.unpack_from('<3I',raw)
+    offset = len(raw)-w*h*4
+    if fmt not in (1,2) or offset not in (12,16) or not (640 <= h <= 2160) or abs(w/h-16/9) > 0.018:
+        raise ValueError('需要横屏 16∶9 画面，建议 1920 × 1080')
+    rgba = np.frombuffer(raw,dtype=np.uint8,offset=offset).reshape(h,w,4)
+    return np.ascontiguousarray(rgba[:,:,2::-1])
+
+
+def grab():
+    data = subprocess.check_output([device.ADB,'-s',device.SERIAL,'exec-out','screencap'],
+                                    timeout=7,creationflags=device.QUIET,stderr=subprocess.DEVNULL)
+    return decode(data)
+
+
+class Guard:
+    def __init__(self,check=device.require_game, send=device.shell, report=lambda s:None):
+        self.check = check
+        self._send = send
+        self.report = report
+        self.error = None
+        self.active = False
+        self.size = None
+        self.inputs = 0
+        self.started = time.monotonic()
+        self.deadline = self.started+45*60
+
+    def abort(self,reason):
+        self.active = False
+        if not self.error:
+            self.error = reason
+
+    def ensure(self):
+        if time.monotonic() > self.deadline:
+            self.abort('已达到本轮 45 分钟保护时限')
+        if self.error:
+            raise Abort(self.error)
+
+    def send(self,mode,*points):
+        try:
+            self.ensure()
+            if not self.active or mode not in ('tap','swipe'):
+                raise Abort('未通过母港确认，已锁定操作')
+            if self.inputs >= 2400:
+                raise Abort('已达到本轮操作上限')
+            if self.size:
+                w,h = self.size
+                for x,y in zip(points[0::2],points[1::2]):
+                    if not (0 <= x < w and 0 <= y < h):
+                        raise Abort('坐标越界，已停止')
+            self.check()
+            self.ensure()
+            self.inputs += 1
+            self._send('input',mode,*map(str,points))
+            return True
+        except Exception as exc:
+            self.abort(str(exc) if isinstance(exc,ValueError) else '发送操作失败')
+            raise Abort(self.error) from exc
+
+
+class Controller(CustomController):
+    def __init__(self,guard,frame=grab):
+        self.guard,self.frame=guard,frame
+        super().__init__()
+
+    def connect(self):
+        try:
+            self.guard.check()
+            return True
+        except Exception as exc:
+            self.guard.abort(str(exc))
+            return False
+
+    def get_features(self):
+        return 0
+
+    def request_uuid(self):
+        return 'LadyLex-local-0'
+
+    def screencap(self):
+        try:
+            self.guard.ensure()
+            self.guard.check()
+            img = self.frame()
+            size = (img.shape[1],img.shape[0])
+            if self.guard.size and self.guard.size != size:
+                raise Abort('画面尺寸发生变化，已暂停')
+            self.guard.size = size
+            return img
+        except Exception as exc:
+            self.guard.abort(str(exc) if isinstance(exc,ValueError) else '读取游戏画面失败')
+            # Native callback needs an ndarray even during post_stop(). No stale frame.
+            w,h = self.guard.size or (1280,720)
+            return np.zeros((h,w,3),dtype=np.uint8)
+
+    def _invoke(self,method,*args):
+        try:
+            return self.guard.send(method,*args)
+        except Abort:
+            return False
+
+    def click(self,x,y):
+        return self._invoke('tap',x,y)
+
+    def swipe(self,x1,y1,x2,y2,duration):
+        return self._invoke('swipe',x1,y1,x2,y2,max(1,min(duration,5000)))
+
+    def rejected(self,*args):
+        self.guard.abort('请求了计划外的控制方式，已停止')
+        return False
+
+    start_app = stop_app = click_key = input_text = key_down = key_up = rejected
+    touch_down = touch_move = touch_up = scroll = relative_move = rejected
+
+    def shell(self,*args):
+        self.rejected()
+        return None
+
+
+class NodeWatch(ContextEventSink):
+    """No OCR content is returned to the local client. Only fixed resource node names."""
+    def __init__(self,guard):
+        super().__init__()
+        self.guard=guard
+        self.recent=''
+
+    def inspect(self,name):
+        if name in ('建造解装','决战解装','战斗船舱满','决战船舱满退出'):
+            self.guard.abort('船舱已满，请手动整理')
+        elif name in ('战役修理检测中破','战役修理检测大破','战斗修理检测中破','战斗修理检测大破'):
+            self.guard.abort('发现中破或大破，请手动检查舰队')
+        elif name in ('任务出错','重新连接','决战异常报错退出','放弃撤退'):
+            self.guard.abort('页面异常，请核实游戏进度')
+        elif name.startswith(('拆船','强化','开始拆船','开始强化','点击快速建造','点击批量建造','战役快速修理','战斗快速修理')):
+            self.guard.abort('拦截计划外操作')
+
+    def on_node_recognition(self,context,noti_type,detail):
+        if noti_type == NotificationType.Succeeded:
+            self.inspect(detail.name)
+
+    def on_node_action(self,context,noti_type,detail):
+        if noti_type == NotificationType.Starting:
+            self.inspect(detail.name)
+            if self.guard.active and self.recent != detail.name:
+                self.recent=detail.name
+                self.guard.report(detail.name)
+
+
+def wait_for(tasker,job,guard):
+    try:
+        while not job.done:
+            guard.ensure()
+            time.sleep(0.15)
+        guard.ensure()
+        return job.succeeded
+    except BaseException:
+        guard.active=False
+        tasker.post_stop().wait()
+        raise
+
+
+def check_port(tasker,guard):
+    guard.active = False
+    # Restrict the only preflight node to OCR only. No fallback to login or app start.
+    name='结束开始唤醒'
+    safe = {name:dict(action='DoNothing',timeout=2600,next=[],on_error=[],post_wait_freezes=0)}
+    return wait_for(tasker,tasker.post_task(name,safe),guard)
+
+
+def connect(guard):
+    guard.check()
+    res=load_resources()
+    screen=Controller(guard)
+    screen.set_screenshot_target_short_side(720)
+    if not screen.post_connection().wait().succeeded:
+        raise Abort(guard.error or '仅能连接已绑定的专用模拟器')
+    tasker=Tasker()
+    if not tasker.bind(res,screen) or not tasker.inited:
+        raise Abort('识别组件未就绪')
+    tasker.add_context_sink(NodeWatch(guard))
+    return tasker
+
+
+def execute(jobs,report,exit_game=False):
+    guard=Guard(report=lambda node:report('node',node))
+    report('info','校验实例与游戏画面')
+    tasker=connect(guard)
+    if not check_port(tasker,guard):
+        raise Abort('没有识别到母港的「出征」，请手动登录并关掉弹窗')
+    for job in jobs:
+        guard.ensure()
+        report('step',job.label)
+        guard.active=True
+        try:
+            if not wait_for(tasker,tasker.post_task(job.entry,job.pipeline),guard):
+                raise Abort(job.label+'未正常结束，请检查游戏画面')
+        finally:
+            guard.active=False
+        report('done',job.label)
+    if exit_game:
+        if not check_port(tasker,guard):
+            raise Abort('未确认已回到母港，保留游戏窗口')
+        report('info',device.exit_game())
+    report('complete','流程已结束，请按游戏结果核对任务与掉落')
