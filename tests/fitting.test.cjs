@@ -160,6 +160,34 @@ test('map formation excludes unknown locks, duplicates, busy ships and honors ex
   assert.ok(partial.warnings.join('').includes('缺少'))
   assert.equal(partial.ships.length,5)
 })
+test('compares verified prices to both idle and mounted stock and keeps cheaper and stronger choices',()=>{
+  const s=L.create()
+  s.port.gear={'改良型声纳':2,'天河':1,'F-4B':1}
+  s.port.mounted={'刺猬弹深弹投射器':1}
+  s.port.ships=[hull('吹雪',86),hull('赤城',120)]
+  s.bank.战利品=200
+  for(const [name,price] of [['米格19K',120],['SQS-23声纳',100],['先进型声纳',125],['梅农反潜迫击炮',80],['图-91（火箭鱼雷）',90],['TB2D-1（MK25）',135]]){
+    s.port.quotes['战利品|'+name]={at:t,price,left:1}
+  }
+  const before=JSON.stringify(s)
+  const rows=F.upgrades(s,'反潜',-1,t)
+  assert.equal(rows.length,2)
+  assert.equal(rows.find(x=>x.name==='SQS-23声纳').gain,5)
+  assert.equal(rows.find(x=>x.name==='梅农反潜迫击炮').best.used,1)
+  assert.deepEqual(F.upgrades(s,'制空',-1,t),[])
+  assert.deepEqual(F.upgrades(s,'反潜',1,t),[])
+  assert.deepEqual(F.upgrades(s,'鱼雷机',0,t),[])
+  assert.deepEqual(F.upgrades(s,'鱼雷机',1,t).map(x=>x.gain),[6,7])
+  assert.deepEqual(F.upgrades(s,'反潜',-1,t+8*86400000),[])
+  assert.equal(JSON.stringify(s),before)
+  s.port.quotes['战利品|梅农反潜迫击炮'].left=0
+  delete s.port.quotes['战利品|先进型声纳'].left
+  s.wish['战利品|SQS-23声纳']=1
+  assert.deepEqual(F.upgrades(s,'反潜',-1,t),[])
+  assert.equal(F.upgrades(s,'鱼雷机',-1,t).filter(x=>x.afford).length,1)
+  delete s.port.gear['天河']
+  assert.deepEqual(F.upgrades(s,'鱼雷机',-1,t),[])
+})
 test('current prices, equipment on hand and currently mounted influence recommendations without changing redemption limits',()=>{
   const s=L.create()
   s.bank.战利品=100;s.wish['战利品|F-4B']=1

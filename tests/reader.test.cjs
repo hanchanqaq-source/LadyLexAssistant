@@ -1,11 +1,135 @@
 const {test}=require('node:test')
 const assert=require('node:assert/strict')
 global.window=global
-for(const name of ['catalog','guide','harbor','model','reader'])require('../web/'+name+'.js')
+for(const name of ['catalog','arsenal','guide','harbor','model','reader'])require('../web/'+name+'.js')
 const R=PortReader,H=Harbor,L=Lex
 const time=Date.parse('2026-12-27T17:00:00+08:00')
 const frame=(...rows)=>({width:1280,height:720,lines:rows.map(([text,x=10,y=0,w=100,score=.98])=>({text,box:[x,y,w,30],score}))})
 const review=(s,x)=>R.merge(s,R.read(x).filter(row=>row.checked),time)
+function lootPage(){
+  const pg=frame(...['全部','装备','换装','舰船','其他'].map((t,i)=>[t,200+i*166,16,71]),
+    ['全部',355,87,46],['类型',540,87,49],['380',949,86,66],['257',1076,86,75],
+    ['HJP-12型火箭发射器',459,168,231],['剩余1次兌換',459,232,121,.90],['120',1112,235,55],
+    ['“覆灭”',470,319,79],['巨型鱼雷',552,319,118],['剩余1次兑换',459,384,121],['110',1110,384,55],
+    ['SQS-23声纳',459,471,156],['剩余3次兑换',459,534,121],['100',1110,534,55])
+  pg.loot={balance:true,prices:[250,399]}
+  return pg
+}
+test('the verified event menu is discarded, login or an extra private label still blocks it',()=>{
+  const side=['商城','活动','建造','图鉴','好友','战备券','战利品','登录奖励','升级奖励','首充奖励']
+  const menu=ts=>frame(...ts.map((t,i)=>[t,50,20+i*30]))
+  assert.deepEqual(R.read(menu([...side,'燃料 50'])),[])
+  assert.deepEqual(R.read(menu(side.slice(0,-1))),[])
+  for(const ts of [side.slice(1),[...side,'登录'],[...side,'验证码']])assert.throws(()=>R.read(menu(ts)),/登录/)
+})
+test('trophy shelf separates two currencies, keeps both parts of a title and limits a wish to remaining stock',()=>{
+  const pg=lootPage(),s=L.create(),id='战利品|HJP-12型火箭发射器'
+  const rows=R.read([pg,pg])
+  assert.deepEqual(rows.map(v=>v.kind).sort(),['bank','quote','quote'])
+  assert.equal(rows.find(v=>v.kind==='bank').data,257)
+  assert.equal(rows.find(v=>v.key===id).left,1)
+  assert.ok(rows.find(v=>v.key==='战利品|“覆灭”巨型鱼雷'))
+  const saved=review(s,pg)
+  assert.equal(saved.bank.战利品,257)
+  assert.deepEqual(saved.port.quotes[id],{price:120,at:time,left:1})
+  saved.wish[id]=2
+  assert.equal(L.budget(saved,'战利品',time).cost,120)
+  assert.deepEqual(L.budget(saved,'战利品',time).adjusted,[{id,name:'HJP-12型火箭发射器',wanted:2,qty:1,expired:false}])
+  assert.equal(L.budget(saved,'战利品',time+8*86400000).cost,240)
+  assert.equal(saved.owned[id],undefined)
+  saved.port.quotes[id].left=0
+  assert.equal(L.budget(saved,'战利品',time).cost,0)
+  assert.equal(L.budget(saved,'战利品',time).adjusted[0].qty,0)
+  assert.equal(saved.wish[id],2)
+  assert.equal(R.audit(saved,pg,time).rows.find(v=>v.key===id).unchanged,false)
+  assert.equal(L.quote(saved,id,time-1),undefined)
+  assert.equal(L.exchangeRoom(saved,id,time-1),2)
+})
+test('long scans are strictly limited to the shelf and never apply unrelated fields',()=>{
+  const pg=lootPage()
+  assert.throws(()=>R.read(Array(33).fill(pg)),/32/)
+  pg.shelf=true
+  const rows=R.read(Array(280).fill(pg))
+  assert.equal(rows.length,3)
+  assert.equal(rows[0].pages.length,280)
+  assert.throws(()=>R.read(Array(281).fill(pg)),/280/)
+  const other={...frame(['快修 33']),shelf:true,loot:{prices:[]}}
+  assert.deepEqual(R.read([other]),[])
+  assert.throws(()=>R.read([...Array(32).fill(pg),frame(['快修 33'])]),/32/)
+})
+test('two unrelated currencies can be mixed, never attach a price to both or infer a token from the title',()=>{
+  const pg=lootPage()
+  pg.lines.find(r=>r.text.includes('HJP')).text='飞龙S.4(红天使)'
+  pg.lines.find(r=>r.text==='120').text='400'
+  pg.loot.prices=[399]
+  pg.loot.medals={balance:true,prices:[250]}
+  const state=review(L.create(),pg),id='功勋|飞龙S.4（红天使）'
+  assert.equal(state.bank.功勋,380)
+  assert.equal(state.bank.战利品,257)
+  assert.deepEqual(state.port.quotes[id],{price:400,at:time,left:1})
+  assert.equal(state.port.quotes['战利品|“覆灭”巨型鱼雷'].price,110)
+  state.wish[id]=1
+  assert.equal(L.budget(state,'功勋',time).short,20)
+  assert.equal(L.budget(state,'战利品',time).cost,0)
+  pg.loot.prices=[250,399]
+  assert.ok(!R.read(pg).some(v=>v.key===id))
+  pg.loot.medals.prices=[399]
+  assert.ok(!R.read(pg).some(v=>v.kind==='quote'))
+  pg.loot.medals={balance:false,prices:[]}
+  assert.ok(!R.read(pg).some(v=>v.key==='功勋'))
+})
+test('trophy names share exact national aliases with inventory and ambiguous OCR is never fuzzy matched',()=>{
+  assert.equal(R.lookupGear('SBD(百斯特)'),'SBD（百思特）')
+  assert.equal(R.lookupGear('SBD(百思特机)'),'SBD（百思特机）')
+  assert.equal(R.lookupGear('AK-630'),'АК-630')
+  assert.equal(R.lookupGear('AK-630(MR-123)'),'AK-630（MR-123）')
+  assert.equal(R.lookupGear('E国18英寸主炮(M)'),'英国18英寸主炮（M）')
+  for(const [title,expected,price] of [['E国双联5英寸炮','英国双联5英寸炮',50],['E国三联9.2寸主炮','英国三联9.2寸主炮',65],
+      ['be-6水上飞机(轰炸)','Бе-6水上飞机（轰炸）',60],['PBY-6000火箭深弹','РБУ-6000火箭深弹',80],['BTD-1毀灭者(2000磅)','BTD-1毁灭者（2000磅）',70],
+      ['E国双联5英寸炮(？)',null,50]]){
+    const p=lootPage()
+    p.lines.find(r=>r.text.includes('HJP')).text=title
+    p.lines.find(r=>r.text==='120').text=String(price)
+    p.loot.prices=[250]
+    const rows=R.read(p).filter(v=>v.kind==='quote')
+    assert.equal(rows[0]?.label??null,expected)
+    if(expected){
+      assert.equal(rows[0].checked,true)
+      const stock=R.read(frame(['未装备',50,46],[title,158,217,133],['×2',185,177,44])).find(r=>r.kind==='gear')
+      assert.equal(stock?.key,expected)
+    }
+  }
+})
+test('trophy shelf rejects modals and unrelated balances, detects conflicting limits and requires a matched icon',()=>{
+  const pg=lootPage(),quotes=p=>R.read(p).filter(v=>v.kind==='quote')
+  assert.equal(R.read({...pg,loot:undefined}).length,0)
+  assert.equal(R.read({...pg,lines:pg.lines.concat(frame(['是否兑换',370,240]).lines)}).length,0)
+  const q=lootPage()
+  q.lines.find(r=>r.text==='剩余1次兌換').text='剩余2次兑换'
+  assert.ok(!quotes([pg,q]).find(x=>x.label.includes('HJP')).checked)
+  pg.lines=pg.lines.filter(v=>v.text!=='257'&&v.text!=='剩余1次兑换')
+  assert.ok(!R.read(pg).some(v=>v.kind==='bank'))
+  assert.equal(quotes(pg).length,1)
+  pg.loot.prices=[550]
+  pg.lines.find(r=>r.text==='100').text='180'
+  assert.equal(quotes(pg)[0].checked,false)
+})
+test('a clipped closing parenthesis and newly listed known equipment are review only',()=>{
+  const p=lootPage()
+  p.loot.prices=[250]
+  const title=p.lines.find(r=>r.text.includes('HJP'))
+  title.text='仮装九四式四十厘三联主炮(可回收物'
+  p.lines.find(r=>r.text==='120').text='30'
+  let row=R.read(p).find(r=>r.kind==='quote')
+  assert.equal(row.checked,false)
+  assert.match(row.hint,/括号/)
+  title.text='改良型声纳'
+  row=R.read(p).find(r=>r.kind==='quote')
+  assert.equal(row.checked,false)
+  assert.match(row.hint,/新上架/)
+  title.text='飞龙S.4(红天使)'
+  assert.equal(R.read(p).some(r=>r.kind==='quote'),false)
+})
 test('a stale quest list immediately after Monday reset needs review, event tasks remain usable',()=>{
   const s=L.create(),before=Date.parse('2026-12-28T02:59:00+08:00'),after=before+120000
   const pg=frame(['[远征]大成功！',330,95],['任务目标:获得3次远征大成功',330,153,290],['任务完成度:',985,107],['66%',1098,104,54],

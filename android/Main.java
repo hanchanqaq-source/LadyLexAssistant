@@ -322,7 +322,7 @@ public final class Main extends Activity {
                     if(request.length()!=3||!Boolean.TRUE.equals(request.get("confirmed")))throw new IllegalArgumentException();
                     String type=request.getString("type");
                     JSONObject plan=request.getJSONObject("plan");
-                    if(!(("scan".equals(type)||"tour".equals(type)||"supplies".equals(type))&&plan.length()==0)&&!"run".equals(type))throw new IllegalArgumentException();
+                    if(!(("scan".equals(type)||"tour".equals(type)||"supplies".equals(type)||"shelf".equals(type))&&plan.length()==0)&&!"run".equals(type))throw new IllegalArgumentException();
                     PackageManager pm=getPackageManager();
                     Intent launch=pm.getLaunchIntentForPackage(GAME);
                     if(launch==null||!verified(pm,GAME,GAME_CERT)){notice("未找到签名匹配的战舰少女R国服官网版");return;}

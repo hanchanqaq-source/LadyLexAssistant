@@ -44,6 +44,9 @@ const executablePath=process.env.LEX_BROWSER||['C:/Program Files (x86)/Microsoft
         p.gearLocks={'F-4B':'locked'}
         p.expected={ships:p.ships.length,gear:4}
         p.seen={ships:Date.now(),gear:Date.now()}
+        const id='战利品|HJP-12型火箭发射器',stamp=Date.now()
+        s.bank.战利品=253;p.seen.shop=stamp;p.observed['bank|战利品']=stamp
+        p.quotes[id]={price:120,at:stamp,left:1};p.observed['quote|'+id]=stamp
         s.fleets[3][0].ship='U-47';s.fleets[3][1].ship='U-96';p.fleetSource[3]='observed'
         p.daily.mail=true;p.cap=10
         p.returns=[{team:5,id:'1-2',great:false,at:Date.now(),stocks:[0,30,30,0],item:'',qty:0}]
@@ -53,6 +56,7 @@ const executablePath=process.env.LEX_BROWSER||['C:/Program Files (x86)/Microsoft
       await page.locator('#port-file-source').setInputFiles({name:'review.json',mimeType:'application/json',buffer:Buffer.from(file)})
       await page.locator('dialog [data-action="applyPort"]').waitFor()
       await layout('review')
+      assert.match(await page.locator('dialog').innerText(),/战利品 253.*1 项实测/)
       assert.match(await page.locator('dialog').innerText(),/上舰装备 2 件.*同名舰/)
       await modal('applyPort')
       const after=await state()
@@ -60,6 +64,25 @@ const executablePath=process.env.LEX_BROWSER||['C:/Program Files (x86)/Microsoft
       assert.equal(after.port.daily.mail,false);assert.equal(after.port.cap,0)
       assert.equal(after.port.ships.length,9)
       assert.deepEqual(after.selected,['exercise'])
+      await page.evaluate(()=>UI.go('ops','shop'))
+      await click('#only-quoted')
+      await layout('measured prices')
+      assert.match(await page.locator('#shop-results').innerText(),/已核价.*剩余 1 次/)
+      assert.equal(await page.locator('#shop-results .product').evaluateAll(rows=>new Set(rows.map(x=>x.querySelector('b').textContent)).size),1)
+      const plan='[data-wish="战利品|HJP-12型火箭发射器"]'
+      await click(plan)
+      assert.ok(await page.locator(plan).first().isDisabled())
+      assert.match(await page.locator('#budget').innerText(),/余 133/)
+      await click('[data-lesswish]')
+      await page.evaluate(()=>{UI.S.wish['战利品|HJP-12型火箭发射器']=2;UI.draw()})
+      assert.match(await page.locator('#budget').innerText(),/原选 2 件.*计入 1 件/)
+      await layout('stock affected plan')
+      await click('[data-reducewish]')
+      assert.equal((await state()).wish['战利品|HJP-12型火箭发射器'],1)
+      await click('[data-lesswish]')
+      await click('[data-coin="功勋"]')
+      assert.equal(await page.locator('#only-quoted').isChecked(),false)
+      await page.evaluate(()=>UI.go('fleet','yard'))
       await page.evaluate(raw=>{
         const a=Lex.restore(raw)
         a.port.ships[0].lock='copy'

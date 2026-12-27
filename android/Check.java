@@ -115,6 +115,63 @@ public final class Check extends Instrumentation {
             if(Vision.sortieSupply(page)!=1)throw new AssertionError("no ammo");
         }finally{page.recycle();}
     }
+    private void checkTrophies()throws Exception{
+        JSONObject page=new JSONObject().put("lines",new JSONArray());
+        for(String s:new String[]{"商城","活动","建造","图鉴","好友","战备券","战利品","登录奖励","升级奖励"})hit(page,s,0,0);
+        if(!Vision.discardMenu(page.getJSONArray("lines")))throw new AssertionError("public menu");
+        hit(page,"验证码",0,0);
+        try{
+            Vision.discardMenu(page.getJSONArray("lines"));
+            throw new AssertionError("privacy");
+        }catch(IllegalArgumentException expected){}
+        Bitmap image=Bitmap.createBitmap(1920,1080,Bitmap.Config.ARGB_8888);
+        try{
+            page.put("lines",new JSONArray());
+            int j=0;
+            for(String s:new String[]{"全部","装备","换装","舰船","其他"})hit(page,s,300+248*j++,31);
+            hit(page,"类型",791,138);hit(page,"250",1608,138);hit(page,"25",1668,353);
+            hit(page,"55",1668,579);
+            Canvas c=new Canvas(image);
+            Paint p=new Paint();
+            c.drawColor(Color.rgb(46,55,65));
+            p.setColor(Color.rgb(29,131,216));c.drawRect(1554,310,1610,410,p);
+            for(int[] xy:new int[][]{{1636,152},{1570,369}}){
+                int x=xy[0],y=xy[1];
+                p.setColor(Color.rgb(15,20,40));c.drawRect(x-10,y-10,x+10,y+10,p);
+                p.setColor(Color.rgb(191,35,25));c.drawRect(x-6,y+10,x+6,y+14,p);
+            }
+            JSONObject marks=Trophies.read(image,page.getJSONArray("lines"));
+            if(marks==null||!marks.getBoolean("balance")||!marks.getJSONArray("prices").toString().equals("[369]"))
+                throw new AssertionError("trophy prices");
+            p.setColor(Color.YELLOW);c.drawRect(1616,135,1664,177,p);
+            if(Trophies.read(image,page.getJSONArray("lines")).getBoolean("balance"))throw new AssertionError("other currency");
+            p.setColor(Color.rgb(29,131,216));c.drawRect(1554,545,1610,640,p);
+            for(int[] xy:new int[][]{{1434,153},{1570,595}}){
+                int x=xy[0],y=xy[1];
+                p.setColor(Color.rgb(186,155,128));c.drawRect(x-5,y-8,x+5,y+8,p);
+                p.setColor(Color.rgb(212,153,50));c.drawRect(x-5,y+8,x+5,y+12,p);
+            }
+            marks=Trophies.read(image,page.getJSONArray("lines"));
+            if(!marks.getJSONObject("medals").getBoolean("balance")||
+                !marks.getJSONObject("medals").getJSONArray("prices").toString().equals("[595]")||
+                !marks.getJSONArray("prices").toString().equals("[369]"))throw new AssertionError("mixed currencies");
+            p.setColor(Color.rgb(46,55,65));c.drawRect(1616,135,1664,177,p);
+            p.setColor(Color.rgb(15,20,40));c.drawRect(1626,142,1646,162,p);
+            p.setColor(Color.rgb(191,35,25));c.drawRect(1630,162,1642,166,p);
+            p.setColor(Color.rgb(34,134,217));c.drawRect(506,27,695,71,p);
+            p.setColor(Color.WHITE);c.drawRect(1832,208,1838,281,p);
+            hit(page,"剩余2次兑换",690,350);hit(page,"剩余1次兑换",690,576);hit(page,"54",1410,138);
+            page.put("width",1920).put("height",1080).put("loot",Trophies.read(image,page.getJSONArray("lines")));
+            Trophies.Station start=Trophies.station(image,page);
+            if(start==null||!start.same(Trophies.station(image,page))||start.position!=208)throw new AssertionError("shelf marker");
+            p.setColor(Color.BLACK);c.drawRect(1832,208,1838,281,p);
+            p.setColor(Color.WHITE);c.drawRect(1832,221,1838,294,p);
+            if(Trophies.station(image,page).follows(start))throw new AssertionError("shelf jump");
+            hit(page,"确认",900,520);
+            if(Trophies.station(image,page)!=null)throw new AssertionError("shelf dialog");
+            if(Trophies.read(image,page.getJSONArray("lines"))!=null)throw new AssertionError("trophy prompt");
+        }finally{image.recycle();}
+    }
     private void checkShipCards()throws Exception{
         JSONObject page=new JSONObject("{\"width\":1920,\"height\":1080,\"lines\":[]}");
         for(String text:new String[]{"选择舰船","船坞容量","排列顺序","快速编队","显示切换","全部舰船"})
@@ -258,6 +315,7 @@ public final class Check extends Instrumentation {
                 if(output.getJSONArray("lines").length()<5||!output.toString().contains("潜艇"))throw new AssertionError("missing Chinese OCR");
                 checkView(output);
                 checkTour();
+                checkTrophies();
                 checkShipCards();
                 checkSupply();
                 checkFreeBath();

@@ -110,6 +110,13 @@ window.PortFile=(function(L,H){
       });
     }
     for(const coin of L.money)sync('bank|'+coin,'shop',()=>{data.bank[coin]=a.bank[coin]});
+    for(const [id,price] of Object.entries(src.quotes)){
+      const field='quote|'+id;
+      if(src.observed[field]!==price.at||!L.quote(a,id,now)||p.quotes[id]?.at>price.at)continue;
+      sync(field,'shop',()=>{
+        p.quotes[id]={price:price.price,at:price.at,...(price.left===undefined?{}:{left:price.left})};
+      });
+    }
     if(src.disks!==null)sync('disks|磁盘','decisive',()=>{p.disks=src.disks});
     if(src.stage)sync('stage|stage','decisive',()=>{p.stage=src.stage});
     if(src.currentMap)sync('current|current','maps',()=>{p.currentMap=src.currentMap});

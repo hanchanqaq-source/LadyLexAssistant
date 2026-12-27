@@ -173,13 +173,51 @@ window.Fitting=(function(C,G,H,L,R){
     const draft=fit(s,ships.map(x=>x.i),sub?'反潜':'均衡',now);
     return {ships,code,draft,warnings:[...warnings,...draft.warnings]};
   }
-  function exchange(s,role,target=-1,now=Date.now()){
+  const compared={制空:[aa],轰炸:[dive],鱼雷机:[torp],反潜:[sonar,asw],
+    炮击:[['大型主炮','火力'],shell],导弹:[['反舰导弹','火力']]};
+  // Compare like for like. Absence of a known baseline cannot establish a gain.
+  function upgrades(s,role,target=-1,now=Date.now()){
+    const rules=compared[role]||[],ship=s.port.ships[target];
+    const allowed=ship?roleList(ship,role).map(r=>r[0]):null;
+    const live=Object.keys(s.port.quotes).filter(id=>id.startsWith('战利品|')&&
+      L.quote(s,id,now)?.left>0&&L.exchangeRoom(s,id,now)&&!s.wish[id]);
+    if(!live.length||!rules.length)return [];
+    const spare=(s.bank.战利品||0)-L.budget(s,'战利品',now).cost;
+    const items=live.map(id=>({id,name:id.slice(4),price:s.port.quotes[id].price,item:canon(id.slice(4))}));
+    const result=[];
+    for(const [kind,stat] of rules){
+      if(allowed&&!allowed.includes(kind))continue;
+      const choices=items.filter(x=>C.gear[x.item]?.[0]===kind&&C.gear[x.item][1][stat]>0);
+      if(!choices.length)continue;
+      let best;
+      for(const {name,stats} of byType.get(kind)||[]){
+        const value=stats[stat];
+        if(!Number.isFinite(value)||value<=0||best&&value<best.value)continue;
+        const n=count(s,name);
+        if(n.total&&(!best||value>best.value||n.idle>best.idle))best={name,value,...n};
+      }
+      if(!best)continue;
+      const options=choices.map(x=>{
+        const value=C.gear[x.item][1][stat];
+        return {...x,kind,stat,value,best,gain:value-best.value,afford:spare>=x.price};
+      }).filter(x=>x.gain>0).sort((a,b)=>a.price-b.price||b.gain-a.gain);
+      // Keep tradeoffs. A higher price must improve the selected attribute.
+      let gain=0,price=0;
+      for(const x of options){
+        if(x.gain<gain||x.gain===gain&&x.price>price)continue;
+        gain=x.gain;price=x.price;
+        result.push(x);
+      }
+    }
+    return result.sort((a,b)=>Number(b.afford)-Number(a.afford)||b.gain/b.price-a.gain/a.price);
+  }
+  function exchange(s,role,target=-1,now=Date.now(),measured=false){
     const ship=s.port.ships[target],want=ship?roleList(ship,role):[];
     const certain=R.summary(s,now).filter(a=>['gear','ships'].includes(a.id)).every(a=>a.state==='ready');
     const candidates=[],seen=new Set(),coin='战利品';
     const add=(name,why)=>{
       const id=coin+'|'+name,row=L.listing(s,id,now),item=canon(name),gear=C.gear[item];
-      if(!row||!gear||seen.has(id)||count(s,item).total||(s.wish[id]||0)||(s.owned[id]||0)>=(row[4]||99))return;
+      if(!row||!gear||seen.has(id)||count(s,item).total||(s.wish[id]||0)||!L.exchangeRoom(s,id,now)||measured&&!L.quote(s,id,now))return;
       const rule=want.find(r=>r[0]===gear[0]);
       if(ship&&!rule)return;
       const stat=rule?.[1];
@@ -285,5 +323,5 @@ window.Fitting=(function(C,G,H,L,R){
     out.warnings.unshift('优先用养成清单，其次选接近目标等级的上锁舰。旗舰在前，水面与潜艇分开，不动其他三队。');
     return out;
   }
-  return {gift,torpedoes,roles,typeOf,slotsOf,roleList,status,count,fit,duplicates,lineup,exchange,audit,origins,purposes,opponents,huntTeams,exercise,trainingTeam};
+  return {gift,torpedoes,roles,typeOf,slotsOf,roleList,status,count,fit,duplicates,lineup,upgrades,exchange,audit,origins,purposes,opponents,huntTeams,exercise,trainingTeam};
 })(window.CATALOG,window.GUIDE,window.Harbor,window.Lex,window.PortReader);

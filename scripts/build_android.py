@@ -69,7 +69,7 @@ def prepare_assets(out,variant):
         ET.SubElement(rule,'action',{a+'name':'android.intent.action.'+action})
         ET.SubElement(rule,'category',{a+'name':'android.intent.category.DEFAULT'})
         ET.SubElement(rule,'data',{a+'mimeType':'image/*'})
-    sources=['android/Main.java','android/Vision.java','android/Jobs.java','android/Pictures.java','android/CollectionsStep.java','android/ShipCards.java']
+    sources=['android/Main.java','android/Vision.java','android/Jobs.java','android/Pictures.java','android/CollectionsStep.java','android/ShipCards.java','android/Trophies.java']
     if linked:
         sources.extend(['android/Inspection.java','android/Bath.java'])
         tree.set('package','io.ladylex.link')

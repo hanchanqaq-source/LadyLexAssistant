@@ -40,7 +40,7 @@ public final class GameService extends AccessibilityService implements Main.Link
     }
     @Override public boolean busy(){return current!=null;}
     @Override public void start(String type,JSONObject plan)throws Exception{
-        if(current!=null||Main.service!=this||!("run".equals(type)||"scan".equals(type)||"tour".equals(type)||"supplies".equals(type)))throw new IllegalStateException();
+        if(current!=null||Main.service!=this||!("run".equals(type)||"scan".equals(type)||"tour".equals(type)||"supplies".equals(type)||"shelf".equals(type)))throw new IllegalStateException();
         if(!Main.verified(getPackageManager(),Main.GAME,Main.GAME_CERT))throw new IllegalStateException();
         final boolean tasks="run".equals(type);
         if(!tasks&&plan.length()!=0)throw new IllegalArgumentException();
@@ -143,7 +143,7 @@ public final class GameService extends AccessibilityService implements Main.Link
     }
 
     private final class Session implements Runnable,Vision.Device {
-        final boolean read,tour,supplies;
+        final boolean read,tour,supplies,shelf;
         final int budget;
         final long startAt,untilTime;
         final List<Jobs.Job> jobs;
@@ -162,6 +162,7 @@ public final class GameService extends AccessibilityService implements Main.Link
             sessionMinutes=minutes;
             expires=now()+minutes*60000L;
             read="scan".equals(type);supplies="supplies".equals(type);tour=supplies||"tour".equals(type);
+            shelf="shelf".equals(type);
             this.jobs=jobs;this.budget=budget;
             startAt=rotation==null?0:rotation.optLong("startAt");
             untilTime=rotation==null?Long.MAX_VALUE:rotation.optLong("until");
@@ -280,6 +281,10 @@ public final class GameService extends AccessibilityService implements Main.Link
                 if(!live()){stop("游戏窗口或停止按钮未就绪");return;}
                 try(Vision v=new Vision(GameService.this,this,budget)){
                     if(read)collect(v,pages);
+                    else if(shelf){
+                        String note=Trophies.inspect(v,this,pages);
+                        if(live()){reopen=true;stop(note);}
+                    }
                     else if(tour){
                         Inspection inspector=new Inspection(GameService.this);
                         inspector.run(v,this,pages);
@@ -323,7 +328,7 @@ public final class GameService extends AccessibilityService implements Main.Link
                 ui.post(()->{
                     if(current!=this)return;
                     current=null;removePanel();
-                    String result=read||tour?reason+" · "+pages.length()+" 页待核对":reason;
+                    String result=read||tour||shelf?reason+" · "+pages.length()+" 页待核对":reason;
                     Main.deliver(pages,result);
                     Toast.makeText(GameService.this,result,Toast.LENGTH_SHORT).show();
                     if(reopen){

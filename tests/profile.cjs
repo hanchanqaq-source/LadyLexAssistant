@@ -170,6 +170,36 @@ const executablePath=process.env.LEX_BROWSER||['C:/Program Files (x86)/Microsoft
         assert.equal(await page.locator('#mailAgree').count(),0)
         assert.deepEqual(errors,[])
       }
+      if(await page.locator('dialog[open]').count())await click('close')
+      await page.evaluate(()=>UI.go('ops','shop'))
+      const available=os==='linked'||os==='windows'
+      assert.equal(await page.locator('[data-action="shelf"]').count(),available?1:0)
+      if(available){
+        await pop()
+        await click('shelf')
+        await click('beginShelf')
+        assert.deepEqual(await pop(),[])
+        await page.locator('#shelf-agree').check({force:true})
+        await click('beginShelf')
+        assert.deepEqual(await pop(),os==='windows'?['shelf']:[{type:'shelf',plan:{},confirmed:true}])
+        const pg={shelf:true,width:1920,height:1080,loot:{balance:true,prices:[374]},lines:[
+          ...['全部','装备','换装','舰船','其他'].map((t,i)=>[t,300+i*248,24]),['类型',786,136],
+          ['300',1610,136],['SQS-23声纳',688,253],['剩余1次兑换',690,352],['100',1668,354]
+        ].map(([text,x,y])=>({text,score:.98,box:[x,y,91,40]}))}
+        await page.evaluate(({pg,os})=>{
+          const batch=Array(252).fill(pg)
+          if(os==='windows'){callback('recognition',batch);callback('idle','')}
+          else onLadyScan(batch)
+        },{pg,os})
+        await shot('shelf-review')
+        assert.match(await page.locator('#sheet').innerText(),/252 页读数相同/)
+        assert.equal(await page.evaluate(()=>UI.S.port.quotes['战利品|SQS-23声纳']),undefined)
+        await click('saveScan')
+        assert.equal(await page.evaluate(()=>UI.S.port.quotes['战利品|SQS-23声纳'].left),1)
+        assert.equal(await page.locator('dialog[open]').count(),0)
+        assert.equal(await page.evaluate(()=>UI.S.bank.战利品),300)
+        assert.deepEqual(errors,[])
+      }
       await page.close()
       console.log('OK '+os+' · profile preview, partial, merge, saved, read only')
     }

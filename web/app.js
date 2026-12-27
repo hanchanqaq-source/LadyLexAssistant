@@ -43,6 +43,24 @@
       act('backSheet','返回','','btn secondary')+(ready?act('beginTour','开始检查','ListChecks','btn primary'):''));
   }
   action('tour',tour);
+  function shelf(){
+    if(!native)return;
+    const ready=win||connected();
+    modal('连续核价',`<p>请在游戏里打开「活动 → 战利品 → 装备」，选择全部类型，滚到列表顶端。保持 16∶9 横屏，再回来开始。</p>
+      <p>从当前页往下读，核对战利品和功勋的余额、单价和剩余次数。每轮最多 280 页，列表停住或读数异常就停止。中途启动只会读到后半段。</p>
+      ${note('只滑动名称区，不点击价格。全程保持游戏前台，模拟操作有账号风险。确认保存前不会改动本机档案。','ShieldAlert','warm')}
+      ${ready?check('id="shelf-agree"',false,'本轮允许读取装备商店并向下翻页','consent'):needAccess()}`,
+      act('backSheet','返回','','btn secondary')+(ready?act('beginShelf','开始核价','ScanLine','btn primary'):''));
+  }
+  action('shelf',shelf);
+  action('beginShelf',()=>{
+    if(V.busy)return toast('上一项操作正在进行');
+    if(!win&&!connected())return shelf();
+    if(!$('shelf-agree')?.checked)return toast('请先确认本轮核价');
+    if(win){close();request('shelf',{confirmed:true});log();return}
+    if(android.startLocal(JSON.stringify({type:'shelf',confirmed:true,plan:{}})))UI.backSheet();
+    else toast('未能开始，请检查游戏和联动服务');
+  });
   action('beginTour',()=>{
     if(V.busy)return toast('上一项操作正在进行');
     if(!win&&!connected())return tour();
@@ -74,6 +92,7 @@
     const key=$('sheet-title')?.textContent;
     if(key==='进游戏逐页识别')liveRead();
     if(key==='一键检查日常')tour();
+    if(key==='连续核价')shelf();
     if(key==='确认本机任务')review();
     if(key==='设备与游戏')modal('设备与游戏',linkedInfo());
   };
@@ -90,7 +109,7 @@
     if(V.busy&&cmd!=='stop')return toast('上一项操作正在进行');
     if(cmd!=='stop'){
       V.busy=cmd;
-      if(cmd!=='status')addLog({check:'只读检查母港',scan:'正在识别当前游戏画面',tour:'检查母港资源和任务',supplies:'检查日常和道具库存',run:'准备执行任务',open:'正在打开游戏',exit:'请求退出游戏'}[cmd]||'检查设备');
+      if(cmd!=='status')addLog({check:'只读检查母港',scan:'正在识别当前游戏画面',tour:'检查母港资源和任务',supplies:'检查日常和道具库存',shelf:'正在核对装备商店',run:'准备执行任务',open:'正在打开游戏',exit:'请求退出游戏'}[cmd]||'检查设备');
     }
     win.postMessage({cmd,...body});dock();
   }
@@ -99,7 +118,7 @@
     if(type==='receipt'){
       if(V.busy==='run')window.onLadyReceipt(text);
     }else if(type==='recognition'){
-      if(['scan','tour','supplies'].includes(V.busy))UI.showScan(text);
+      if(['scan','tour','supplies','shelf'].includes(V.busy))UI.showScan(text);
     }else if(type==='device'){
       V.device=text;
       if(V.device.state!=='front')V.ready=false;

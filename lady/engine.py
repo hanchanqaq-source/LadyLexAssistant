@@ -301,13 +301,24 @@ def check_port(tasker,guard):
 
 def screen_lines(hits):
     result=[]
+    labels=set()
+    reward=False
     for hit in hits:
         line=''.join(hit.text.split())
-        if re.search('登录|登入|验证码|账号|密码|隐私政策|用户协议|充值确认|支付密码|实名验证',line):
+        if line=='登录奖励':
+            reward=True
+        elif re.search('登录|登入|验证码|账号|帐号|密码|隐私政策|用户协议|充值确认|实名认证|实名验证|付款码',line):
             raise Abort('账号、协议或支付界面不做识别，请回到游戏内的资料页')
+        if hit.score>=.83:
+            labels.add(line)
         if not line or hit.score<.53 or len(line)>86 or re.search(r'UID|用户ID|提督名|手机号|[0-9]{10,}|@',line,re.I):
             continue
         result.append(dict(text=line,score=round(hit.score,3),box=[int(x) for x in hit.box]))
+    if reward:
+        # Discard this entire navigation screen in continuous mode.
+        if {'商城','活动','建造','图鉴','好友','战备券','战利品','登录奖励','升级奖励'}<=labels:
+            return []
+        raise Abort('账号、协议或支付界面不做识别，请回到游戏内的资料页')
     return result[:210]
 
 
@@ -321,13 +332,16 @@ def _read_lines(tasker,image):
 
 
 def scan_frame(tasker,image):
-    from . import cards
+    from . import cards, trophies
     height,width=image.shape[:2]
     lines=_read_lines(tasker,image)
     frame=dict(width=width,height=height,lines=lines)
     grid=cards.read(image,lines,lambda strip:_read_lines(tasker,strip))
     if grid is not None:
         frame['cards']=grid
+    loot=trophies.read(image,lines)
+    if loot is not None:
+        frame['loot']=loot
     return frame
 
 
@@ -368,6 +382,19 @@ def tour(emit,*,supplies=False):
         if not pages:
             raise
         emit('info',str(exc)+'，仅返回已核实的页面')
+    finally:
+        if pages:
+            emit('recognition',pages)
+
+
+def shelf(emit):
+    from . import trophies
+    guard=Guard()
+    read,send=guarded_io(connect(guard),guard)
+    pages=[]
+    try:
+        message=trophies.inspect(read,send,pages,lambda text:emit('step',text))
+        emit('info',message)
     finally:
         if pages:
             emit('recognition',pages)

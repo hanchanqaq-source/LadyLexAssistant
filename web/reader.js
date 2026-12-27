@@ -15,7 +15,43 @@ window.PortReader=(function(C,G,L,H){
     }
     return text=>map.get(canon(text));
   };
-  const lookupShip=index(Object.keys(C.shipNames)),lookupGear=index(Object.keys(C.gear));
+  // Use the same complete-name aliases for storage and the exchange catalog.
+  // Cyrillic model numbers are sometimes recognized in Latin script.
+  function equipmentIndex(names){
+    const exact=index(names),aliases=new Map();
+    const groups=[...Object.entries(window.ARSENAL?.aliases||{}),
+      ['be-6水上飞机(轰炸)','Бе-6水上飞机（轰炸）'],['PBY-6000火箭深弹','РБУ-6000火箭深弹'],
+      ['PBY-1000反潜深弹','РБУ-1000反潜深弹'],['E国三联9.2寸主炮','英国三联9.2寸主炮'],
+      ['P5y-2500反潜火箭弹','PBY-2500反潜火箭弹','РБУ-2500反潜火箭弹'],
+      ['U国双联背负式12/8英寸炮','美国双联背负式12/8英寸炮','美国双联背负式12/8英寸主炮'],
+      ['单装试制30厘米主炮','单装试制30厘米炮'],['干扰弹发射器','干扰弹发射装置'],
+      ['ЯК-9战斗机','AK-9战斗机','Yak-9战斗机'],['MK37火控','MK37火控雷达'],
+      ['AK-725','АК-725'],['AK-630','АК-630'],['AK-230','АК-230'],['Ka-15','Ка-15'],['5P-482炮弹','БР-482炮弹'],
+      ['XFV-1垂直起降战斗机','XFV-1垂直起降战机'],
+      ['Ar国双联24厘米炮','奥匈帝国双联24厘米炮','奥匈双联24厘米炮'],
+      ['喷火.9374','喷火P9374'],['海怒','海怒战斗机'],['海流星','海流星战斗机'],
+      ['A-2野人','A-2'],['日本72厘米三连装鱼雷','72厘米三连装鱼雷'],
+      ['no-2（588航空团）','по-2（588航空团）'],['YTA-53-1135鱼雷发射器','ЧТА-53-1135鱼雷发射器'],['呼呼炮（282）','呯呯炮（282）'],
+      ['SBD（百斯特）','SBD（百思特）'],['18英寸超重穿甲弹（Mark8）','18英寸超重穿甲弹'],
+      ['三联高平两用主炮（六英寸）','三联高平两用炮（六英寸）'],
+      ['E国18英寸主炮（M）','英国18英寸主炮（M）','英国三联18英寸主炮（M）']];
+    for(const group of groups){
+      const matches=new Set(group.map(exact).filter(Boolean));
+      if(matches.size!==1)continue;
+      const [resolved]=matches;
+      for(const s of group){
+        const key=canon(s);
+        aliases.set(key,aliases.has(key)&&aliases.get(key)!==resolved?null:resolved);
+      }
+    }
+    return text=>{
+      const title=simple(text).replaceAll('毀','毁').replaceAll('釐','厘').replaceAll('・','·')
+        .replaceAll('潛','潜').replaceAll('減','减').replaceAll('盜','盗');
+      const found=exact(title);
+      return found===undefined?aliases.get(canon(title)):found;
+    };
+  }
+  const lookupShip=index(Object.keys(C.shipNames)),lookupGear=equipmentIndex(Object.keys(C.gear));
   const short=new Map(),variants=new Map();
   for(const name of Object.keys(C.shipNames)){
     const key=canon(name.split('(')[0]);short.set(key,short.has(key)?null:name);
@@ -45,6 +81,8 @@ window.PortReader=(function(C,G,L,H){
     return names?.length===1?names[0]:undefined;
   }
   const lookupShop=index([...new Set(C.shop.map(v=>v[2]))]);
+  const trophyGear=equipmentIndex([...new Set(C.shop.filter(r=>r[0]==='战利品'&&r[1]==='装备').map(r=>r[2]))]);
+  const medalGear=equipmentIndex([...new Set(C.shop.filter(r=>r[0]==='功勋'&&r[1]==='装备').map(r=>r[2]))]);
   const tasks=[...G.daily,...G.weekly,...G.extra,...G.christmas].filter(t=>!t.random);
   // The game prints percentages separately from the goal. Never infer them from
   // a reward quantity or a "前往" button, even on a familiar task.
@@ -237,12 +275,69 @@ window.PortReader=(function(C,G,L,H){
   }
   function frames(raw){
     const lines=linesOf(raw);
-    if(lines.some(x=>privatePage.test(simple(x?.text))))throw Error('当前页面可能含登录、协议或支付信息，已跳过整页');
+    const privateRows=lines.filter(x=>privatePage.test(simple(x?.text)));
+    if(privateRows.length){
+      const menu=['商城','活动','建造','图鉴','好友','战备券','战利品','登录奖励','升级奖励'];
+      if(privateRows.every(r=>simple(r.text)==='登录奖励')&&menu.every(k=>lines.some(r=>r?.score>=.83&&simple(r.text)===k)))return [];
+      throw Error('当前页面可能含登录、协议或支付信息，已跳过整页');
+    }
     return lines.filter(x=>x&&typeof x.text==='string'&&x.text.length<120&&Number.isFinite(x.score)&&
       (x.score>=.6||x.score>=.53&&/^(国|囗)1$/.test(x.text))&&x.score<=1&&
       Array.isArray(x.box)&&x.box.length===4&&x.box.every(v=>Number.isFinite(v)&&v>=0&&v<20000))
       .map(({text,box:[x,y,w,h],score})=>({text:clean(text),x,y:y+h/2,w,h,score}))
       .filter(x=>x.text&&!sensitive.test(x.text)).sort((a,b)=>a.y-b.y||a.x-b.x);
+  }
+  // Rows slide independently of the fixed balance strip. Match only whole rows
+  // with a verified trophy icon. The adjacent counter belongs to another currency.
+  function readTrophies(page,rows,emit){
+    const k=page.width/1920;
+    if(!k||!page.height||Math.abs(page.width/page.height-16/9)>.018)return false;
+    const top=['全部','装备','换装','舰船','其他'];
+    if(!top.every((s,i)=>rows.some(r=>r.text===s&&Math.abs(r.x/k-300-i*248)<62&&
+       r.y/k<99&&r.score>=.83)))return false;
+    const marks=page.loot;
+    if(!marks||!Array.isArray(marks.prices)||marks.prices.length>5||
+        !rows.some(r=>r.text==='类型'&&Math.abs(r.x/k-790)<65&&Math.abs(r.y/k-154)<32&&r.score>=.83)||
+        rows.some(r=>/购买|确认|支付|是否|取消|确定|不足|充值|立即兑换|兑换数量|钻石|重置/.test(r.text)))return true;
+    const medals=marks.medals||{prices:[]};
+    if(!Array.isArray(medals.prices)||medals.prices.length+marks.prices.length>5)return true;
+    for(const [mark,coin,x] of [[marks,'战利品',1588],[medals,'功勋',1388]]){
+      const hits=rows.filter(r=>r.x/k>x&&r.x/k<x+122&&Math.abs(r.y/k-154)<32&&/^(0|[1-9]\d{0,5})$/.test(r.text));
+      if(mark.balance===true&&hits.length===1&&hits[0].score>=.84){
+        const r=hits[0];
+        emit('shop','bank',coin,+r.text,coin,r.text,r.score,'按右上角'+coin+'图标核对');
+      }
+    }
+    const labels=[...marks.prices.map(y=>[y,'战利品']),...medals.prices.map(y=>[y,'功勋'])];
+    for(const [y,coin] of labels){
+      if(!Number.isFinite(y)||y/k<310||y/k>1004)continue;
+      if(labels.some(([py,c])=>coin!==c&&Number.isFinite(py)&&Math.abs(py-y)<26*k))continue;
+      const prices=rows.filter(r=>r.x/k>1610&&r.x/k<1764&&Math.abs(r.y-y)<13*k&&/^[1-9]\d{0,4}$/.test(r.text));
+      const limits=rows.filter(r=>r.x/k>646&&r.x/k<766&&Math.abs(r.y-y)<23*k&&/^剩[余餘]\d{1,3}次[兑兌][换換]$/.test(r.text));
+      if(prices.length!==1||limits.length!==1)continue;
+      const parts=rows.filter(r=>r.x/k>645&&(r.x+r.w)/k<1458&&Math.abs((r.y-y)/k+99)<23).sort((a,b)=>a.x-b.x);
+      if(!parts.length||parts.length>4||parts[0].x/k>766||parts.some((r,i)=>i&&
+          (r.x<parts[i-1].x+parts[i-1].w-15*k||r.x>parts[i-1].x+parts[i-1].w+75*k)))continue;
+      const title=parts.map(r=>r.text).join('').replaceAll('・','·');
+      const lookup=coin==='战利品'?trophyGear:medalGear;
+      let name=lookup(title),why='';
+      if(!name&&/^[^()]+\([^()]+$/.test(simple(title))){
+        name=lookup(title+')');
+        if(name)why='名称缺右括号，请核对型号';
+      }
+      if(!name&&!trophyGear(title)&&!medalGear(title)&&parts.every(r=>r.score>=.92)){
+        name=lookupGear(title);
+        if(name)why='可能新上架，请核对名称和货币';
+      }
+      if(!name)continue;
+      const price=+prices[0].text,left=+limits[0].text.match(/\d+/)[0],key=coin+'|'+name;
+      const entry=L.shopMap.get(key),score=Math.min(prices[0].score,limits[0].score,...parts.map(r=>r.score));
+      if(entry&&entry[3]!==price)why='图鉴 '+entry[3]+'，实测 '+price+'，请核对';
+      else if(entry?.[4]&&left>entry[4])why='与图鉴限额不同，请核对';
+      emit('shop','quote',key,price,name,coin+' × '+price,score,
+        '剩余 '+left+' 次'+(why?' · '+why:''),!!why,left);
+    }
+    return true;
   }
   // Read a separately segmented roster. Only a clear lock symbol is evidence.
   function readRoster(page,rows,emit){
@@ -296,7 +391,8 @@ window.PortReader=(function(C,G,L,H){
     const result=new Map();
     const resourceHunts=new Map(info.hunts||[]);
     const batches=Array.isArray(raw)?raw:[raw];
-    if(batches.length>32)throw Error('一次最多核对 32 页');
+    if(batches.length>32&&(batches.length>280||!batches.every(p=>p?.shelf===true&&p?.loot&&p.lines?.length<=38)))
+      throw Error('一次最多核对 32 页，连续核价专用批次最多 280 页');
     for(const [index,page] of batches.entries()){
       const rows=frames(page),scale=(page.width||1280)/1280;
       const bathPanel=rows.some(r=>r.text==='选择受损舰船'||r.text==='全部入浴');
@@ -306,12 +402,13 @@ window.PortReader=(function(C,G,L,H){
       const store=/兑换商店|兑换列表|战利品商店|功勋商店/.test(text);
       const gearPage=/装备仓库|装备管理|未装备|闲置装备|仓库装备/.test(text);
       const special=/限时任务|特殊任务|活动任务/.test(text);
-      function emit(area,kind,key,data,label,display,score,hint='',candidate=false){
+      function emit(area,kind,key,data,label,display,score,hint='',candidate=false,left){
         const id=kind+'|'+key;
         const row={area,kind,key,id,data,label,display:String(display),score,hint,checked:score>=.84&&!candidate,conflict:false,pages:[index+1]};
         if(!result.has(id))result.set(id,[]);
         const group=result.get(id);
-        const same=group.find(v=>JSON.stringify(v.data)===JSON.stringify(data));
+        if(left!==undefined)row.left=left;
+        const same=group.find(v=>v.left===left&&JSON.stringify(v.data)===JSON.stringify(data));
         if(same){
           const pages=same.pages;
           if(!pages.includes(index+1))pages.push(index+1);
@@ -423,7 +520,8 @@ window.PortReader=(function(C,G,L,H){
         return false;
       }
       if(typeof page!=='string'){
-        if(readRoster(page,rows,emit))continue;
+        if(page.shelf===true){readTrophies(page,rows,emit);continue}
+        if(readRoster(page,rows,emit)||readTrophies(page,rows,emit))continue;
         if(readCoreList(rows,scale,emit)||readBattleStock(rows,scale,emit)||readDecisive(rows,scale,emit)||readYard(rows,scale,emit))continue;
         readQuestCards(rows,scale,emit,resourceHunts);
         readBath(rows,scale,emit);
@@ -571,7 +669,7 @@ window.PortReader=(function(C,G,L,H){
       }
       if(last==null||last==='')continue;
       row.previous=String(last);
-      row.unchanged=next===last&&kind!=='ship';
+      row.unchanged=next===last&&kind!=='ship'&&!(kind==='quote'&&row.left!==p.quotes[key]?.left);
       if(guard&&next<last){
         row.checked=false;
         row.hint=[row.hint,'低于原记录，请核对账号和页面'].filter(Boolean).join(' · ');
@@ -587,7 +685,7 @@ window.PortReader=(function(C,G,L,H){
     const v=L.restore(L.backup(s));v.exitGame=s.exitGame;v.port.lootEnd=s.port.lootEnd;
     const p=v.port,used=new Set();
     const changedShips=new Set();
-    for(const {kind,key,data:d,id,area,match,period} of rows){
+    for(const {kind,key,data:d,id,area,match,period,left} of rows){
       if(kind==='task'&&period&&period!==L.progressKey(key,now))throw Error('任务已经刷新，请重新识别任务页');
       if(used.has(id))throw Error('同一项有不同读数，请只保留正确的一条');
       used.add(id);
@@ -599,7 +697,7 @@ window.PortReader=(function(C,G,L,H){
         case 'item':if(key==='快修')p.fast=d;else p.items[key]=d;break;
         case 'gear':p.gear[key]=d;break;
         case 'bank':v.bank[key]=d;break;
-        case 'quote':p.quotes[key]={price:d,at:now};break;
+        case 'quote':p.quotes[key]={price:d,at:now,...(left===undefined?{}:{left})};break;
         case 'stage':p.stage=d;break;
         case 'disks':p.disks=d;break;
         case 'chapter':p.chapter=d;break;

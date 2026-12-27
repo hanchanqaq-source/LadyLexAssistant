@@ -286,7 +286,24 @@ public final class Vision implements AutoCloseable {
         JSONObject answer=scanText(bitmap);
         JSONArray cards=ShipCards.read(bitmap,answer.getJSONArray("lines"),b->scanText(b).getJSONArray("lines"));
         if(cards!=null)answer.put("cards",cards);
+        JSONObject loot=Trophies.read(bitmap,answer.getJSONArray("lines"));
+        if(loot!=null)answer.put("loot",loot);
         return answer;
+    }
+    static boolean discardMenu(JSONArray hits)throws Exception{
+        boolean reward=false;
+        Set<String> labels=new HashSet<>();
+        for(int i=0;i<hits.length();i++){
+            JSONObject r=hits.getJSONObject(i);
+            String s=r.optString("text","").replaceAll("\\s+","");
+            if("登录奖励".equals(s))reward=true;
+            else if(s.matches(".*(登录|登入|验证码|账号|帐号|密码|隐私政策|用户协议|充值确认|实名认证|实名验证|付款码).*"))
+                throw new IllegalArgumentException("账号、协议或支付页面不做识别");
+            if(r.optDouble("score",0)>=.83)labels.add(s);
+        }
+        if(!reward)return false;
+        if(labels.containsAll(Arrays.asList("商城","活动","建造","图鉴","好友","战备券","战利品","登录奖励","升级奖励")))return true;
+        throw new IllegalArgumentException("账号、协议或支付页面不做识别");
     }
     private JSONObject scanText(Bitmap bitmap)throws Exception{
         enabled=false;
@@ -306,12 +323,10 @@ public final class Vision implements AutoCloseable {
             Pointer raw=api.MaaStringBufferGet(info);
             if(raw==null)return answer;
             JSONArray hits=new JSONObject(raw.getString(0,"UTF-8")).optJSONArray("all");
-            if(hits==null)return answer;
+            if(hits==null||discardMenu(hits))return answer;
             for(int i=0;i<hits.length();i++){
                 JSONObject r=hits.getJSONObject(i);
                 String s=r.optString("text","").replaceAll("\\s+","");
-                if(s.matches(".*(登录|登入|验证码|账号|密码|隐私政策|用户协议|充值确认|实名验证).*"))
-                    throw new IllegalArgumentException("账号、协议或支付页面不做识别");
                 if(s.isEmpty()||s.length()>86||r.optDouble("score",0)<.53||s.matches("(?i).*(UID|用户ID|提督名|手机号|[0-9]{10,}|@).*"))continue;
                 if(out.length()<210)out.put(new JSONObject().put("text",s).put("score",r.getDouble("score")).put("box",r.getJSONArray("box")));
             }

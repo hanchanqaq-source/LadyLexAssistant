@@ -127,28 +127,38 @@ window.Lex = (function(C,G){
   }
   const chestGear=q=>G.chestGear.filter(v=>[v.item,v.ship,v.stages].some(n=>matching(n,q)));
   const money=['战利品','功勋','战备券'];
+  function quote(s,id,now=Date.now()){
+    const value=s.port?.quotes?.[id];
+    if(value&&now>=value.at&&now-value.at<=7*86400000)return value;
+  }
   function listing(s,id,now=Date.now()){
-    const current=shopMap.get(id),price=s.port?.quotes?.[id];
+    const current=shopMap.get(id),price=quote(s,id,now);
     if(!price)return current;
-    const [coin,name]=id.split('|'),age=now-price.at;
-    if(age<0||age>7*86400000)return current;
+    const [coin,name]=id.split('|');
     return [coin,current?.[1]||(gearFor(name)?'装备':'新商品'),name,price.price,current?.[4]||0];
   }
+  function exchangeRoom(s,id,now=Date.now()){
+    const item=listing(s,id,now);
+    if(!item)return 0;
+    const room=Math.max(0,(item[4]||99)-bounded(s.owned[id]));
+    return Math.min(room,quote(s,id,now)?.left??room);
+  }
   function budget(s,currency,now=Date.now()){
-    const rows=[];
+    const rows=[],adjusted=[];
     let cost=0;
     for (const [id,num] of Object.entries(s.wish)){
       const r=listing(s,id,now);
-      if(!r||r[0]!==currency)continue;
-      const qty=bounded(num,Math.max(0,(r[4]||99)-bounded(s.owned[id])));
+      if(!id.startsWith(currency+'|')||!num)continue;
+      const qty=bounded(num,exchangeRoom(s,id,now));
+      if(qty<num)adjusted.push({id,name:id.slice(currency.length+1),wanted:num,qty,expired:!r});
       if(qty){rows.push({id,name:r[2],qty,price:r[3]});cost+=qty*r[3]}
     }
-    return {rows,cost,short:Math.max(0,cost-bounded(s.bank[currency]))};
+    return {rows,adjusted,cost,short:Math.max(0,cost-bounded(s.bank[currency]))};
   }
-  function recommend(s,role){
+  function recommend(s,role,now=Date.now()){
     return (G.priorities[role]||[]).map(([name,reason])=>{
-      const id='战利品|'+name,item=shopMap.get(id);
-      if(!item||bounded(s.owned[id])>=(item[4]||99))return null;
+      const id='战利品|'+name,item=listing(s,id,now);
+      if(!item||!exchangeRoom(s,id,now))return null;
       return [...item,reason];
     }).filter(Boolean);
   }
@@ -276,6 +286,6 @@ window.Lex = (function(C,G){
     }
   }
   return {own,uniq,norm,matching,bounded,clock,isActive,events,farming,task,progressKey,get,set,chooseEnemy,done,ready,summary,record,questState,
-    shopMap,gearFor,stats,mapBy,findShips,enemy,huntPlan,huntGoals,chestGear,money,listing,budget,recommend,resources,expeditions,compare,
+    shopMap,gearFor,stats,mapBy,findShips,enemy,huntPlan,huntGoals,chestGear,money,quote,listing,exchangeRoom,budget,recommend,resources,expeditions,compare,
     maxCount,list,create,validateConfig,plan,backup,restore,prune};
 })(window.CATALOG,window.GUIDE);

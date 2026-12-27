@@ -13,6 +13,21 @@ function file(){
  p.expected={ships:1,gear:6};p.seen={ships:t,gear:t}
  return Lex.backup(s)
 }
+test('port file imports current prices without changing ownership or overwriting newer readings',()=>{
+  const raw=Lex.restore(file()),k='战利品|HJP-12型火箭发射器'
+  raw.port.quotes[k]={price:120,left:1,at:t}
+  raw.port.observed['quote|'+k]=t
+  raw.owned[k]=1
+  const s=Lex.create()
+  const load=now=>PortFile.preview(s,Lex.backup(raw),now).data
+  assert.deepEqual(load(t).port.quotes[k],raw.port.quotes[k])
+  assert.equal(load(t).owned[k],undefined)
+  assert.equal(load(t+8*86400000).port.quotes[k],undefined)
+  s.port.quotes[k]={price:100,at:t+1}
+  assert.equal(load(t+1).port.quotes[k].price,100)
+  raw.port.quotes[k].left=-1
+  assert.throws(()=>load(t))
+})
 test('shared observations belong to the mounted total, never the spare count',()=>{
   const s=Lex.restore(file())
   s.port.sharedMounts=[{ship:'胡德',name:'F-4B',qty:2}]

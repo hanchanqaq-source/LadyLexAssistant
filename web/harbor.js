@@ -55,7 +55,7 @@ window.Harbor=(function(C,G){
     for(const name of ['seen','verified'])ok(obj(p[name])&&Object.entries(p[name]).every(([k,n])=>own(areas,k)&&time(n)));
     ok(obj(p.observed)&&Object.keys(p.observed).length<6000&&Object.entries(p.observed).every(([k,t])=>str(k,150)&&time(t)));
     ok(obj(p.expected)&&Object.entries(p.expected).every(([k,v])=>['ships','gear'].includes(k)&&int(v,0,99999)));
-    ok(obj(p.quotes)&&Object.keys(p.quotes).length<=1200&&Object.entries(p.quotes).every(([k,v])=>/^(战利品|功勋|战备券)\|[^|]{1,80}$/.test(k)&&obj(v)&&int(v.price,1,999999)&&time(v.at)));
+    ok(obj(p.quotes)&&Object.keys(p.quotes).length<=1200&&Object.entries(p.quotes).every(([k,v])=>/^(战利品|功勋|战备券)\|[^|]{1,80}$/.test(k)&&obj(v)&&int(v.price,1,999999)&&time(v.at)&&(v.left===undefined||int(v.left,0,999))));
     ok(obj(p.items)&&Object.entries(p.items).every(([k,n])=>['快建','建造图纸','开发图纸'].includes(k)&&int(n)));
     ok(Array.isArray(p.special)&&p.special.length<=100&&p.special.every(x=>str(x,100)));
     ok((p.stage===''||/^E[1-6]$/.test(p.stage))&&known(p.disks)&&obj(p.limits)&&Object.entries(p.limits).every(([k,n])=>['battle','exercise'].includes(k)&&int(n,0,99)));

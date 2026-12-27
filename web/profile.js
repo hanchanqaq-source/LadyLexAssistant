@@ -2,7 +2,7 @@
 (function(R,H){
   const {L,G,C,S,V,$,win,android,esc,ic,btn,act,tag,badge,note,empty,title,panel,fmt,duration,bar,select,field,num,val,fromNum,check,on,action,toast,save,close,modal,go,navButton,refresh}=UI;
   const icons={stocks:'Layers',cores:'Shield',maps:'Map',expedition:'Ship',ships:'Ship',gear:'SlidersHorizontal',repair:'Bath',daily:'ListChecks',events:'CalendarDays',shop:'Gift',decisive:'Flag'};
-  const hints={stocks:'点母港资源栏读完整数字。快修看「生活区 → 浴场 → 选择舰船」上方的工具数，灰色开关不代表库存。',cores:'在「出征 → 战役」读一页，或从侧栏进入「改造 → 改造 → 核心列表」，上下各读一页。不要点分解。',maps:'逐章打开海域，保留关卡号、通关或压制字样、进度百分比。',expedition:'打开远征解锁页和第 5 至 8 队编成，核对旗舰等级与舰种。',ships:'船坞 → 编队 → 点一艘船，打开七列「选择舰船」。保持普通模式、全部舰船和横屏，等列表停稳再读。金锁保留，灰锁和不清楚的锁标需核对。',gear:'切到未装备列表，拍到完整装备名和闲置数量。装备中的物品另记在舰船上。',repair:'在浴场点「选择舰船」读快修库存。修理时间请保留舰名和剩余时长。',daily:'打开每日、周常任务和演习页，拍到任务名及进度。',events:'打开限时任务，保留标题、当前进度、目标和截止日期。',shop:'打开兑换商店，保留商品名、货币名与单价。',decisive:'打开舰队决战，保留 E1 至 E6 的关卡号和磁盘数量。'};
+  const hints={stocks:'点母港资源栏读完整数字。快修看「生活区 → 浴场 → 选择舰船」上方的工具数，灰色开关不代表库存。',cores:'在「出征 → 战役」读一页，或从侧栏进入「改造 → 改造 → 核心列表」，上下各读一页。不要点分解。',maps:'逐章打开海域，保留关卡号、通关或压制字样、进度百分比。',expedition:'打开远征解锁页和第 5 至 8 队编成，核对旗舰等级与舰种。',ships:'船坞 → 编队 → 点一艘船，打开七列「选择舰船」。保持普通模式、全部舰船和横屏，等列表停稳再读。金锁保留，灰锁和不清楚的锁标需核对。',gear:'切到未装备列表，拍到完整装备名和闲置数量。装备中的物品另记在舰船上。',repair:'在浴场点「选择舰船」读快修库存。修理时间请保留舰名和剩余时长。',daily:'打开每日、周常任务和演习页，拍到任务名及进度。',events:'打开限时任务，保留标题、当前进度、目标和截止日期。',shop:'活动 → 战利品 → 装备。保留右上角余额、商品全名、剩余次数和单价，列表静止后再读。',decisive:'打开舰队决战，保留 E1 至 E6 的关卡号和磁盘数量。'};
   const states={empty:'未识别',partial:'部分记录',ready:'已核对',stale:'需更新'};
   const labels={empty:'',partial:'blue',ready:'green',stale:'gold'};
   const sections=UI.sections={};
@@ -68,7 +68,7 @@
     let more='';
     if(id==='stocks')more=`<div class="statgrid">${H.materials.map((m,i)=>UI.tile(m,p.stocks[i]??'待识别')).join('')}${UI.tile('快速修理',p.fast??'待识别')}${Object.entries(p.items).map(([m,n])=>UI.tile(m,n)).join('')}</div>`;
     if(id==='cores')more=`<div class="statgrid">${H.cores.map((m,i)=>UI.tile(m,p.cores[i]??'待识别')).join('')}</div>`;
-    if(id==='shop')more=Object.entries(p.quotes).slice(-40).map(([k,d])=>`<div class="menurow"><b>${esc(k.split('|')[1])}</b><span>${esc(k.split('|')[0])} × ${d.price}</span></div>`).join('');
+    if(id==='shop')more=Object.entries(p.quotes).slice(-40).map(([k,d])=>`<div class="menurow"><b>${esc(k.split('|')[1])}</b><span>${esc(k.split('|')[0])} × ${d.price}${d.left===undefined?'':' · 剩余 '+d.left+' 次'}${L.quote(S,k)?'':' · 已过期'}</span></div>`).join('');
     const foot=act('profile','返回港区','','btn secondary')+edit(id,({ships:'舰船档案',gear:'装备库存',maps:'海域进度',cores:'选择核心',stocks:'补录资源',expedition:'远征方案',repair:'修理安排'})[id]);
     modal(a.name,`<div class="callout">${iconFor(id)}<div class="fill"><b>${esc(a.desc)}</b><small>${a.at?'最近核对 '+when(a.at)+' · 北京时间':'尚未更新'}</small></div>${areaStatus(a)}</div><p>${hints[id]}</p>
       ${scanButtons()}${more}
@@ -144,7 +144,8 @@
     if(V.readonly)return toast('原数据校验失败，请先在设置里恢复备份');
     localStorage.setItem('lady.lex.v1',L.backup(next));
     Object.assign(S,next);V.readings=[];refresh();
-    if(!UI.returnFromScan?.(rows))profile();
+    if(rows.every(r=>r.area==='shop')){close();UI.go('ops','shop')}
+    else if(!UI.returnFromScan?.(rows))profile();
     toast('已保存 '+rows.length+' 项，其他记录保留');
   });
   function matchHull(r){
@@ -168,12 +169,14 @@
       modal('还没找到可登记的资料',rounded+note('请确认截图包含完整的中文名称与数量。仅有图标、无文字的锁、百分比进度条或模糊数字需要手动核对。')+scanButtons(),act('profile','返回港区','','btn secondary'));
       return;
     }
+    const shelf=rows.every(r=>r.area==='shop');
+    if(shelf)rows.sort((a,b)=>Number(a.checked)-Number(b.checked)||Number(b.kind==='bank')-Number(a.kind==='bank'));
     V.readings=rows;
     const uncertain=rows.filter(row=>!row.checked).length;
     const info=uncertain?'有 '+uncertain+' 条需要核对。相互冲突的读数仅可选择一条。':'请和游戏核对数值。重复页面按当前数量更新，未勾选的项目保持原状。';
     const shipTip=rows.some(x=>x.kind==='ship')?note('七列选船页按卡片区分金锁、灰锁。仅建议勾选可信的金锁舰。灰锁不等于可分解。同名副本请核对序号，重叠截图中的副本可能合并。'):'';
     const batch=Array.isArray(raw)&&raw.length>1;
-    const details=r=>[batch?'第 '+r.pages.join('、')+' 页':'',r.conflict?'读数冲突':'',r.unchanged?'与上次相同':r.previous!=null?'上次 '+r.previous:'',r.hint,r.score<.84?'需要核对':''].filter(Boolean).join(' · ');
+    const details=r=>[batch?(r.pages.length>5?'共 '+r.pages.length+' 页读数相同':'第 '+r.pages.join('、')+' 页'):'',r.conflict?'读数冲突':'',r.unchanged?'与上次相同':r.previous!=null?'上次 '+r.previous:'',r.hint,r.score<.84?'需要核对':''].filter(Boolean).join(' · ');
     modal('核对识别结果','<p>读到 '+rows.length+' 项 · 尚未保存</p>'+rounded+note(info,uncertain?'TriangleAlert':'Info',uncertain?'warm':'')+shipTip+
       Object.entries(H.areas).map(([id,name])=>{
         const group=rows.map((v,i)=>({...v,i})).filter(x=>x.area===id);

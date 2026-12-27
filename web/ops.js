@@ -134,23 +134,29 @@
   }
   function product(row,reason=''){
     const [coin,type,name,price,cap]=row;
-    const id=coin+'|'+name,owned=S.owned[id]||0,n=S.wish[id]||0,limit=cap||99;
-    const maxed=owned+n>=limit;
-    const inventory=Fitting.count(S,name),at=S.port.quotes[id]?.at;
-    const quote=at&&Date.now()>=at&&Date.now()-at<=7*86400000?' · 已核价 '+L.clock(at).date.slice(5):' · 图鉴标价';
+    const id=coin+'|'+name,owned=S.owned[id]||0,limit=L.exchangeRoom(S,id),n=Math.min(S.wish[id]||0,limit);
+    const maxed=n>=limit;
+    const inventory=Fitting.count(S,name),live=L.quote(S,id),canonical=PortReader.lookupGear(name)||name;
+    const quote=live?' · 已核价 '+L.clock(live.at).date.slice(5)+(live.left===undefined?'':' · 剩余 '+live.left+' 次'):' · 图鉴标价';
     return `<article class="card product"><div class="row spread"><b>${esc(name)}</b><strong class="price">${ic('Coins',16)}${price}</strong></div>
-      <small>${esc(type==='装备'?L.gearFor(name)?.[0]||type:type)} · ${cap?'限 '+cap:'限额请查游戏'}${owned?' · 已兑 '+owned:''}${quote}</small>
+      <small>${esc(type==='装备'?L.gearFor(canonical)?.[0]||type:type)} · ${cap?'限 '+cap:'限额请查游戏'}${owned?' · 已兑 '+owned:''}${quote}</small>
       ${inventory.total?tag('已登记 '+inventory.total+' 件 · 闲置 '+inventory.idle+' · 已装备 '+inventory.used,'green'):''}
-      ${type==='装备'?'<p>'+esc(L.stats(name)||'属性请看游戏内图鉴')+'</p>':''}${reason?'<p class="why">'+esc(reason)+'</p>':''}
+      ${type==='装备'?'<p>'+esc(L.stats(canonical)||'属性请看游戏内图鉴')+'</p>':''}${reason?'<p class="why">'+esc(reason)+'</p>':''}
       <div class="row spread tail">${btn('data-owned="'+esc(id)+'"','已兑 '+owned,'Pencil','link subdued')}
-      ${btn('data-wish="'+esc(id)+'"'+(maxed?' disabled':''),n?'计划中 × '+n:owned>=limit?'已兑满':'加入计划',maxed?'Check':'Plus','link')}</div></article>`;
+      ${btn('data-wish="'+esc(id)+'"'+(maxed?' disabled':''),n?'计划中 × '+n:limit===0?'已兑满':'加入计划',maxed?'Check':'Plus','link')}</div></article>`;
   }
   function shopList(){
-    const rows=shopRows().filter(([coin,category,name])=>coin===V.coin&&(V.category==='全部'||V.category===category||V.shopQ&&category==='新商品')&&L.matching(name,V.shopQ));
-    const rec=V.coin==='战利品'&&['全部','装备'].includes(V.category)&&!V.shopQ?Fitting.exchange(S,S.goal,V.forShip??-1):[];
-    const budget=S.bank[V.coin];
+    const measured=([coin,,name])=>!V.onlyQuoted||L.quote(S,coin+'|'+name);
+    const rows=shopRows().filter(measured).filter(([coin,category,name])=>coin===V.coin&&(V.category==='全部'||V.category===category||V.shopQ&&category==='新商品')&&L.matching(name,V.shopQ));
+    const compare=V.coin==='战利品'&&['全部','装备'].includes(V.category)&&!V.shopQ;
+    const gains=compare?Fitting.upgrades(S,S.goal,V.forShip??-1).slice(0,4):[];
+    const rec=compare?Fitting.exchange(S,S.goal,V.forShip??-1,Date.now(),V.onlyQuoted).filter(r=>!gains.some(x=>x.name===r[2])):[];
+    const budget=S.bank[V.coin]-L.budget(S,V.coin).cost;
     const ranked=[...rec].sort((a,b)=>Number(b[3]<=budget)-Number(a[3]<=budget));
-    return `${ranked.length?'<h3>按「'+esc(S.goal)+'」补缺</h3><div class="cardgrid pair">'+ranked.map(r=>product(r,r[5])).join('')+'</div>':''}
+    const upgrade=x=>product(L.listing(S,x.id),'比已登记的'+x.best.name+'（闲置 '+x.best.idle+'、上舰 '+x.best.used+'）'+x.stat+' +'+x.gain+
+      '，'+x.best.value+' → '+x.value+(x.afford?'':' · 按现有计划还差 '+(x.price-budget)));
+    return `${gains.length?'<h3>实测可提升 · '+esc(S.goal)+'</h3><p class="muted">对比全港已登记的同类最高单项，只列核过价格和余量的商品。特殊效果与装配限制请在游戏中确认。</p><div class="cardgrid pair">'+gains.map(upgrade).join('')+'</div>':''}
+      ${ranked.length?'<h3>按「'+esc(S.goal)+'」补缺</h3><p class="muted">尚未登记的型号，适合补数量，单项属性未必更高。</p><div class="cardgrid pair">'+ranked.map(r=>product(r,r[5])).join('')+'</div>':''}
       <h3>商品目录 <span class="muted">${rows.length} 项</span></h3>
       <div class="cardgrid pair">${rows.slice(0,V.shopLimit).map(r=>product(r)).join('')||empty('没有匹配商品，试试其他分类。')}</div>
       ${rows.length>V.shopLimit?act('moreShop','再看 24 项','ChevronDown','btn secondary full'):''}`;
@@ -158,40 +164,44 @@
   function budget(){
     const b=L.budget(S,V.coin);
     return `<div class="highlight budgetbox"><span>计划总计 ${b.cost} ${V.coin}</span><strong>${b.short?'还差 '+b.short:!b.cost?'尚未选择商品':'可兑换 · 余 '+(S.bank[V.coin]-b.cost)}</strong></div>
+      ${b.adjusted.map(r=>`<div class="menurow"><span class="fill"><b>${esc(r.name)}</b><small>原选 ${r.wanted} 件 · ${r.expired?'标价过期':'余量有限'} · 计入 ${r.qty} 件</small></span>
+      ${btn('data-reducewish="'+esc(r.id)+'"',r.qty?'按余量调整':'移出计划','Check','link')}</div>`).join('')}
       ${b.rows.map(r=>`<div class="menurow"><span class="fill"><b>${esc(r.name)}</b><small>${r.price} × ${r.qty} = ${r.price*r.qty}</small></span>
       ${btn('data-lesswish="'+esc(r.id)+'"','','Minus','iconbtn','减少一件')}</div>`).join('')}
-      <p class="muted tail">限购按已兑换数量扣除。核对过的标价保留 7 天，过期后回到图鉴价。仅截图收录的过期商品不计合计，请先更新。</p>`;
+      <p class="muted tail">计划取游戏剩余次数和图鉴剩余额度中的较小值。实测保留 7 天，过期后按图鉴标价和手填已兑数重算。仅截图收录的过期商品不计合计，请先更新。</p>`;
   }
   function redrawShop(){ $('budget').innerHTML=budget();$('shop-results').innerHTML=shopList() }
   renderers.shop=()=>`<div class="split rightwide shop-layout">
     <div class="shop-browser">${panel(title('兑换商店',link('商店','价格参考')),segment('coin',Object.fromEntries(L.money.map(x=>[x,x])),V.coin)+
       `<div class="row filters">${search('shop-query',V.shopQ,'搜装备或商品名')}${select('category',categories(),V.category,'商品类型')}</div>
-      ${V.coin==='战利品'?'<div class="formgrid">'+field('配装需求',select('role',Object.keys(G.priorities),S.goal,'配装目标'))+field('目标舰船',select('shop-for',[[-1,'按全港库存'],...S.port.ships.map((s,i)=>[i,s.name+' · Lv.'+s.level])],V.forShip??-1,'为哪艘舰补装备'))+'</div>':''}<div id="shop-results">${shopList()}</div>`)}</div>
+      ${V.coin==='战利品'?'<div class="formgrid">'+field('配装需求',select('role',Object.keys(G.priorities),S.goal,'配装目标'))+field('目标舰船',select('shop-for',[[-1,'按全港库存'],...S.port.ships.map((s,i)=>[i,s.name+' · Lv.'+s.level])],V.forShip??-1,'为哪艘舰补装备'))+'</div>':''}${check('id="only-quoted"',!!V.onlyQuoted,'只看近 7 天实测商品')}<div id="shop-results">${shopList()}</div>`)}</div>
     <aside>${panel(title('兑换计划',tag(V.coin,'gold')),field('持有'+V.coin,num('balance',S.bank[V.coin],999999,0,'余额'))+
       `<div id="budget">${budget()}</div>`+navButton('ops','loot','查看打捞路线','Route','link'))}
-      ${panel(title('商店与仓库'),`<div class="stack">${act('profile','识别本期标价','ScanLine','btn secondary')}${act('gearStock','查看已登记库存','Boxes','btn secondary')}</div>${note('选择含商品名、货币和单价的商店截图，确认后按本期价格计算。不会购买或兑换。')}`)}</aside></div>`;
+      ${panel(title('商店与仓库'),`<div class="stack">${win||UI.linked?act('shelf','连续核价','ScanLine','btn primary'):''}${act('profile','识别本期标价','ScanLine','btn secondary')}${act('gearStock','查看已登记库存','Boxes','btn secondary')}</div>${note('战利品请打开「活动 → 战利品 → 装备」，横屏保留右上角余额、完整商品名、剩余次数和单价。这里只计算，不会兑换。')}`)}</aside></div>`;
   on('input','#shop-query',el=>{V.shopQ=el.value.trim();V.shopLimit=24;redrawShop()});
-  on('input','#balance',el=>{S.bank[V.coin]=L.bounded(el.value);save();redrawShop()});
+  on('input','#balance',el=>{const n=L.bounded(el.value);if(S.bank[V.coin]!==n){S.bank[V.coin]=n;S.port.observed['bank|'+V.coin]=Date.now()}save();redrawShop()});
   on('change','#balance',el=>{el.value=S.bank[V.coin]});
+  on('change','#only-quoted',el=>{V.onlyQuoted=el.checked;V.shopLimit=24;redrawShop()});
   on('change','#category',el=>{V.category=el.value;V.shopLimit=24;redrawShop()});
   on('change','#role',el=>{S.goal=el.value;save();redrawShop()});
   on('change','#shop-for',el=>{V.forShip=+el.value;redrawShop()});
-  on('click','[data-coin]',b=>{V.coin=b.dataset.coin;V.category=V.coin==='战利品'?'装备':'全部';V.shopLimit=24;V.shopQ='';draw()});
+  on('click','[data-coin]',b=>{V.onlyQuoted=false;V.coin=b.dataset.coin;V.category=V.coin==='战利品'?'装备':'全部';V.shopLimit=24;V.shopQ='';draw()});
   action('moreShop',()=>{V.shopLimit+=24;redrawShop()});
   on('click','[data-wish]',b=>{
-    const id=b.dataset.wish,item=L.listing(S,id),room=(item[4]||99)-(S.owned[id]||0);
+    const id=b.dataset.wish,room=L.exchangeRoom(S,id);
     if(room<=0)return toast('已经达到限购');
     S.wish[id]=Math.min(room,(S.wish[id]||0)+1);save();redrawShop();
     const budget=L.budget(S,V.coin);toast(budget.short?'已加入，合计还差 '+budget.short+' '+V.coin:'余额足够，已加入兑换计划');
   });
-  on('click','[data-lesswish]',b=>{const id=b.dataset.lesswish;S.wish[id]=Math.max(0,(S.wish[id]||0)-1);save();redrawShop()});
+  on('click','[data-reducewish]',b=>{const id=b.dataset.reducewish;S.wish[id]=Math.min(L.exchangeRoom(S,id),S.wish[id]||0);save();redrawShop()});
+  on('click','[data-lesswish]',b=>{const id=b.dataset.lesswish;S.wish[id]=Math.max(0,Math.min(L.exchangeRoom(S,id),S.wish[id]||0)-1);save();redrawShop()});
   on('click','[data-owned]',b=>{
     V.ownedId=b.dataset.owned;const r=L.listing(S,V.ownedId);
     modal(r[2],field('已在游戏中兑换的数量',num('owned-num',S.owned[V.ownedId]||0,r[4]||99))+note('用于计算剩余限购，余额请另外填写。'),act('saveOwned','保存','Check','btn primary'));
   });
   action('saveOwned',()=>{
-    const id=V.ownedId,r=L.listing(S,id);
-    S.owned[id]=fromNum('owned-num');S.wish[id]=Math.min(S.wish[id]||0,(r[4]||99)-S.owned[id]);
+    const id=V.ownedId;
+    S.owned[id]=fromNum('owned-num');S.wish[id]=Math.min(S.wish[id]||0,L.exchangeRoom(S,id));
     save();close();redrawShop();
   });
 

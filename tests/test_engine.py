@@ -286,6 +286,12 @@ class EngineTest(unittest.TestCase):
         self.assertEqual(len(screen_lines([hit('远征'),hit('模糊',.22)])),1)
         for phrase in ['账号登录','短信验证码','请输入密码','充值确认','用户协议与隐私政策']:
             with self.assertRaises(ValueError):screen_lines([hit('远征'),hit(phrase)])
+        sidebar=[hit(t) for t in ('商城','活动','建造','图鉴','好友','战备券','战利品','登录奖励','升级奖励','首充奖励')]
+        self.assertEqual(screen_lines(sidebar),[])
+        self.assertEqual(screen_lines(sidebar[:-1]),[])
+        with self.assertRaises(ValueError):screen_lines(sidebar[1:])
+        with self.assertRaises(ValueError):screen_lines(sidebar+[hit('验证码')])
+        with self.assertRaises(ValueError):screen_lines(sidebar+[hit('登录')])
 
     def test_real_engine_stops_before_low_supply_click(self):
         events=[]
