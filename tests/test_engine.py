@@ -17,6 +17,21 @@ if MAA:
 
 @unittest.skipUnless(MAA, 'Use embedded Python to test the native engine')
 class EngineTest(unittest.TestCase):
+    def test_only_budgeted_decisive_repairs_are_allowed_once_per_action(self):
+        from types import SimpleNamespace
+        for cap in (0,2):
+            guard=Guard(check=lambda:None,send=lambda *args:None)
+            guard.active=True
+            guard.fast_budget=cap
+            watch=NodeWatch(guard)
+            for i in range(cap+1):
+                detail=SimpleNamespace(name=('决战修理舰船','决战大破修理BOSS2','决战中破修理BOSS4')[i])
+                watch.on_node_recognition(None,NotificationType.Succeeded,detail)
+                self.assertEqual(guard.fast_budget,cap-i)
+                watch.on_node_action(None,NotificationType.Starting,detail)
+                self.assertEqual(guard.active,i<cap)
+            self.assertIn('快修',guard.error)
+            self.assertEqual(guard.fast_budget,0)
     @classmethod
     def setUpClass(cls):
         cls.res = load_resources()

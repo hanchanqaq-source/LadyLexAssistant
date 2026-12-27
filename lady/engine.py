@@ -73,6 +73,7 @@ class Guard:
         self.active = False
         self.size = None
         self.inputs = 0
+        self.fast_budget = 0
         self.started = time.monotonic()
         self.deadline = self.started+45*60
 
@@ -192,6 +193,12 @@ class NodeWatch(ContextEventSink):
     def on_node_action(self,context,noti_type,detail):
         if noti_type == NotificationType.Starting:
             self.inspect(detail.name)
+            if self.guard.active and re.fullmatch(r'决战(?:修理舰船|[中大]破修理BOSS)[2-4]?',detail.name):
+                if self.guard.fast_budget<=0:
+                    self.guard.abort('本轮快修额度已用完或未授权，已停止')
+                    return
+                self.guard.fast_budget-=1
+                self.guard.report(f'快修已预扣 1 次，本轮剩余 {self.guard.fast_budget} 次')
             if self.guard.active and self.recent != detail.name:
                 self.recent=detail.name
                 self.guard.report(detail.name)
@@ -264,8 +271,11 @@ def connect(guard):
     return tasker
 
 
-def execute(jobs,report,exit_game=False):
+def execute(jobs,report,exit_game=False,fast_budget=0):
     guard=Guard(report=lambda node:report('node',node))
+    if type(fast_budget) is not int or not 0<=fast_budget<=12:
+        raise Abort('快修上限无效')
+    guard.fast_budget=fast_budget
     report('info','校验实例与游戏画面')
     tasker=connect(guard)
     if not check_port(tasker,guard):

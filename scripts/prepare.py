@@ -16,6 +16,8 @@ SDK='https://dl.google.com/android/repository/'
 WIN='MRA-win-x86_64-PiCLI-v3.2.7.zip'
 MOBILE='MRA-android-universal-MFWAPP-v3.2.7.apk'
 PACKAGES={
+    'jna':('https://repo.maven.apache.org/maven2/net/java/dev/jna/jna/5.17.0/jna-5.17.0.aar',
+           '4dbeffffa665d97ad5aa7eee297531d3c841a86716ab7f774fd6956422b3cf38',CACHE/'toolchain/jna-5.17.0.aar',CACHE/'toolchain/jna'),
     'runtime':(MRA+WIN,'1dcbf5c5b4ee815912eca55d4d4f83366c8422959e8373b5c71a9cae02d0ad3d',CACHE/('verified-'+WIN),ROOT/'runtime/MRA'),
     'mra':(MRA+MOBILE,'e4b56dabc6449e6056a34f39aa35f9addcfc911058324d8b13b229e54d3b8fe2',CACHE/('verified-'+MOBILE),ROOT/'packages'/MOBILE),
     'webview2':('https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.2903.40/microsoft.web.webview2.1.0.2903.40.nupkg',
@@ -27,7 +29,8 @@ PACKAGES={
     'jdk':('https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.21.1%2B2/OpenJDK17U-jdk_x64_windows_hotspot_17.0.21.1_2.zip',
            'eafba0944f777abdc74d5aad16049c9b5a1275b6ce99e2939ba9f7f3e6f08c87',CACHE/'toolchain/jdk.zip',CACHE/'toolchain/jdk'),
 }
-GROUPS={'desktop':['runtime','webview2'],'android':['platform','build-tools','jdk'],'mra':['mra'],'all':list(PACKAGES)}
+GROUPS={'desktop':['runtime','webview2'],'android':['platform','build-tools','jdk','jna','mra'],
+        'linked':['platform','build-tools','jdk','jna','mra','runtime'],'mra':['mra'],'all':list(PACKAGES)}
 
 
 def digest(path):

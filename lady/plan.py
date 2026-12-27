@@ -24,7 +24,7 @@ RULES = {
 
 
 def validate(plan):
-    if (type(plan) is not dict or set(plan) != {'items','exitGame'} or type(plan['exitGame']) is not bool
+    if (type(plan) is not dict or set(plan)-{'fastBudget'} != {'items','exitGame'} or type(plan['exitGame']) is not bool
             or type(plan['items']) is not list or not 1 <= len(plan['items']) <= len(RULES)):
         raise ValueError('请选择要执行的任务')
     result = {}
@@ -43,6 +43,8 @@ def validate(plan):
                 raise ValueError(f'{LABELS[kind]}的选项无效，检查次数和关卡')
             chosen[key] = val
         result[kind] = chosen
+    if 'fastBudget' in plan and ('decisive' not in result or type(plan['fastBudget']) is not int or not 0<=plan['fastBudget']<=12):
+        raise ValueError('决战快修预算无效')
     return {k:result[k] for k in RULES if k in result}
 
 

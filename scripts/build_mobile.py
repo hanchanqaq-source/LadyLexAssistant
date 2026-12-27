@@ -1,5 +1,6 @@
 """Compile mobile option tables from the same restricted Windows plan definition."""
 import io
+from copy import deepcopy
 import json
 from pathlib import Path
 import sys
@@ -40,6 +41,51 @@ def wire(options):
 def job(item):
     [task]=compile_plan({'items':[item],'exitGame':False})
     return task
+
+
+def delta_object(a,b):
+    return {k:None for k in a.keys()-b.keys()}|{k:delta_object(a[k],v) if isinstance(v,dict) and isinstance(a.get(k),dict) else v
+            for k,v in b.items() if a.get(k)!=v}
+
+
+def merge_patch(doc,patch):
+    for k,v in patch.items():
+        if v is None:doc.pop(k,None)
+        elif isinstance(v,dict) and isinstance(doc.get(k),dict):merge_patch(doc[k],v)
+        else:doc[k]=deepcopy(v)
+
+
+def make_native():
+    # Only fixed values from the local compiler are packaged. The Android
+    # bridge cannot supply node names, arbitrary targets or pipeline patches.
+    table={}
+    for kind,fields in RULES.items():
+        base={'kind':kind,**{k:v[0] for k,v in fields.items()}}
+        ref=job(base)
+        choices={}
+        for k,values in fields.items():
+            choices[k]={}
+            for value in values:
+                alt=job({**base,k:value})
+                key=str(value).lower() if type(value)==bool else str(value)
+                choices[k][key]=delta_object(ref.pipeline,alt.pipeline)
+        table[kind]=dict(entry=ref.entry,pipeline=ref.pipeline,options=choices)
+    [both]=compile_plan({'items':[{'kind':'claim'},{'kind':'repair'}],'exitGame':False})
+    table['finish']=dict(entry=both.entry,pipeline=both.pipeline,options={})
+    return table
+
+
+def materialize(data,item):
+    k=item.get('kind')
+    if k not in data or set(item)!={'kind',*data[k]['options']}:raise ValueError('Invalid plan')
+    ref=data[k]
+    pipe=deepcopy(ref['pipeline'])
+    for key,choices in ref['options'].items():
+        value=item[key]
+        name=str(value).lower() if type(value)==bool else str(value)
+        if name not in choices:raise ValueError('Invalid option')
+        merge_patch(pipe,choices[name])
+    return dict(entry=ref['entry'],pipeline=pipe)
 
 
 def build():

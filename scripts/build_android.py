@@ -1,5 +1,10 @@
-"""Build a no-permission APK using the verified command-line SDK only."""
+"""Build separate offline, opt-in control and synthetic QA packages."""
+import argparse
+import io
+import json
 import os
+import sys
+from xml.etree import ElementTree as ET
 from pathlib import Path
 import secrets
 import shutil
@@ -16,13 +21,83 @@ PRIVATE=ROOT/'.private'
 STORE=PRIVATE/'local-signing.p12'
 PASS=PRIVATE/'local-signing.pass'
 OUTPUT=ROOT/'packages/太太-Android.apk'
+sys.path.insert(0,str(ROOT))
+from scripts.prepare import PACKAGES,digest
+from scripts.build_mobile import make_native,check_android
+
+ABIS=['arm64-v8a','x86_64']
+LIBS=['c++_shared','opencv_world4','onnxruntime','ncnn','fastdeploy_ppocr','MaaUtils','MaaCustomControlUnit','MaaFramework']
+ANDROID='http://schemas.android.com/apk/res/android'
+ET.register_namespace('android',ANDROID)
+
+
+def prepare_assets(out,variant):
+    linked=variant!='offline'
+    for key in ('jna','mra'):
+        if digest(PACKAGES[key][2])!=PACKAGES[key][1]:
+            raise ValueError('Dependency digest mismatch '+key)
+    extra=out/'assets'/'lady'
+    extra.mkdir(parents=True)
+    with ZipFile(PACKAGES['jna'][2]) as jna:
+        jar=out/'jna.jar'
+        jar.write_bytes(jna.read('classes.jar'))
+        with ZipFile(jar) as j:
+            (extra/'jna.txt').write_bytes(j.read('META-INF/LICENSE'))
+    with ZipFile(PACKAGES['mra'][2]) as apk,ZipFile(io.BytesIO(apk.read('assets/pi.zip'))) as pi:
+        with ZipFile(extra/'engine.zip','x') as payload:
+            for name in pi.namelist():
+                if name.endswith('/') or '..' in name or '\\' in name:continue
+                if name.startswith('resource/model/ocr/') or (linked and
+                    (name=='resource/default_pipeline.json' or name.startswith(('resource/pipeline/','resource/image/')))):
+                    payload.writestr(name[9:],pi.read(name))
+    if linked:
+        check_android()
+        (extra/'jobs.json').write_text(json.dumps(make_native(),ensure_ascii=False,separators=(',',':')),'utf8')
+    manifest=ET.parse(ROOT/'android/AndroidManifest.xml')
+    a='{'+ANDROID+'}'
+    tree=manifest.getroot()
+    app=tree.find('application')
+    app.set(a+'extractNativeLibs','true')
+    app.set(a+'name','android.app.Application')
+    tree.set(a+'versionCode','2')
+    tree.set(a+'versionName','1.1.0')
+    activity=app.find('activity')
+    activity.set(a+'name','io.ladylex.assistant.Main')
+    for action in ('SEND',):
+        rule=ET.SubElement(activity,'intent-filter')
+        ET.SubElement(rule,'action',{a+'name':'android.intent.action.'+action})
+        ET.SubElement(rule,'category',{a+'name':'android.intent.category.DEFAULT'})
+        ET.SubElement(rule,'data',{a+'mimeType':'image/*'})
+    sources=['android/Main.java','android/Vision.java','android/Jobs.java','android/Pictures.java']
+    if linked:
+        tree.set('package','io.ladylex.link')
+        tree.find('uses-sdk').set(a+'minSdkVersion','30')
+        app.set(a+'label','太太 · 联动版')
+        if variant=='linked':
+            service=ET.SubElement(app,'service',{a+'name':'io.ladylex.assistant.GameService',
+                a+'exported':'true',a+'permission':'android.permission.BIND_ACCESSIBILITY_SERVICE',
+                a+'label':'太太 · 战舰少女R 联动'})
+            rule=ET.SubElement(service,'intent-filter')
+            ET.SubElement(rule,'action',{a+'name':'android.accessibilityservice.AccessibilityService'})
+            ET.SubElement(service,'meta-data',{a+'name':'android.accessibilityservice',a+'resource':'@xml/linked'})
+            sources+=['android/GameService.java']
+        else:
+            tree.set('package','io.ladylex.selftest')
+            app.remove(activity)
+            app.set(a+'label','太太 · 离线自检')
+            ET.SubElement(tree,'instrumentation',{a+'name':'io.ladylex.assistant.Check',
+                a+'targetPackage':'io.ladylex.selftest'})
+            sources.append('android/Check.java')
+    manifest.write(out/'AndroidManifest.xml',encoding='utf-8',xml_declaration=True)
+    return sources,jar
 
 
 def run(*args):
     subprocess.run([str(s) for s in args],check=True,cwd=ROOT)
 
 
-def build():
+def build(variant):
+    destination=OUTPUT if variant=='offline' else ROOT/('packages/太太-Android-联动.apk' if variant=='linked' else '.cache/reader-check.apk')
     os.environ['JAVA_HOME']=str(JDK)
     os.environ['PATH']=str(JDK/'bin')+os.pathsep+os.environ['PATH']
     PRIVATE.mkdir(exist_ok=True)
@@ -41,27 +116,45 @@ def build():
         out=Path(folder)
         classes=out/'classes'
         classes.mkdir()
-        run(TOOLS/'aapt2.exe','compile','--dir','android/res','-o',out/'res.zip')
-        run(TOOLS/'aapt2.exe','link','-I',LIB,'--manifest','android/AndroidManifest.xml',
-            '-A','web','-o',out/'linked.apk',out/'res.zip')
-        run(JDK/'bin/javac.exe','-encoding','UTF-8','--release','8','-classpath',LIB,'-d',classes,'android/Main.java')
+        sources,jar=prepare_assets(out,variant)
+        res=out/'res'
+        shutil.copytree('android/res',res)
+        if variant=='linked':
+            (res/'xml').mkdir(exist_ok=True)
+            (res/'values').mkdir(exist_ok=True)
+            shutil.copyfile('android/linked-strings.xml',res/'values/linked.xml')
+            shutil.copyfile('android/linked.xml',res/'xml/linked.xml')
+        run(TOOLS/'aapt2.exe','compile','--dir',res,'-o',out/'res.zip')
+        run(TOOLS/'aapt2.exe','link','-I',LIB,'--manifest',out/'AndroidManifest.xml',
+            '-A','web','-A',out/'assets','-o',out/'linked.apk',out/'res.zip')
+        run(JDK/'bin/javac.exe','-encoding','UTF-8','--release','8','-classpath',str(LIB)+os.pathsep+str(jar),'-d',classes,*sources)
         run(JDK/'bin/jar.exe','cf',out/'main.jar','-C',classes,'.')
-        run(TOOLS/'d8.bat','--release','--min-api','28','--lib',LIB,'--output',out,out/'main.jar')
+        run(TOOLS/'d8.bat','--release','--min-api','28' if variant=='offline' else '30','--lib',LIB,'--output',out,out/'main.jar',jar)
         # Normalize aapt2's local header padding before zipalign adds final offsets.
         # Keep the resource table and uncompressed assets stored as originally linked.
         with ZipFile(out/'linked.apk') as linked,ZipFile(out/'unsigned.apk','x',compression=ZIP_DEFLATED) as z:
             for entry in linked.infolist():
                 z.writestr(entry.filename,linked.read(entry),compress_type=entry.compress_type)
             z.write(out/'classes.dex','classes.dex')
+            with ZipFile(PACKAGES['mra'][2]) as apk,ZipFile(PACKAGES['jna'][2]) as jna:
+                for abi in ABIS:
+                    for name in LIBS:
+                        filename=f'lib/{abi}/lib{name}.so'
+                        z.writestr(filename,apk.read(filename))
+                    z.writestr(f'lib/{abi}/libjnidispatch.so',jna.read(f'jni/{abi}/libjnidispatch.so'))
         run(TOOLS/'zipalign.exe','-f','4',out/'unsigned.apk',out/'aligned.apk')
         run(TOOLS/'apksigner.bat','sign','--ks',STORE,'--ks-key-alias','lady',
             '--ks-pass','env:LEX_LOCAL_PASSWORD','--key-pass','env:LEX_LOCAL_PASSWORD',
             '--out',out/'signed.apk',out/'aligned.apk')
         run(TOOLS/'apksigner.bat','verify',out/'signed.apk')
         run(TOOLS/'zipalign.exe','-c','4',out/'signed.apk')
-        shutil.copyfile(out/'signed.apk',OUTPUT)
-        print(OUTPUT,OUTPUT.stat().st_size)
+        shutil.copyfile(out/'signed.apk',destination)
+        print(destination,destination.stat().st_size)
 
 
 if __name__=='__main__':
-    build()
+    parser=argparse.ArgumentParser()
+    parser.add_argument('variant',nargs='?',choices=['offline','linked','qa','both'],default='offline')
+    args=parser.parse_args()
+    for variant in (['offline','linked'] if args.variant=='both' else [args.variant]):
+        build(variant)

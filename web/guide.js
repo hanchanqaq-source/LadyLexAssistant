@@ -48,7 +48,7 @@ window.GUIDE = (function(){
   ];
   const extra=[
     q('battle','历史战役',8,'battle','','常规每日 8 次，特殊加成以游戏为准'),
-    q('friend','好友演习经验',3,'friend'),q('sign','签到和邮件',1,'sign'),
+    q('friend','好友演习经验',3,'friend'),q('sign','签到',1,'sign'),
     q('shop','查看商店与资源',1,'shop','','可选检查，不自动购买'),
     ...slots.map((name,i)=>q('slot'+i,name+'演习',5,'round'+i)),
     q('disk','资源兑换磁盘',3,'disk','','周一零点重置，按需兑换')

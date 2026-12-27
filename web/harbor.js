@@ -13,9 +13,9 @@ window.Harbor=(function(C,G){
   const create=()=>({
     cores:Array(5).fill(null),targets:Array(5).fill(0),enabled:Array(5).fill(true),mode:'lowest',coreDate:'',
     chapter:1,teams:1,leaders:Array(4).fill(null),comps:Array(4).fill(''),stocks:Array(4).fill(null),
-    resource:'自动',interval:60,horizon:240,assigned:[],notes:{},repairs:[],fast:null,reserve:0,cap:1,depart:0,
+    resource:'自动',interval:60,horizon:240,assigned:[],notes:{},repairs:[],fast:null,reserve:0,cap:0,depart:0,
     ships:[],gear:{},currentMap:'',boss:{},suppressed:[],daily:{...daily},checks:{},train:'',shipGoal:'首通',
-    seen:{},verified:{},expected:{},observed:{},quotes:{},items:{},special:[],stage:'',disks:null,limits:{}
+    seen:{},verified:{},expected:{},observed:{},quotes:{},items:{},special:[],stage:'',disks:null,limits:{},repeatBuild:false
   });
   const int=(v,lo=0,hi=9999999)=>Number.isInteger(v)&&v>=lo&&v<=hi;
   const str=(x,n=64)=>typeof x==='string'&&x.length<=n;
@@ -57,7 +57,7 @@ window.Harbor=(function(C,G){
     ok(Array.isArray(p.suppressed)&&p.suppressed.length<=44&&p.suppressed.every(v=>mapCodes.includes(v)));
     ok(obj(p.daily)&&Object.keys(daily).every(k=>bool(p.daily[k]))&&Object.keys(p.daily).every(k=>own(daily,k)));
     ok(obj(p.checks)&&Object.entries(p.checks).every(([k,v])=>own(daily,k)&&obj(v)&&str(v.day,10)&&['done','pending','unknown'].includes(v.state)));
-    ok(str(p.train,50)&&['首通','压制'].includes(p.shipGoal));
+    ok(str(p.train,50)&&['首通','压制'].includes(p.shipGoal)&&bool(p.repeatBuild));
     return p;
   }
   function stateOf(s,key,now=Date.now()){

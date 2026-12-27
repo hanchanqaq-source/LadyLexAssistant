@@ -3,8 +3,7 @@
   const {L,G,C,S,V,$,win,android,esc,ic,btn,act,tag,badge,note,empty,title,panel,fmt,duration,bar,link,opts,select,field,num,val,fromNum,search,check,segment,tile,renderers,on,action,toast,save,toggle,close,modal,go,navButton,header,subnav,dock,draw,refresh,listen}=UI;
 
   const color={expedition:'blue',exercise:'purple',battle:'orange',build:'green',map:'blue',decisive:'orange',repair:'teal',claim:'rose'};
-  function describe(k){
-    const a=S.config[k];
+  function describe(k,a=S.config[k]){
     const n='第 '+a.fleet+' 编队 · '+a.formation;
     switch(k){
       case 'expedition':return '收取已完成的远征，按原配置续派';

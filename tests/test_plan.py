@@ -10,6 +10,12 @@ def plan(*items, **extra):
 
 
 class TestPlan(unittest.TestCase):
+    def test_optional_repair_budget_is_limited_to_decisive(self):
+        for n in (0,1,12):
+            self.assertIn('decisive',validate(plan({'kind':'decisive'},fastBudget=n)))
+        for n in (False,13,-1,'2',None):
+            with self.assertRaises(ValueError):validate(plan({'kind':'decisive'},fastBudget=n))
+        with self.assertRaises(ValueError):validate(plan({'kind':'map','code':'3-4'},fastBudget=2))
     def test_requires_explicit_bounded_selection(self):
         for bad in (plan(), None, plan({"kind":"exit"}), plan({"kind":"map","code":"1-6"}),
                     plan({"kind":"map","code":"10-1"}), plan({"kind":"map","code":"2-4","nodes":0}),

@@ -1,6 +1,45 @@
 'use strict';
 (function(){
   const {L,G,C,S,V,$,win,android,esc,ic,btn,act,tag,badge,note,empty,title,panel,fmt,duration,bar,link,opts,select,field,num,val,fromNum,search,check,segment,tile,renderers,on,action,toast,save,toggle,close,modal,go,navButton,header,subnav,dock,draw,refresh,listen}=UI;
+  const D=window.DayPlan,linked=UI.linked;
+  const connected=()=>!!(linked&&android.connected?.());
+  const needAccess=()=>note('联动版需手动开启「太太 · 战舰少女R 联动」。返回后仍须确认本轮。可随时在系统设置里关闭。','ShieldAlert','warm')+
+    act('accessSettings','打开系统无障碍设置','Settings','btn secondary');
+  action('accessSettings',()=>{if(linked)android.settings()});
+  const linkedInfo=()=>`<div class="callout">${badge('Smartphone')}<span><b>安卓本机联动</b><small>${connected()?'服务已连接 · 等待本轮确认':'无障碍服务未开启'}</small></span></div>
+    <p>本机运行，不需要电脑或 Root。仅支持国服官网版。画面在本机识别，离开游戏或锁屏后停止。请先登录并关闭弹窗。</p>
+    ${connected()?act('accessSettings','查看或关闭授权','Settings','link'):needAccess()}
+    ${note('自动执行要求全屏 16∶9 横屏。请保留停止按钮，勿离开设备。游戏更新或遮挡都可能导致误点。','ShieldAlert','warm')}
+    <div class="stack">${act('liveRead','进游戏逐页识别','ScanLine','btn primary')}${act('open','只打开游戏','Play','btn secondary')}${act('stopLocal','停止当前联动','Square','btn secondary')}</div>`;
+  action('stopLocal',()=>android?.stopLocal?.());
+  function liveRead(){
+    if(!linked)return;
+    modal('进游戏逐页识别',`<p>回到游戏后，在左侧点「读本页」。开启「连续读」后，你可以自行翻页，太太会合并重复页面。点「完成」回到这里核对。</p>
+      <p>每轮最多 32 页，图片仅在内存中识别。未保存的识别结果暂存 15 分钟。盘点期间不会发送点击或滑动。请避免打开私人聊天。</p>
+      ${connected()?check('id="readAgree"',false,'同意本轮读取游戏前台页面，知道切换应用或锁屏会中断','consent'):needAccess()}`,
+      act('profile','返回港区','','btn secondary')+(connected()?act('beginScan','开始盘点','ScanLine','btn primary'):''));
+  }
+  action('liveRead',liveRead);
+  action('beginScan',()=>{
+    if(!connected())return liveRead();
+    if(!$('readAgree')?.checked)return toast('请先确认本轮读屏');
+    if(android.startLocal(JSON.stringify({type:'scan',confirmed:true,plan:{}})))close();
+    else toast('无法开始盘点，请检查服务和当前任务');
+  });
+  window.onLadyResult=text=>{
+    addLog(text);
+    if(!String(text).includes('页待核对')){
+      S.runs.unshift(L.clock().date+' · '+String(text).slice(0,220));S.runs=S.runs.slice(0,50);save();
+    }
+    draw();toast(text);
+  };
+  window.onLadyResume=()=>{
+    if(!linked||!$('sheet').open||!$('sheet').querySelector('[data-action="accessSettings"]'))return;
+    const key=$('sheet-title')?.textContent;
+    if(key==='进游戏逐页识别')liveRead();
+    if(key==='确认本机任务')review();
+    if(key==='设备与游戏')modal('设备与游戏',linkedInfo());
+  };
 
   const logText=()=>V.logs.length?V.logs.join('\n'):'本次启动还没有执行记录。';
   function addLog(text){
@@ -78,7 +117,7 @@
       <div class="stack">${act('open','启动专用实例和游戏','Play','btn primary')}${act('check','只读识别母港','ScanLine','btn secondary')}
       ${act('status','重新检查连接','RefreshCw','btn secondary')}${act('exitPrompt','退出游戏，保留 MuMu','Power','btn secondary')}</div>
       ${note('只连接本机指定的 0 号实例。不会切换到其他模拟器、输入账号、修改分辨率或隐藏 MuMu。')}`:
-      android?`<div class="callout">${badge('Smartphone')}<div><b>安卓独立版</b><small>清单、图鉴、预算和配队可离线使用</small></div></div>
+      linked?linkedInfo():android?`<div class="callout">${badge('Smartphone')}<div><b>安卓独立版</b><small>清单、图鉴、预算和配队可离线使用</small></div></div>
         <p>「太太」不需要 Root、无障碍或录屏权限。若确定使用执行功能，另装 MRA，再在其中选择本机控制方式和任务。</p>
         <p>安卓 11 及以上可用 Shizuku 无线调试配对，手机每次重启后都要重新启动 Shizuku 服务。权限较高，使用完可撤销授权。安卓 9、10 的非 Root 启动方式通常需要电脑。</p>
         ${note('第三方执行组件可能触发账号限制。可只使用本机清单。','ShieldAlert','warm')}
@@ -94,20 +133,20 @@
 
   const modeNames={expedition:'自动远征',exercise:'自动演习',battle:'自动战役',map:'自动出征Lite',decisive:'自动决战',build:'自动造船',repair:'结束前任务 · 自动入浴',claim:'结束前任务 · 自动领取任务奖励'};
   function mobileText(){
-    let lines=L.plan(S).items.map((a,i)=>(i+1)+'. '+modeNames[a.kind]+'　'+UI.describe(a.kind)+
+    let lines=D.request(S).items.map((a,i)=>(i+1)+'. '+modeNames[a.kind]+'　'+UI.describe(a.kind,a)+
       (a.kind==='battle'?' · '+a.formation:'')+(a.kind==='map'?' · '+(a.detour?'迂回':'不迂回'):''));
     return ['太太 · 本轮配置',...lines,'演习不刷新，远征不等待。战役与出征中破停，船舱满停。禁用全部自动拆船、强化、十连和无限次数。先编队并手动登录。'].join('\n');
   }
   action('copyPlan',()=>copy(mobileText()));
   action('copyCode',async()=>{
-    try{copy(await window.LadyShare.make(S))}
+    try{copy(await window.LadyShare.make(D.prepare(S).state))}
     catch(err){toast(err.message||'生成配置失败，请核对勾选项')}
   });
   action('launchMRA',async()=>{
     if(!$('agree')?.checked)return toast('请先阅读并勾选风险提示');
     try{
-      if(V.preview!==JSON.stringify(L.plan(S)))return review();
-      const code=await window.LadyShare.make(S);
+      if(V.preview!==JSON.stringify(D.request(S)))return review();
+      const code=await window.LadyShare.make(D.prepare(S).state);
       if(!$('agree')?.checked)return;
       android.copy(code);
       if(!android.open('mra'))toast('分享码已复制。未找到已验签的 MRA 安卓版，请检查配套安装包');
@@ -116,25 +155,39 @@
   });
   function review(){
     if(V.busy)return log();
-    if(!S.selected.length){toast('请在今日安排里先勾选任务');return}
-    const plan=L.plan(S);
+    const round=D.prepare(S);
+    const extras=(round.skip.length?note('自动跳过 · '+round.skip.join('、'),'CheckCheck'):'')+(round.checks.length?note('另需核对，尚未加入点击流程 · '+round.checks.map(v=>v.title+(v.state==='unknown'?'（未识别）':'')).join('、'),'ListChecks','warm'):'');
+    if(!round.state.selected.length){
+      modal('本轮没有可执行任务',extras||note('请先在今日安排勾选要做的任务。'),act('close','返回','','btn secondary')+act('profile','识别港区','ScanLine','btn primary'));return;
+    }
+    const plan=D.request(S);
     V.preview=JSON.stringify(plan);
-    const tasks=plan.items.map(({kind:k},i)=>`<div class="reviewrow"><span class="slotnumber">${i+1}</span><span class="fill"><b>${esc(android?modeNames[k]:G.operations[k][0])}</b><small>${esc(UI.describe(k))}</small><small>${esc(G.operations[k][2])}</small></span>${btn('data-edit="'+k+'"','','Pencil','iconbtn','修改'+G.operations[k][0])}</div>`).join('');
+    const tasks=plan.items.map((a,i)=>{const k=a.kind;return `<div class="reviewrow"><span class="slotnumber">${i+1}</span><span class="fill"><b>${esc(android&&!linked?modeNames[k]:G.operations[k][0])}</b><small>${esc(UI.describe(k,a))}</small><small>${esc(G.operations[k][2])}</small></span>${btn('data-edit="'+k+'"','','Pencil','iconbtn','修改'+G.operations[k][0])}</div>`}).join('');
     const risk=note('个人开发，仅供个人使用。模拟操作可能违反游戏协议，存在封号、误操作和资源损失风险，免 Root 也有风险。使用者自行承担相关风险。在适用法律允许的范围内，开发者不承担责任。','ShieldAlert','warm');
-    const body=tasks+
+    const body=tasks+extras+(plan.fastBudget!==undefined?(win||linked?note('本轮决战快修最多 '+plan.fastBudget+' 次。需要快修但没有额度时会停止。再次执行前请重新核对库存。','Bath','warm'):note('MRA 分享码不包含快修上限，决战可能连续消耗快修。请先在执行组件中确认。','ShieldAlert','warm')):'')+
       (win?`<p>仅限 MuMu 0 号 · 最多 45 分钟。本轮${S.exitGame?'全部流程正常回港后将退出游戏':'结束后保留游戏窗口'}。船舱满、切到其他应用或画面异常时停止。</p>`:
+       linked?note('仅在游戏前台读屏、点按和滑动。请先回到母港并保持 16∶9 全屏横屏。最多运行 45 分钟，点屏幕左侧的停止或切换应用即可结束。')+(connected()?'':needAccess()):
        android?note('点下方按钮复制方案并打开 MRA。在其设置中选择「粘贴 MXU 分享码」，核对预览后导入。需要你手动启动、看护并在 MRA 中停止。电脑端的时限和画面保护不随配置转移。'):note('这里是离线计划。用电脑端或安卓配套组件才能操作游戏。'))+
-      (win||android?risk+`<div class="row gap wraprow">${link('用户协议','游戏用户协议')}${act('disclaimer','个人使用与免责声明','','link')}</div>`+check('id="agree"',false,win?'已核对游戏内编队、资源和上述风险，确认执行本轮':'已了解风险，继续打开配套组件','consent'):'');
+      (win||android?risk+`<div class="row gap wraprow">${link('用户协议','游戏用户协议')}${act('disclaimer','个人使用与免责声明','','link')}</div>`+(linked&&!connected()?'':check('id="agree"',false,win||linked?'已核对游戏内编队、资源和上述风险，确认执行本轮':'已了解风险，继续打开配套组件','consent')):'');
     const foot=win?act('close','取消','','btn secondary')+act('run','确认执行','Play','btn primary'):
+      linked?act('close','取消','','btn secondary')+(connected()?act('runLocal','本机开始','Play','btn primary'):act('accessSettings','查看授权','Settings','btn primary')):
       act('copyPlan','复制清单','ClipboardCopy','btn secondary')+(android?act('launchMRA','复制并打开 MRA','ExternalLink','btn primary'):act('close','完成','Check','btn primary'));
-    modal(win?'确认本轮任务':android?'本机执行方案':'本轮计划',body,foot);
+    modal(win?'确认本轮任务':linked?'确认本机任务':android?'本机执行方案':'本轮计划',body,foot);
   }
   action('review',review);
+  action('runLocal',()=>{
+    if(!connected())return review();
+    if(!$('agree')?.checked)return toast('请先核对编队与风险提示');
+    const plan=D.request(S);
+    if(V.preview!==JSON.stringify(plan)||plan.exitGame)return review();
+    if(!android.startLocal(JSON.stringify({type:'run',confirmed:true,plan})))return toast('未能开始，请检查服务与本轮设置');
+    D.consume(S,plan);close();refresh();
+  });
   action('run',()=>{
     if(!win||!$('agree')?.checked)return toast('请先核对编队与风险提示');
-    const plan=L.plan(S);
+    const plan=D.request(S);
     if(JSON.stringify(plan)!==V.preview)return review();
-    close();request('run',{plan,confirmed:true});log();
+    D.consume(S,plan);save();close();request('run',{plan,confirmed:true});log();
   });
 
   action('disclaimer',()=>{

@@ -1,0 +1,298 @@
+package io.ladylex.assistant;
+
+import android.accessibilityservice.AccessibilityService;
+import android.accessibilityservice.GestureDescription;
+import android.app.KeyguardManager;
+import android.content.Intent;
+import android.graphics.*;
+import android.graphics.drawable.GradientDrawable;
+import android.hardware.HardwareBuffer;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.PowerManager;
+import android.os.SystemClock;
+import android.view.*;
+import android.view.accessibility.*;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/** Bound only in the separate opt-in APK. All sessions require a new in-app confirmation. */
+public final class GameService extends AccessibilityService implements Main.Link {
+    private final Handler ui=new Handler(Looper.getMainLooper());
+    private final ExecutorService worker=Executors.newSingleThreadExecutor();
+    private volatile Session current;
+    private LinearLayout panel;
+    private TextView status;
+    private WindowManager wm;
+    private static long now(){return SystemClock.elapsedRealtime();}
+
+    @Override protected void onServiceConnected(){
+        super.onServiceConnected();
+        wm=getSystemService(WindowManager.class);
+        Main.service=this;
+    }
+    @Override public boolean busy(){return current!=null;}
+    @Override public void start(String type,JSONObject plan)throws Exception{
+        if(current!=null||Main.service!=this||!("run".equals(type)||"scan".equals(type)))throw new IllegalStateException();
+        if(!Main.verified(getPackageManager(),Main.GAME,Main.GAME_CERT))throw new IllegalStateException();
+        final boolean read="scan".equals(type);
+        if(read&&plan.length()!=0)throw new IllegalArgumentException();
+        final Session s=new Session(read,read?Collections.emptyList():Jobs.compile(this,plan),plan.optInt("fastBudget",0));
+        current=s;
+        worker.execute(s);
+    }
+    @Override public void cancel(String why){
+        Session s=current;
+        if(s!=null)s.stop(why);
+    }
+    @Override public void onInterrupt(){cancel("系统中断了联动");}
+    @Override public void onDestroy(){
+        if(Main.service==this)Main.service=null;
+        cancel("服务已关闭");removePanel();
+        worker.shutdownNow();super.onDestroy();
+    }
+    @Override public void onAccessibilityEvent(AccessibilityEvent event){
+        // Never inspect text, names of other apps or the contents of any accessibility subtree.
+        final Session s=current;
+        if(s!=null&&s.started)s.lastCheck=0;
+    }
+    private int gameWindow(boolean fullScreen){
+        AccessibilityNodeInfo root=null;
+        List<AccessibilityWindowInfo> windows=null;
+        try{
+            if(!getSystemService(PowerManager.class).isInteractive()||
+               getSystemService(KeyguardManager.class).isKeyguardLocked())return -1;
+            root=getRootInActiveWindow();
+            if(root==null||!Main.GAME.contentEquals(String.valueOf(root.getPackageName())))return -1;
+            int id=root.getWindowId();
+            windows=getWindows();
+            boolean focused=false;
+            for(AccessibilityWindowInfo w:windows){
+                if(w.getType()==AccessibilityWindowInfo.TYPE_INPUT_METHOD)return -1;
+                if(w.getType()!=AccessibilityWindowInfo.TYPE_APPLICATION)continue;
+                if(w.getId()!=id)return -1;
+                if(!w.isActive()||!w.isFocused())return -1;
+                if(Build.VERSION.SDK_INT>=33&&w.getDisplayId()!=Display.DEFAULT_DISPLAY)return -1;
+                Rect rect=new Rect();w.getBoundsInScreen(rect);
+                Point display=new Point();wm.getDefaultDisplay().getRealSize(display);
+                if(fullScreen&&(Math.abs(rect.left)>1||Math.abs(rect.top)>1||
+                    Math.abs(rect.width()-display.x)>1||Math.abs(rect.height()-display.y)>1))return -1;
+                focused=true;
+            }
+            return focused?id:-1;
+        }catch(RuntimeException e){return -1;}
+        finally{
+            if(root!=null)root.recycle();
+            if(windows!=null)for(AccessibilityWindowInfo w:windows)w.recycle();
+        }
+    }
+    private int dp(int n){return Math.round(getResources().getDisplayMetrics().density*n);}
+    private TextView control(String name,int bg,View.OnClickListener listener){
+        TextView v=new TextView(this);
+        v.setText(name);v.setTextSize(12);v.setTextColor(Color.WHITE);v.setGravity(Gravity.CENTER);
+        v.setPadding(dp(9),dp(7),dp(9),dp(7));v.setMinHeight(dp(36));
+        GradientDrawable d=new GradientDrawable();d.setColor(bg);d.setCornerRadius(dp(9));v.setBackground(d);
+        if(listener!=null)v.setOnClickListener(listener);
+        panel.addView(v);return v;
+    }
+    private void removePanel(){
+        if(panel!=null)try{wm.removeViewImmediate(panel);}catch(RuntimeException ignored){}
+        panel=null;status=null;
+    }
+    private void showPanel(Session s){
+        if(current!=s||!s.running)return;
+        try{
+            removePanel();
+            panel=new LinearLayout(this);
+            panel.setOrientation(LinearLayout.VERTICAL);
+            WindowManager.LayoutParams lp=new WindowManager.LayoutParams(
+                WindowManager.LayoutParams.WRAP_CONTENT,WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL|
+                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,PixelFormat.TRANSLUCENT);
+            lp.gravity=Gravity.LEFT|Gravity.CENTER_VERTICAL;
+            lp.x=dp(4);
+            status=control(s.read?"已读 0 页":"准备中",0xf01a3559,null);
+            if(s.read){
+                control("读本页",0xf01267bb,v->{s.manual.set(true);v.announceForAccessibility("已请求读取本页");});
+                control("连续读",0xf01d746d,v->{
+                    s.follow=!s.follow;
+                    ((TextView)v).setText(s.follow?"暂停读":"连续读");
+                });
+                control("完成",0xf0174580,v->{s.reopen=true;s.stop("盘点结束");});
+            }
+            control("停止",0xf0b33636,v->s.stop("你已停止本轮"));
+            wm.addView(panel,lp);
+            s.panelReady=true;
+            ui.post(new Runnable(){
+                @Override public void run(){
+                    if(current!=s||!s.running)return;
+                    if(s.window()<0){s.stop("已离开游戏或锁屏，已停止");return;}
+                    ui.postDelayed(this,400);
+                }
+            });
+        }catch(RuntimeException e){s.stop("无法显示停止按钮，已取消");}
+    }
+
+    private final class Session implements Runnable,Vision.Device {
+        final boolean read;
+        final int budget;
+        final List<Jobs.Job> jobs;
+        final AtomicBoolean manual=new AtomicBoolean();
+        final long expires=now()+45*60000;
+        volatile boolean running=true,started,panelReady,follow,reopen;
+        volatile long lastCheck;
+        volatile int currentWindow=-1;
+        volatile String reason="";
+        long lastFrame;
+        int screenW,screenH;
+        Session(boolean read,List<Jobs.Job> jobs,int budget){this.read=read;this.jobs=jobs;this.budget=budget;}
+        int window(){
+            if(!running||current!=this||now()>=expires)return -1;
+            int id=gameWindow(!read||Build.VERSION.SDK_INT<34);
+            if(id<0||started&&currentWindow!=id)return -1;
+            lastCheck=now();return id;
+        }
+        @Override public boolean live(){
+            return running&&panelReady&&current==this&&now()<expires&&(now()-lastCheck<180||window()>=0);
+        }
+        synchronized void stop(String text){
+            if(!running)return;
+            running=false;reason=text;
+            ui.post(()->{if(current==this)removePanel();});
+        }
+        @Override public void stage(String name){
+            final String value=name.length()>7?name.substring(0,7):name;
+            ui.post(()->{if(status!=null&&current==this&&running)status.setText(value);});
+        }
+        @Override public Bitmap frame()throws Exception{
+            long pause=lastFrame+420-now();
+            if(pause>0)SystemClock.sleep(pause);
+            int win=window();
+            if(!panelReady||win<0)throw new IllegalStateException("离开游戏");
+            lastFrame=now();
+            CompletableFuture<Bitmap> future=new CompletableFuture<>();
+            TakeScreenshotCallback callback=new TakeScreenshotCallback(){
+                @Override public void onFailure(int code){future.completeExceptionally(new IllegalStateException("无法读屏"));}
+                @Override public void onSuccess(ScreenshotResult result){
+                    Bitmap wrapper=null;
+                    try(HardwareBuffer buf=result.getHardwareBuffer()){
+                        if(!running||future.isCancelled()||window()!=win)throw new IllegalStateException();
+                        wrapper=Bitmap.wrapHardwareBuffer(buf,result.getColorSpace());
+                        if(wrapper==null)throw new IllegalStateException();
+                        Bitmap b=wrapper.copy(Bitmap.Config.ARGB_8888,false);
+                        if(!future.complete(b))b.recycle();
+                    }catch(Throwable t){future.completeExceptionally(t);}
+                    finally{if(wrapper!=null)wrapper.recycle();}
+                }
+            };
+            if(Build.VERSION.SDK_INT>=34)takeScreenshotOfWindow(win,getMainExecutor(),callback);
+            else takeScreenshot(Display.DEFAULT_DISPLAY,getMainExecutor(),callback);
+            try{
+                Bitmap b=future.get(5,TimeUnit.SECONDS);
+                if(window()!=win){b.recycle();throw new IllegalStateException("页面已切换");}
+                screenW=b.getWidth();screenH=b.getHeight();
+                return b;
+            }finally{future.cancel(false);}
+        }
+        @Override public boolean move(int x,int y,int a,int b,int ms){
+            if(read||!started||!live()||window()<0||now()-lastFrame>6000)return false;
+            final CompletableFuture<Boolean> done=new CompletableFuture<>();
+            ui.post(()->{
+                try{
+                    if(done.isCancelled()||current!=this||!running||panel==null||window()<0){done.complete(false);return;}
+                    Point size=new Point();wm.getDefaultDisplay().getRealSize(size);
+                    int[] pos=new int[2];panel.getLocationOnScreen(pos);
+                    Rect area=new Rect(pos[0],pos[1],pos[0]+panel.getWidth(),pos[1]+panel.getHeight());
+                    if(screenW!=size.x||screenH!=size.y||area.contains(x,y)||area.contains(a,b)){done.complete(false);return;}
+                    Path path=new Path();path.moveTo(x,y);
+                    if(x!=a||y!=b)path.lineTo(a,b);
+                    GestureDescription gesture=new GestureDescription.Builder()
+                        .addStroke(new GestureDescription.StrokeDescription(path,0,ms<=0?60:Math.max(50,ms))).build();
+                    if(!dispatchGesture(gesture,new GestureResultCallback(){
+                        @Override public void onCompleted(GestureDescription g){done.complete(true);}
+                        @Override public void onCancelled(GestureDescription g){done.complete(false);}
+                    },ui))done.complete(false);
+                }catch(RuntimeException e){done.complete(false);}
+            });
+            try{return done.get(ms+2000L,TimeUnit.MILLISECONDS)&&live();}
+            catch(Exception e){return false;}
+            finally{done.cancel(false);}
+        }
+        void collect(Vision v,JSONArray pages)throws Exception{
+            Set<List<String>> seen=new HashSet<>();
+            long next=0;
+            while(live()){
+                if(pages.length()>=32){stop("已收集 32 页，请先核对");break;}
+                if(!manual.getAndSet(false)&&(!follow||now()<next)){SystemClock.sleep(90);continue;}
+                stage("识别中");
+                Bitmap b=frame();
+                JSONObject page;
+                try{page=v.scan(b);}finally{b.recycle();}
+                if(!live())break;
+                List<String> key=new ArrayList<>();
+                JSONArray lines=page.getJSONArray("lines");
+                for(int i=0;i<lines.length();i++){
+                    String t=lines.getJSONObject(i).getString("text");
+                    if(!t.matches("(读本页|停止|完成|连续读|暂停读|已读\\d+页|识别中)"))key.add(t);
+                }
+                Collections.sort(key);
+                if(!key.isEmpty()&&seen.add(key))pages.put(page);
+                stage(key.isEmpty()?"请重试":"已读"+pages.length()+"页");
+                next=now()+1700;
+            }
+        }
+        @Override public void run(){
+            JSONArray pages=new JSONArray();
+            try{
+                long until=now()+16000;
+                while(running&&now()<until){
+                    int found=window();
+                    if(found>=0){currentWindow=found;started=true;break;}
+                    SystemClock.sleep(250);
+                }
+                if(!started){stop("未检测到全屏游戏，请先手动登录国服官网版");return;}
+                ui.post(()->showPanel(this));
+                until=now()+3500;
+                while(running&&!panelReady&&now()<until)SystemClock.sleep(50);
+                if(!live()){stop("游戏窗口或停止按钮未就绪");return;}
+                try(Vision v=new Vision(GameService.this,this,budget)){
+                    if(read)collect(v,pages);
+                    else{
+                        for(Jobs.Job j:jobs){
+                            if(!live()||!v.port()){stop("未确认母港，请登录并关闭弹窗后重新开始");return;}
+                            v.execute(j);
+                        }
+                        stop("流程已结束，请按游戏结果核对");
+                    }
+                }
+                stop(now()>=expires?"本轮已达 45 分钟上限":"游戏不在前台，已停止");
+            }catch(IllegalArgumentException|IllegalStateException e){
+                String msg=e.getMessage();
+                stop(msg!=null&&msg.length()<70&&msg.matches(".*[\\u4e00-\\u9fff].*")?msg:"本轮已停止，请检查游戏画面");
+            }catch(Throwable t){stop("本轮已停止，请核对画面、系统版本和可用内存");}
+            finally{
+                if(running)stop("已停止");
+                ui.post(()->{
+                    if(current!=this)return;
+                    current=null;removePanel();
+                    String result=read?reason+" · "+pages.length()+" 页待核对":reason;
+                    Main.deliver(pages,result);
+                    Toast.makeText(GameService.this,result,Toast.LENGTH_SHORT).show();
+                    if(reopen){
+                        try{startActivity(new Intent(GameService.this,Main.class)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_SINGLE_TOP|Intent.FLAG_ACTIVITY_CLEAR_TOP));}
+                        catch(RuntimeException ignored){}
+                    }
+                });
+            }
+        }
+    }
+}

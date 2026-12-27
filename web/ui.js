@@ -96,7 +96,7 @@ window.UI=(function(L,G,C){
     $('dock').innerHTML=`<div class="wrap dockinner"><button class="dock-info" data-action="${running?'log':'review'}">
       <span class="dock-symbol">${running?spin():ic('ListChecks',21)}</span><span><b>${text}${ic('ChevronRight',15)}</b><small>${esc(running?V.last||'准备中':n?L.list.filter(k=>S.selected.includes(k)).map(k=>G.operations[k][0]).join('、'):'从今日安排或海域添加任务')}</small></span></button>
       <div class="end">${win&&!running?check('data-exit="true"',S.exitGame,'完成后退出游戏','exit-check'):''}
-      ${running?act('stop','停止','Square','btn danger large'):act('review',win?'开始任务':android?'查看执行方案':'查看计划',win?'Play':'ClipboardList','btn primary large')}</div></div>`;
+      ${running?act('stop','停止','Square','btn danger large'):act('review',win||UI.linked?'开始任务':android?'查看执行方案':'查看计划',win||UI.linked?'Play':'ClipboardList','btn primary large')}</div></div>`;
   }
   function draw(){
     header();

@@ -1,0 +1,291 @@
+package io.ladylex.assistant;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.os.SystemClock;
+import com.sun.jna.*;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/** 64-bit MaaFramework v5.16.1. OCR and task inputs are kept in process memory. */
+public final class Vision implements AutoCloseable {
+    public interface Device {
+        boolean live();
+        Bitmap frame() throws Exception;
+        boolean move(int x,int y,int x2,int y2,int ms);
+        void stage(String name);
+    }
+    public interface BoolFn extends Callback { byte invoke(Pointer p); }
+    public interface Fill extends Callback { byte invoke(Pointer p,Pointer dst); }
+    public interface Features extends Callback { long invoke(Pointer p); }
+    public interface Tap extends Callback { byte invoke(int x,int y,Pointer p); }
+    public interface Swipe extends Callback { byte invoke(int x,int y,int X,int Y,int d,Pointer p); }
+    public interface Touch extends Callback { byte invoke(int a,int b,int c,int d,Pointer p); }
+    public interface Key extends Callback { byte invoke(int key,Pointer p); }
+    public interface Shell extends Callback { byte invoke(Pointer a,long b,Pointer c,Pointer d); }
+    public interface Event extends Callback { void invoke(Pointer ctx,String type,String json,Pointer p); }
+    public interface Reset extends Callback {
+        byte invoke(Pointer ctx,long id,String name,String action,String param,long reco,Pointer box,Pointer data);
+    }
+    public interface Api extends Library {
+        String MaaVersion();
+        byte MaaGlobalSetOption(int k,Pointer p,long size);
+        Pointer MaaResourceCreate();
+        byte MaaResourceSetOption(Pointer p,int k,Pointer v,long n);
+        byte MaaResourceOverridePipeline(Pointer r,String json);
+        byte MaaResourceRegisterCustomAction(Pointer r,String name,Reset cb,Pointer data);
+        byte MaaContextClearHitCount(Pointer c,String name);
+        long MaaResourcePostBundle(Pointer p,String path);
+        int MaaResourceWait(Pointer p,long id);
+        void MaaResourceDestroy(Pointer p);
+        Pointer MaaCustomControllerCreate(Pointer funcs,Pointer data);
+        byte MaaControllerSetOption(Pointer p,int k,Pointer v,long n);
+        long MaaControllerPostConnection(Pointer p);
+        int MaaControllerWait(Pointer p,long id);
+        void MaaControllerDestroy(Pointer p);
+        Pointer MaaTaskerCreate();
+        void MaaTaskerDestroy(Pointer p);
+        byte MaaTaskerBindController(Pointer t,Pointer c);
+        byte MaaTaskerBindResource(Pointer t,Pointer r);
+        byte MaaTaskerInited(Pointer t);
+        long MaaTaskerAddContextSink(Pointer t,Event cb,Pointer data);
+        long MaaTaskerPostTask(Pointer t,String entry,String json);
+        long MaaTaskerPostRecognition(Pointer t,String type,String param,Pointer img);
+        int MaaTaskerWait(Pointer t,long id);
+        int MaaTaskerStatus(Pointer t,long id);
+        long MaaTaskerPostStop(Pointer t);
+        byte MaaTaskerGetTaskDetail(Pointer t,long id,Pointer entry,Pointer ids,Pointer size,Pointer status);
+        byte MaaTaskerGetNodeDetail(Pointer t,long id,Pointer name,Pointer reco,Pointer act,Pointer ok);
+        byte MaaTaskerGetRecognitionDetail(Pointer t,long id,Pointer name,Pointer algo,Pointer hit,Pointer box,Pointer json,Pointer raw,Pointer draw);
+        Pointer MaaImageBufferCreate();
+        void MaaImageBufferDestroy(Pointer img);
+        byte MaaImageBufferSetRawData(Pointer img,byte[] data,int width,int height,int type);
+        Pointer MaaStringBufferCreate();
+        byte MaaStringBufferSetEx(Pointer buf,byte[] data,long size);
+        Pointer MaaStringBufferGet(Pointer buf);
+        void MaaStringBufferDestroy(Pointer buf);
+    }
+
+    private static volatile Api loaded;
+    private final Api api;
+    private final Device input;
+    private Memory callbacks;
+    private Pointer resource,controller,task;
+    private Callback[] keep;
+    private Event event;
+    private Reset reset;
+    private volatile boolean enabled;
+    private volatile String failure="";
+    private volatile int width,height;
+    private volatile boolean allowDecisive;
+    private volatile int remaining;
+    public volatile int sent;
+
+    private static synchronized Api load(){
+        if(loaded==null){
+            System.loadLibrary("MaaFramework");
+            Api api=Native.load("MaaFramework",Api.class,Collections.singletonMap(Library.OPTION_STRING_ENCODING,"UTF-8"));
+            if(!"v5.16.1".equals(api.MaaVersion())||Native.POINTER_SIZE!=8)throw new IllegalStateException("识别引擎版本不匹配");
+            Memory off=new Memory(8);off.clear();
+            for(int k:new int[]{2,4,5,6,7})api.MaaGlobalSetOption(k,off,k==4?4:1);
+            loaded=api;
+        }
+        return loaded;
+    }
+    static String read(InputStream in) throws Exception{
+        try(InputStream src=in; ByteArrayOutputStream out=new ByteArrayOutputStream()){
+            byte[] buf=new byte[16384];int count;
+            while((count=src.read(buf))>0)out.write(buf,0,count);
+            return out.toString("UTF-8");
+        }
+    }
+    private static synchronized File resources(Context c) throws Exception{
+        File dir=new File(c.getNoBackupFilesDir(),"ocr-v327-01");
+        File marker=new File(dir,".ready");
+        if(marker.isFile())return dir;
+        dir.mkdirs();
+        try(ZipInputStream zip=new ZipInputStream(c.getAssets().open("lady/engine.zip"))){
+            byte[] b=new byte[65536];int count;ZipEntry z;
+            while((z=zip.getNextEntry())!=null){
+                File target=new File(dir,z.getName());
+                if(!target.getCanonicalPath().startsWith(dir.getCanonicalPath()+File.separator))throw new IOException("资源路径无效");
+                target.getParentFile().mkdirs();
+                try(FileOutputStream out=new FileOutputStream(target)){
+                    while((count=zip.read(b))>0)out.write(b,0,count);
+                }
+            }
+        }
+        marker.createNewFile();
+        return dir;
+    }
+    private static void check(boolean ok,String reason){if(!ok)throw new IllegalStateException(reason);}
+    private byte deny(){failure="已拦截配置外的操作";enabled=false;return 0;}
+    private byte put(Pointer dest,String s){
+        byte[] bytes=s.getBytes(StandardCharsets.UTF_8);
+        return api.MaaStringBufferSetEx(dest,bytes,bytes.length);
+    }
+    private byte send(int x,int y,int X,int Y,int ms){
+        if(!enabled||input==null||!input.live()||sent>=2400||ms>5000||ms<0||!failure.isEmpty()||
+            x<0||y<0||X<0||Y<0||x>=width||X>=width||y>=height||Y>=height)return deny();
+        ++sent;
+        if(!input.move(x,y,X,Y,ms))return deny();
+        return 1;
+    }
+    private void pixels(Bitmap src,Pointer target){
+        int w=src.getWidth(),h=src.getHeight();
+        if(w*h>6000000||w<16||h<16)throw new IllegalArgumentException("画面大小不合适");
+        int[] row=new int[w];
+        byte[] data=new byte[w*h*3];int j=0;
+        for(int y=0;y<h;y++){
+            src.getPixels(row,0,w,0,y,w,1);
+            for(int p:row){data[j++]=(byte)p;data[j++]=(byte)(p>>>8);data[j++]=(byte)(p>>>16);}
+        }
+        check(api.MaaImageBufferSetRawData(target,data,w,h,16)!=0,"无法读取画面");
+    }
+    private byte capture(Pointer arg,Pointer target){
+        if(input==null||!input.live()||!failure.isEmpty())return 0;
+        Bitmap b=null;
+        try{
+            b=input.frame();
+            int w=b.getWidth(),h=b.getHeight();
+            if(w<1000||h<640||Math.abs((double)w/h-16.0/9)>0.018||(width!=0&&(w!=width||h!=height))){
+                failure="联动需要稳定的 16∶9 横屏，已停止";return 0;
+            }
+            width=w;height=h;
+            pixels(b,target);
+            return (byte)(input.live()?1:0);
+        }catch(Throwable e){failure="读屏失败，已停止";return 0;}
+        finally{if(b!=null)b.recycle();}
+    }
+    private void inspect(Pointer p,String type,String detail,Pointer user){
+        if(!enabled||input==null||!(type.endsWith("Action.Starting")||type.endsWith("Recognition.Succeeded")))return;
+        try{
+            JSONObject data=new JSONObject(detail);
+            String name=data.optString("name","");
+            if(name.matches(".*(拆船|强化|快速建造|批量建造|重新连接|退出游戏|解装|购买|放弃撤退|任务出错|异常报错|船舱满).*")
+                    ||name.matches("(战斗|战役)修理检测(大破|中破).*")
+                    ||(!allowDecisive&&name.contains("快速修理"))){
+                failure="遇到战损、满舱或未授权操作，已停止";enabled=false;return;
+            }
+            if(type.endsWith("Action.Starting")){
+                if(name.matches("决战(?:修理舰船|[中大]破修理BOSS)[2-4]?")){
+                    if(!allowDecisive||remaining<=0){
+                        enabled=false;failure="本轮快修额度已用完或未授权，已停止";return;
+                    }
+                    remaining--;
+                }
+                if(!name.isEmpty())input.stage(name);
+            }
+        }catch(Exception e){deny();}
+    }
+    public Vision(Context context,Device device)throws Exception{this(context,device,0);}
+    public Vision(Context context,Device device,int fastBudget)throws Exception{
+        check(fastBudget>=0&&fastBudget<=12,"快修上限无效");remaining=fastBudget;
+        api=load();input=device;
+        try{
+            resource=api.MaaResourceCreate();
+            check(resource!=null,"未能创建本地资源");
+            Memory val=new Memory(4);val.setInt(0,-2);
+            api.MaaResourceSetOption(resource,1,val,4);
+            reset=(ctx,id,name,action,param,reco,box,data)->{api.MaaContextClearHitCount(ctx,"识别战斗优劣");return 1;};
+            check(api.MaaResourceRegisterCustomAction(resource,"clear_node_hit",reset,null)!=0,"资源初始化异常");
+            check(api.MaaResourceWait(resource,api.MaaResourcePostBundle(resource,resources(context).getAbsolutePath()))==3000,"本机模型未载入");
+            if(input!=null){
+                check(api.MaaResourceOverridePipeline(resource,"{\"识别战斗优劣\":{\"recognition\":\"DirectHit\"}}")!=0,"战斗提示初始化失败");
+            }
+            BoolFn ok=p->1;
+            Fill reject=(a,b)->deny();
+            Key key=(k,p)->deny();
+            Touch touch=(i,x,y,a,p)->deny();
+            Tap noMotion=(x,y,p)->deny();
+            keep=new Callback[]{ok,ok,(Fill)(p,b)->put(b,"LadyLex-local"),(Features)p->0L,reject,reject,
+                (Fill)this::capture,(Tap)(x,y,p)->send(x,y,x,y,0),(Swipe)(x,y,X,Y,d,p)->send(x,y,X,Y,Math.max(1,d)),
+                touch,touch,key,key,reject,key,key,noMotion,noMotion,(Shell)(s,t,p,d)->deny(),ok,(Fill)(p,b)->put(b,"{}")};
+            callbacks=new Memory((long)keep.length*Native.POINTER_SIZE);
+            for(int i=0;i<keep.length;i++)callbacks.setPointer((long)i*Native.POINTER_SIZE,CallbackReference.getFunctionPointer(keep[i]));
+            controller=api.MaaCustomControllerCreate(callbacks,null);
+            check(controller!=null,"本机识别控制器未就绪");
+            val.setInt(0,720);
+            api.MaaControllerSetOption(controller,2,val,4);
+            check(api.MaaControllerWait(controller,api.MaaControllerPostConnection(controller))==3000,"本机识别连接失败");
+            task=api.MaaTaskerCreate();
+            check(task!=null&&api.MaaTaskerBindResource(task,resource)!=0&&api.MaaTaskerBindController(task,controller)!=0&&
+                api.MaaTaskerInited(task)!=0,"识别任务未就绪");
+            if(input!=null){
+                event=this::inspect;
+                check(api.MaaTaskerAddContextSink(task,event,null)!=0,"安全检查未就绪");
+            }
+        }catch(Throwable t){close();throw t;}
+    }
+    public JSONObject scan(Bitmap bitmap)throws Exception{
+        enabled=false;
+        int w=bitmap.getWidth(),h=bitmap.getHeight();
+        Pointer image=api.MaaImageBufferCreate(),info=api.MaaStringBufferCreate();
+        try{
+            pixels(bitmap,image);
+            JSONArray out=new JSONArray();
+            JSONObject answer=new JSONObject().put("width",w).put("height",h).put("lines",out);
+            long id=api.MaaTaskerPostRecognition(task,"OCR","{\"roi\":[0,0,"+w+","+h+"],\"threshold\":0.53}",image);
+            api.MaaTaskerWait(task,id);
+            Memory ids=new Memory(8*16),size=new Memory(8),reco=new Memory(8);
+            size.setLong(0,16);
+            if(api.MaaTaskerGetTaskDetail(task,id,null,ids,size,null)==0||size.getLong(0)<1)return answer;
+            if(api.MaaTaskerGetNodeDetail(task,ids.getLong(0),null,reco,null,null)==0)return answer;
+            if(api.MaaTaskerGetRecognitionDetail(task,reco.getLong(0),null,null,null,null,info,null,null)==0)return answer;
+            Pointer raw=api.MaaStringBufferGet(info);
+            if(raw==null)return answer;
+            JSONArray hits=new JSONObject(raw.getString(0,"UTF-8")).optJSONArray("all");
+            if(hits==null)return answer;
+            for(int i=0;i<hits.length();i++){
+                JSONObject r=hits.getJSONObject(i);
+                String s=r.optString("text","").replaceAll("\\s+","");
+                if(s.matches(".*(登录|登入|验证码|账号|密码|隐私政策|用户协议|充值确认|实名验证).*"))
+                    throw new IllegalArgumentException("账号、协议或支付页面不做识别");
+                if(s.isEmpty()||s.length()>86||r.optDouble("score",0)<.53||s.matches("(?i).*(UID|用户ID|提督名|手机号|[0-9]{10,}|@).*"))continue;
+                if(out.length()<210)out.put(new JSONObject().put("text",s).put("score",r.getDouble("score")).put("box",r.getJSONArray("box")));
+            }
+            return answer;
+        }finally{
+            api.MaaStringBufferDestroy(info);
+            api.MaaImageBufferDestroy(image);
+        }
+    }
+    public boolean port()throws Exception{
+        enabled=false;
+        return run("结束开始唤醒",new JSONObject("{\"结束开始唤醒\":{\"action\":\"DoNothing\",\"timeout\":3000,\"next\":[],\"on_error\":[],\"post_wait_freezes\":0}}"));
+    }
+    private boolean run(String name,JSONObject pipe)throws Exception{
+        check(input!=null&&input.live(),"不在游戏前台");
+        long id=api.MaaTaskerPostTask(task,name,pipe.toString());
+        int status;
+        while((status=api.MaaTaskerStatus(task,id))==1000||status==2000){
+            if(!input.live()||!failure.isEmpty()){
+                enabled=false;
+                api.MaaTaskerWait(task,api.MaaTaskerPostStop(task));
+                break;
+            }
+            SystemClock.sleep(100);
+        }
+        check(failure.isEmpty(),failure);
+        return status==3000&&input.live();
+    }
+    public void execute(Jobs.Job job)throws Exception{
+        check(input!=null&&input.live()&&failure.isEmpty(),"已暂停");
+        enabled=true;allowDecisive=job.kind.equals("decisive");
+        try{check(run(job.entry,job.pipe),"未识别到预期页面，请检查游戏");}
+        finally{enabled=false;allowDecisive=false;}
+    }
+    @Override public void close(){
+        enabled=false;
+        if(task!=null){api.MaaTaskerDestroy(task);task=null;}
+        if(controller!=null){api.MaaControllerDestroy(controller);controller=null;}
+        if(resource!=null){api.MaaResourceDestroy(resource);resource=null;}
+        keep=null;reset=null;event=null;
+        if(callbacks!=null){callbacks.close();callbacks=null;}
+    }
+}

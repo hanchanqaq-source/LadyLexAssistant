@@ -15,6 +15,39 @@ os.environ['PATH']=str(Path(os.environ['JAVA_HOME'])/'bin')+os.pathsep+os.enviro
 
 
 class Packages(unittest.TestCase):
+    def test_control_is_isolated_and_only_local_models_are_bundled(self):
+        for linked in (False,True):
+            package='io.ladylex.link' if linked else 'io.ladylex.assistant'
+            apk=ROOT/'packages'/('太太-Android-联动.apk' if linked else '太太-Android.apk')
+            self.assertTrue(apk.is_file())
+            with ZipFile(apk) as z:
+                self.assertIsNone(z.testzip())
+                self.assertEqual('res/xml/linked.xml' in z.namelist(),linked)
+                self.assertEqual('assets/lady/jobs.json' in z.namelist(),linked)
+                for abi in ('arm64-v8a','x86_64'):
+                    for lib in ('jnidispatch','MaaFramework'):
+                        self.assertIn('lib/'+abi+'/lib'+lib+'.so',z.namelist())
+                import io
+                with ZipFile(io.BytesIO(z.read('assets/lady/engine.zip'))) as engine:
+                    names=engine.namelist()
+                    self.assertTrue(any(n.startswith('model/ocr/') for n in names))
+                    self.assertEqual(any(n.startswith('pipeline/') for n in names),linked)
+                for file in (ROOT/'web').rglob('*'):
+                    if file.is_file():
+                        self.assertEqual(z.read('assets/'+file.relative_to(ROOT/'web').as_posix()),file.read_bytes())
+            with tempfile.TemporaryDirectory(dir=ROOT/'.cache') as stage:
+                check=Path(stage)/'verified.apk'
+                shutil.copyfile(apk,check)
+                permissions=subprocess.check_output([BUILD/'aapt.exe','dump','permissions',check])
+                manifest=subprocess.check_output([BUILD/'aapt.exe','dump','xmltree',check,'AndroidManifest.xml'])
+                self.assertNotIn(b'uses-permission:',permissions)
+                self.assertIn(package.encode(),permissions)
+                self.assertEqual(b'BIND_ACCESSIBILITY_SERVICE' in manifest,linked)
+                self.assertEqual(b'io.ladylex.assistant.GameService' in manifest,linked)
+                self.assertIn(b'android.intent.action.SEND',manifest)
+                self.assertNotIn(b'instrumentation',manifest)
+            subprocess.run([BUILD/'apksigner.bat','verify',apk],check=True)
+            subprocess.run([BUILD/'zipalign.exe','-c','4',apk],check=True)
     def test_native_app_and_verified_runtime_are_portable(self):
         for file in ['太太.exe','runtime/desktop/Microsoft.Web.WebView2.Core.dll',
                      'runtime/desktop/Microsoft.Web.WebView2.WinForms.dll','runtime/desktop/WebView2Loader.dll',
