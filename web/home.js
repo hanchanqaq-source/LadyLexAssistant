@@ -86,20 +86,21 @@
     S.selected=['expedition claim','expedition exercise battle repair claim','exercise','expedition'][+b.dataset.presetdaily].split(' ');
     S.exitGame=false;close();refresh();
   });
-  function config(k,from){
+  function config(k,from,hunt){
     if(V.busy==='run')return toast('执行中，请先停止');
     if(k==='repair')return UI.sections.repair();
     if(k==='expedition')return go('home','expeditions');
     V.edit=k;V.from=from;
     const a={...S.config[k]};
     if(from==='map')a.code=V.code;
+    if(k==='map'&&from==='hunt')Object.assign(a,{code:hunt.code,fleet:hunt.fleet,nodes:1,count:1,detour:false});
     if(from==='decisive'&&['E4','E5','E6'].includes(V.chestStage))a.stage=V.chestStage;
     const [name,icon,about]=G.operations[k];
     let fields='';
     if(k==='map')fields+=field('常规海域',select('op-code',C.maps.filter(m=>!m.code.startsWith('10-')).map(m=>[m.code,m.code+' '+m.name]),a.code,'海域'),'span2');
     if(k==='battle')fields+=field('战役与核心',select('op-core',Object.entries(G.cores).map(([k,n])=>[k,k+' · '+n]),a.core,'战役核心'),'span2');
     if(k==='decisive')fields+=field('重打关卡',select('op-stage',[4,5,6].map(n=>['E'+n,'E'+n+' · '+G.stages[n-1]]),a.stage,'关卡'),'span2');
-    if(a.fleet)fields+=field('出战编队',select('op-fleet',[1,2,3,4].map(n=>[n,'第 '+n+' 编队 · '+(S.fleets[n-1].some(x=>x.ship)?Fitting.origins[S.port.fleetSource[n-1]]:'无草案')]),a.fleet,'编队'));
+    if(a.fleet)fields+=field('出战编队',select('op-fleet',[1,2,3,4].map(n=>[n,'第 '+n+' 编队 · '+(S.fleets[n-1].some(x=>x.ship)?Fitting.origins[S.port.fleetSource[n-1]]:'无草案')]),a.fleet,'编队'),'span2');
     if(a.formation)fields+=field('阵型',select('op-formation',G.formations,a.formation,'阵型'));
     if(a.nodes)fields+=field('战斗节点数',select('op-nodes',[1,2,3,4,5,6],a.nodes,'战斗节点数'));
     if(k==='build')fields+=field('每日一建 · 选择目标',select('op-recipe',Object.entries(G.recipes).map(([k,v])=>[k,v.label]),S.port.recipe,'建造公式'),'span2');
@@ -117,7 +118,8 @@
         '<div class="span2">'+note('本轮使用保存的同一队号和阵型。换队请先核对游戏中的实际队员。好友对战另计，需自行发起。')+'</div>';
     }
     modal(name+'设置',`<div class="callout">${badge(icon,color[k])}<p>${esc(about)}</p></div>${fields?'<div class="formgrid">'+fields+'</div>':''}
-      ${k==='map'?note('节点数只计算可能进入战斗的节点。1 表示只打第一战，带路、船型和练度须在游戏中确认。'):''}
+      ${k==='map'&&from==='hunt'?note('已填入第 '+hunt.fleet+' 队，目标为 '+hunt.code+' '+hunt.node+' 点的'+hunt.enemy+'。默认只试一场，沿用原阵型。分支由游戏判定，助手不能保证走到目标点。先核对实际编队与阵型。','TriangleAlert','warm'):
+        k==='map'?note('节点数只计算可能进入战斗的节点。1 表示只打第一战，带路、船型和练度须在游戏中确认。'):''}
       ${k==='decisive'?note('决战有独立的修理、招募和出战规则。初次通关请手动进行。','TriangleAlert','warm'):''}`,
       act('close','取消','','btn secondary')+act('saveConfig','保存并勾选','Check','btn primary'));
   }

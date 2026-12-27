@@ -63,6 +63,12 @@ const executablePath=process.env.LEX_BROWSER||['C:/Program Files (x86)/Microsoft
       await page.evaluate(()=>{
         const {S,L}=UI
         S.cleared=['5-5','6-2']
+        const names=['企业','赤城','加贺','飞龙','苍龙','大黄蜂']
+        names.forEach((name,j)=>{
+          S.fleets[1][j].ship=name
+          if(!S.port.ships.some(x=>x.name===name))S.port.ships.push({name,type:'航母',level:50,busy:false,lock:'main'})
+        })
+        S.port.fleetSource[1]='observed'
         L.set(S,'d_first',1)
         L.set(S,'d_wins',10)
         L.chooseEnemy(S,'d_enemy1','重巡')
@@ -75,9 +81,27 @@ const executablePath=process.env.LEX_BROWSER||['C:/Program Files (x86)/Microsoft
       assert.match(await first.innerText(),/4–5 场/)
       assert.match(await first.innerText(),/可同时打重巡/)
       await shot('first-node')
+      await select('target-type','战列')
+      assert.match(await first.innerText(),/2 队 · 348 级/)
+      assert.match(await first.innerText(),/游戏识别 · 可核对出战/)
+      assert.ok(await page.locator('#target-type').evaluate(e=>e.clientWidth>=94))
+      await shot('route-check')
+      const before=await page.evaluate(()=>JSON.stringify([UI.S.selected,UI.S.config.map]))
+      await click('[data-hunt-team="2"]')
+      assert.equal(await page.inputValue('#op-code'),'6-2')
+      assert.equal(await page.inputValue('#op-fleet'),'2')
+      assert.equal(await page.inputValue('#op-count'),'1')
+      assert.equal(await page.inputValue('#op-nodes'),'1')
+      assert.equal(await page.isChecked('#op-detour'),false)
+      assert.match(await sheet(),/B 点/)
+      await shot('hunt-team')
+      await hide()
+      assert.equal(before,await page.evaluate(()=>JSON.stringify([UI.S.selected,UI.S.config.map])))
       await select('target-type','航母')
       assert.equal(await page.locator('.hunt-advice').count(),1)
       assert.match(await first.innerText(),/6-2.*A/)
+      assert.match(await first.innerText(),/总等级不足/)
+      assert.equal(await page.locator('[data-hunt-team]').count(),0)
       await first.click()
       assert.match(await page.locator('#map-detail').innerText(),/英吉利海峡/)
       assert.deepEqual(errors,[])

@@ -220,13 +220,41 @@ window.Fitting=(function(C,G,H,L,R){
   const origins={manual:'手配 DIY',observed:'游戏识别',suggested:'推图推荐',training:'养成推荐',preset:'参考队'};
   const purposes=['主力演习','练级取装','测试备用','测试备用'];
   const opponents={mixed:'常规混编',carriers:'全航母、装母，无反潜',air:'航空为主，有护卫',sub:'潜艇为主'};
+  function knownTeam(s,i,now){
+    const p=s.port,names=s.fleets[i].map(x=>x.ship.trim()).filter(Boolean);
+    const members=names.map(n=>p.ships.filter(v=>v.lock==='main'&&L.norm(v.name)===L.norm(n)));
+    const issue=!names.length?'空队':new Set(names.map(L.norm)).size!==names.length?'有同名舰':
+      members.some(list=>list.length!==1)?'需核对唯一上锁舰':members.some(([v])=>!active(p,v,now))?'有舰船正在休整或占用':'';
+    return {names,members,issue};
+  }
+  function huntTeams(s,code,node,now=Date.now()){
+    if(!(code==='6-2'&&['A','B'].includes(node)||code==='7-2'&&node==='A'))return [];
+    const teams=[];
+    for(const [i,rows] of s.fleets.entries()){
+      const {names,members,issue}=knownTeam(s,i,now);
+      if(!names.length)continue;
+      const source=s.port.fleetSource[i];
+      const base={team:i+1,source:origins[source],match:false,total:null,candidate:false};
+      if(issue){teams.push({...base,why:issue});continue}
+      const ships=members.flat(),types=ships.map(typeOf);
+      if(ships.some(x=>!Number.isInteger(x.level)||x.level<1)||rows.slice(0,ships.length).some(x=>!x.ship.trim())){
+        teams.push({...base,why:'需核对舰位和等级'});continue;
+      }
+      const total=ships.reduce((n,v)=>n+v.level,0);
+      const cruisers=types.filter(x=>x==='重巡').length;
+      const match=code==='7-2'?cruisers>=2:node==='A'?total>=400:total>=300&&total<400;
+      const why=!match?(code==='7-2'?'重巡不足 2 艘':node==='B'&&total>=400?'也满足 A 点，优先换队':'总等级不足'):
+        types.every(x=>['潜艇','炮潜'].includes(x))?'敌方有反潜威胁，慎用纯潜艇':
+        code==='7-2'&&!types.some(x=>['轻巡','轻母','驱逐','雷巡','防驱','航巡'].includes(x))?'缺少反潜舰':
+        source!=='observed'?'草案，需核对游戏编队':'';
+      teams.push({...base,total,match,candidate:!why,why:why||'可核对出战'});
+    }
+    return teams;
+  }
   function exercise(s,enemy='mixed',now=Date.now()){
     const p=s.port;
     const teams=s.fleets.map((rows,i)=>{
-      const names=rows.map(x=>x.ship.trim()).filter(Boolean);
-      const members=names.map(n=>p.ships.filter(v=>v.lock==='main'&&L.norm(v.name)===L.norm(n)));
-      const issue=!names.length?'空队':new Set(names.map(L.norm)).size!==names.length?'有同名舰':
-        members.some(list=>list.length!==1)?'需核对唯一上锁舰':members.some(([v])=>!active(p,v,now))?'有舰船正在休整或占用':'';
+      const {names,members,issue}=knownTeam(s,i,now);
       const row={team:i+1,source:origins[p.fleetSource[i]],role:purposes[i],ready:false,names,why:issue};
       if(issue)return row;
       const ships=members.flat(),types=ships.map(typeOf);
@@ -257,5 +285,5 @@ window.Fitting=(function(C,G,H,L,R){
     out.warnings.unshift('优先用养成清单，其次选接近目标等级的上锁舰。旗舰在前，水面与潜艇分开，不动其他三队。');
     return out;
   }
-  return {gift,torpedoes,roles,typeOf,slotsOf,roleList,status,count,fit,duplicates,lineup,exchange,audit,origins,purposes,opponents,exercise,trainingTeam};
+  return {gift,torpedoes,roles,typeOf,slotsOf,roleList,status,count,fit,duplicates,lineup,exchange,audit,origins,purposes,opponents,huntTeams,exercise,trainingTeam};
 })(window.CATALOG,window.GUIDE,window.Harbor,window.Lex,window.PortReader);

@@ -5,6 +5,56 @@ for(const name of ['catalog','guide','harbor','model','reader','day','fitting'])
 const F=Fitting,H=Harbor,L=Lex,R=PortReader,C=CATALOG
 const t=Date.parse('2026-12-27T17:00:00+08:00')
 const hull=(name,level,lock='main',extra={})=>({name,level,lock,type:C.shipNames[name],busy:false,...extra})
+test('opening routes check known levels, overlapping branches, anti-submarine risk and observed teams',()=>{
+  const s=L.create()
+  const put=(i,levels,type,source='observed')=>{
+    s.port.fleetSource[i]=source
+    levels.forEach((lv,j)=>{
+      const name='第'+(i+1)+'队舰'+j
+      s.port.ships.push(hull(name,lv,'main',{type}))
+      s.fleets[i][j].ship=name
+    })
+  }
+  put(0,[99,100,100],'航母')
+  put(1,[100,100,100],'航母')
+  put(2,[100,100,100,100],'战列')
+  put(3,[99,100,100,100],'潜艇')
+  const old=L.backup(s)
+  const b=F.huntTeams(s,'6-2','B',t)
+  assert.deepEqual(b.map(x=>x.total),[299,300,400,399])
+  assert.deepEqual(b.map(x=>x.match),[false,true,false,true])
+  assert.deepEqual(b.filter(x=>x.candidate).map(x=>x.team),[2])
+  assert.match(b[2].why,/A 点/)
+  assert.match(b[3].why,/反潜/)
+  assert.deepEqual(F.huntTeams(s,'6-2','A',t).map(x=>x.match),[false,false,true,false])
+  assert.deepEqual(F.huntTeams(s,'3-4','A',t),[])
+  assert.equal(L.backup(s),old)
+  s.port.fleetSource[1]='training'
+  assert.equal(F.huntTeams(s,'6-2','B',t)[1].candidate,false)
+  s.port.fleetSource[1]='observed'
+  s.port.repairs.push({name:s.fleets[1][0].ship,minutes:40,at:t,scrub:'actual',needed:false})
+  assert.match(F.huntTeams(s,'6-2','B',t)[1].why,/休整/)
+  s.port.ships.push({...s.port.ships[3]})
+  const ambiguous=F.huntTeams(s,'6-2','B',t)[1]
+  assert.equal(ambiguous.total,null)
+  assert.equal(ambiguous.candidate,false)
+})
+test('7-2 A checks for two heavy cruisers and points out missing anti-submarine slots',()=>{
+  const s=L.create()
+  const names=['威奇塔','欧根亲王','胡德']
+  names.forEach((name,j)=>{
+    s.fleets[2][j].ship=name
+    s.port.ships.push(hull(name,90,'main',{type:j===2?'战巡':'重巡'}))
+  })
+  s.port.fleetSource[2]='observed'
+  const route=()=>F.huntTeams(s,'7-2','A',t)[0]
+  assert.equal(route().match,true)
+  assert.match(route().why,/反潜/)
+  s.port.ships[2].type='轻巡'
+  assert.equal(route().candidate,true)
+  s.port.ships[1].type='轻巡'
+  assert.equal(route().match,false)
+})
 test('exercise reads existing teams separately from training suggestions and does not apply them',()=>{
   const s=L.create()
   const names=['胡德','无敌','U-47','U-96','海伦娜','赤城','H43','北卡罗来纳']

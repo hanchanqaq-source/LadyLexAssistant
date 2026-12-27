@@ -64,6 +64,11 @@ test('an observed event hunt carries over the reset and can share the same battl
   assert.equal(L.huntPlan(s,'战列',day)[0].remaining,18)
   assert.equal(L.huntPlan(s,'战列',reset)[0].remaining,18)
   assert.equal(L.huntPlan(s,'战列','2028-01-01')[0].remaining,null)
+  assert.match(L.huntPlan(s,'战列',day)[0].route,/300.*399/)
+  s.cleared.push('7-2')
+  const next=L.huntPlan(s,'战列',day).find(x=>x.code==='7-2')
+  assert.match(next.route,/重巡/)
+  assert.deepEqual(next.visits,[18,18])
 })
 test('single tasks distinguish unknown from confirmed zero and multi-step goals use plain language',()=>{
   const s=L.create(),state=id=>L.questState(s,id,evening)

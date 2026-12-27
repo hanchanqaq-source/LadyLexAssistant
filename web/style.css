@@ -119,6 +119,12 @@ nav .ico{height:19px;width:19px;stroke-width:2}
 .heading,.sheet-head{display:flex;align-items:center;gap:12px;margin-bottom:15px}
 .heading p{margin-top:4px}
 .heading>.link,.heading>.ref,.heading>.tag,.heading>.btn{flex-shrink:0}
+.heading>#target-type{flex:none;width:7.4em;min-width:100px;max-width:50%}
+.cardgrid.hunt-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))}
+.hunt-plan{display:flex;flex-direction:column;gap:8px;min-width:0}
+.hunt-plan .hunt-advice{flex:1;width:100%}
+.hunt-plan .stack{margin:5px 0}
+.hunt-plan .btn{white-space:normal;max-width:100%}
 .subnav{display:flex;align-items:center;gap:25px;min-width:0}
 .content>.subnav{margin:0 0 18px;padding:0 6px;box-shadow:inset 0 -1px 0 #d7e1ed}
 .subnav button{font-size:15px;min-height:48px;font-weight:580;color:#5e738b;border-bottom:3px solid transparent;border-top:3px solid transparent;white-space:nowrap}

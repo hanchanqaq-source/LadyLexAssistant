@@ -38,7 +38,8 @@
 | 5-3 B | [最低航速与分支](https://m.4399.cn/news-id-590613.html) |
 | 5-5 A、B | [地中海死斗](https://www.zjsnrwiki.com/wiki/海域资料/地中海死斗) 与游戏内旗舰、平均航速分路画面 |
 | 6-1 A | [北海风暴](https://www.zjsnrwiki.com/wiki/海域资料/北海风暴) 与 [反潜配置](https://www.taptap.cn/moment/306596584731181663) |
-| 6-2 A、B | [分支等级要求](https://www.gaoshouyou.com/zhanjianshaonvr/gonglue/50331) 与游戏内等级分路画面 |
+| 6-2 A、B | [分支等级要求](https://www.gaoshouyou.com/zhanjianshaonvr/gonglue/50331)、[下路等级范围](https://www.sohu.com/a/255585618_100204787) 与游戏内分路画面。总等级达到 400 时两个入口都能显示达标，推荐 300 至 399 级走 B，以避开 A 的带路条件。 |
+| 7-2 A | [首点分路](https://jingyan.baidu.com/article/922554464c9124851648f4bf.html) 与 [重巡、反潜配置](https://news.4399.com/zjsnr/guanka/m/735083.html) |
 
 ## 署名与许可
 

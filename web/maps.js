@@ -78,14 +78,32 @@
     if(!best.length)return note('目前没有符合条件的已通关首点。可先在海域中标记通关进度，再查看建议。');
     const range=(a,b)=>a===b?String(a):a+'–'+b;
     const extra=best[0].remaining?'还差 '+best[0].remaining+' 艘 · ':'';
+    const teams=rows=>{
+      if(!rows.length)return '';
+      return '<div class="stack">'+rows.map(x=>`<div class="row wraprow">${tag(x.team+' 队'+(x.total?' · '+x.total+' 级':''),x.candidate?'green':'')}<small>${esc(x.source+' · '+x.why)}</small></div>`).join('')+
+        '<small>按已存资料筛选。核对实际分支、装备、耐久及补给后再出战。</small></div>';
+    };
     return panel(title('已通关首点建议',tag(extra+type,'blue'),'优先看每场最少出现几艘，再看能否兼做其他日常。场数按每场全歼估算，实际进度以任务卡为准。'),
-      `<div class="cardgrid">${best.map(r=>`<button class="card tappable hunt-advice" data-map="${r.code}">
+      `<div class="cardgrid hunt-grid">${best.map(r=>{
+        const rows=Fitting.huntTeams(S,r.code,r.node);
+        return `<div class="hunt-plan"><button class="card tappable hunt-advice" data-map="${r.code}">
         <div class="row spread wraprow"><b>${esc(r.code+'　'+r.node+' 点')}</b>${tag('每场 '+range(r.min,r.max)+' 艘','blue')}</div>
         <p>${esc(r.route)}</p>
+        ${teams(rows)}
         ${r.visits?`<b>约 ${range(...r.visits)} 场</b>`:''}
         ${r.also.length?`<p>可同时打${esc(r.also.join('、'))}</p>`:''}
-        <div class="link">查看海域 ${ic('ChevronRight',15)}</div></button>`).join('')}</div>`);
+        <div class="link">查看海域 ${ic('ChevronRight',15)}</div></button>
+        ${rows.filter(x=>x.candidate).map(x=>btn('data-hunt-team="'+x.team+'" data-hunt-code="'+r.code+'" data-hunt-node="'+r.node+'"',
+          '用 '+x.team+' 队填写首点方案','ListChecks','btn secondary')).join('')}</div>`;
+      }).join('')}</div>`);
   }
+  on('click','[data-hunt-team]',b=>{
+    const {huntCode:code,huntNode:node,huntTeam:team}=b.dataset;
+    const route=L.huntPlan(S,V.enemy).find(x=>x.code===code&&x.node===node);
+    if(!route||!Fitting.huntTeams(S,code,node).some(x=>x.team===+team&&x.candidate))
+      return toast('编队或通关记录已变化，请重新找图');
+    UI.config('map','hunt',{code,node,fleet:+team,enemy:V.enemy});
+  });
   renderers.enemy=()=>{
     const rows=L.enemy(V.enemy);
     const types=L.uniq([...Object.keys(G.targets),...C.maps.flatMap(m=>Object.values(m.enemies).flatMap(Object.keys))]);

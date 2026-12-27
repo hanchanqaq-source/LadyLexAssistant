@@ -2,7 +2,7 @@ import unittest
 from unittest.mock import patch
 
 from lady.plan import compile_plan, validate
-from lady.device import bound_to_device, focused, target_from_info, PACKAGE
+from lady.device import bound_to_device, focused, foreground, target_from_info, PACKAGE
 
 
 def plan(*items, **extra):
@@ -124,3 +124,15 @@ class DeviceGuard(unittest.TestCase):
         for s in ["","mCurrentFocus=null", "mFocusedApp="+PACKAGE+"/.Main",
                   "mCurrentFocus=Window{b u0 "+PACKAGE+".fake/.Main}","mCurrentFocus=Window{b u0 fake"+PACKAGE+"/.Main}"]:
             self.assertFalse(focused(s))
+
+    @patch('lady.device.shell')
+    def test_focus_needs_one_unambiguous_display_and_no_window_dump(self,shell):
+        game='mCurrentFocus=Window{b u0 '+PACKAGE+'/.Main}'
+        shell.return_value='  '+game
+        self.assertTrue(foreground())
+        shell.assert_called_once_with('dumpsys','window','displays')
+        for extra in ('mCurrentFocus=null',game,'mCurrentFocus=Window{d u0 another.app/.Home}'):
+            self.assertFalse(focused(game+'\r\n  '+extra))
+        shell.side_effect=ValueError('timeout')
+        with self.assertRaisesRegex(ValueError,'timeout'):
+            foreground()

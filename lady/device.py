@@ -45,7 +45,8 @@ def target_from_info(info):
 
 
 def focused(windows):
-    return re.search(r'(?m)^\s*mCurrentFocus=Window\{[^\r\n}]*\su0 ' + re.escape(PACKAGE) + r'/',windows) is not None
+    current=[s.strip() for s in windows.splitlines() if s.lstrip().startswith('mCurrentFocus=')]
+    return len(current)==1 and re.match(r'mCurrentFocus=Window\{[^}]*\su0 ' + re.escape(PACKAGE) + r'/',current[0]) is not None
 
 
 def _cmd(*args, timeout=8):
@@ -75,7 +76,7 @@ def shell(*args):
 
 
 def foreground():
-    return focused(shell('dumpsys','window'))
+    return focused(shell('dumpsys','window','displays'))
 
 
 def probe(connect=False):
