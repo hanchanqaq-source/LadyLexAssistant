@@ -10,10 +10,9 @@ from maa.custom_action import CustomAction
 from maa.define import LoggingLevelEnum
 from maa.resource import Resource
 from maa.tasker import Tasker
-from maa.toolkit import Toolkit
 
 from . import device
-from .plan import MRA, ROOT
+from .plan import MRA
 
 
 class Abort(ValueError):
@@ -29,10 +28,8 @@ class ResetBattleNotice(CustomAction):
 
 
 def load_resources():
-    local = ROOT/'.local'/'engine'
-    local.mkdir(parents=True,exist_ok=True)
-    Toolkit.init_option(local,{'logging':False,'save_on_error':False,'save_draw':False})
-    Tasker.set_log_dir('')
+    # Do not initialize the toolkit's persisted debug profile. It can override
+    # defaults from previous sessions and enable automatic image/text logs.
     Tasker.set_stdout_level(LoggingLevelEnum.Off)
     Tasker.set_recording(False)
     Tasker.set_save_draw(False)

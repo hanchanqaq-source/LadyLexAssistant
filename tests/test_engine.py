@@ -5,6 +5,7 @@ import subprocess
 import unittest
 
 from lady.plan import compile_plan
+from pathlib import Path
 
 MAA = importlib.util.find_spec('maa') is not None
 if MAA:
@@ -19,6 +20,16 @@ class EngineTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.res = load_resources()
+
+    def test_debug_file_not_written_with_legacy_toolkit_settings(self):
+        # A previous SDK setup may have enabled disk logging. The read-only
+        # check must never append game or OCR diagnostics to that profile.
+        log=Path('.local/engine/debug/maafw.log')
+        before=log.stat().st_size if log.exists() else 0
+        probe="from lady.engine import load_resources; r=load_resources(); print(len(r.node_list))"
+        import sys
+        subprocess.run([sys.executable,'-X','utf8','-c',probe],check=True,timeout=20,capture_output=True)
+        self.assertEqual(log.stat().st_size if log.exists() else 0,before)
 
     def test_real_pipeline_accepted_for_every_operation(self):
         for item in [dict(kind=x) for x in ['battle','exercise','repair','expedition','claim','build']] + [
