@@ -68,6 +68,18 @@ public final class Check extends Instrumentation {
                 if(output.getJSONArray("lines").length()<5||!output.toString().contains("潜艇"))throw new AssertionError("missing Chinese OCR");
                 checkView(output);
                 CollectionsStep collect=new CollectionsStep(getTargetContext());
+                JSONObject grid=new JSONObject("{\"width\":1280,\"height\":720,\"lines\":[]}");
+                String[] labels={"每日签到","第一天","第二天","第三天","第四天","第五天","第六天","第七天","领取奖励"};
+                for(int i=0;i<labels.length;i++){
+                    int[] box=i==0?new int[]{130,192,123,31}:i==8?new int[]{588,466,96,28}:
+                        new int[]{i<7?195+(i-1)*120:967,273,56,26};
+                    grid.getJSONArray("lines").put(new JSONObject().put("text",labels[i]).put("score",.98)
+                        .put("box",new org.json.JSONArray(box)));
+                }
+                if(!collect.decide("sign","start",grid).op.equals("take")||!collect.decide("sign","take",grid).op.equals("stop"))
+                    throw new AssertionError("weekly sign");
+                grid.getJSONArray("lines").put(grid.getJSONArray("lines").getJSONObject(8));
+                if(!collect.decide("sign","start",grid).op.equals("stop"))throw new AssertionError("two buttons");
                 JSONObject mail=new JSONObject("{\"width\":1280,\"height\":720,\"lines\":[]}");
                 for(String text:new String[]{"收件箱","未领取","全部领取"}){
                     mail.getJSONArray("lines").put(new JSONObject().put("text",text).put("score",.98)
@@ -79,6 +91,13 @@ public final class Check extends Instrumentation {
                 if(!collect.decide("mail","enter",mail).op.equals("stop"))throw new AssertionError("paid");
                 JSONObject only=new JSONObject("{\"items\":[],\"collect\":[\"mail\"],\"exitGame\":false}");
                 if(Jobs.compile(getTargetContext(),only).size()!=0)throw new AssertionError("unexpected task");
+                only.put("sessionMinutes",120);
+                if(Jobs.sessionMinutes(only)!=120||!Jobs.compile(getTargetContext(),only).isEmpty())throw new AssertionError("session");
+                boolean badDuration=false;
+                try{Jobs.compile(getTargetContext(),only.put("sessionMinutes",600));}catch(IllegalArgumentException expected){badDuration=true;}
+                if(!badDuration)throw new AssertionError("overlong session");
+                JSONObject buildPlan=new JSONObject("{\"items\":[{\"kind\":\"build\",\"recipe\":\"large\",\"count\":1}],\"exitGame\":false,\"sessionMinutes\":240}");
+                if(Jobs.compile(getTargetContext(),buildPlan).size()!=1)throw new AssertionError("recipe");
                 if(v.port()||inputs[0]!=0)throw new AssertionError("unsafe preflight");
                 p.setTextSize(32);
                 c.drawText("出征",1201,694,p);

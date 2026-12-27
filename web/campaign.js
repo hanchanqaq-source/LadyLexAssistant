@@ -13,7 +13,7 @@
       return `<section class="chapter"><div class="row spread"><b>第 ${i+1} 章 · ${esc(name)}</b>${tag(rows.filter(m=>S.cleared.includes(m.code)).length+' / '+rows.length)}</div>
         <div class="row gap wraprow">${rows.map(m=>{
           const k=m.code,yes=S.cleared.includes(k),pct=S.port.boss[k];
-          return btn('data-set-map="'+k+'"',k+(pct!==undefined?' '+pct+'%':'')+(S.port.suppressed.includes(k)?' 压制':''),yes?'CircleCheck':'',yes?'pill trained':k===p.code?'pill selected':'pill');
+          return btn('data-set-map="'+k+'"',k+(pct!==undefined?' '+pct+'%':'')+(S.port.suppressed.includes(k)?' 压制':'')+(S.port.mapLocks[k]?' 需先过 '+S.port.mapLocks[k]:''),yes?'CircleCheck':'',yes?'pill trained':k===p.code?'pill selected':'pill');
         }).join('')}</div></section>`;
     }).join('');
     modal('海域进度',`<div class="port-overview"><span><b>${esc(frontLabel(p))}</b><small>${p.source} · 已通关 ${p.done} / ${p.all}</small></span>${badge('Map')}</div>
@@ -47,7 +47,8 @@
     for(const [arr,id] of [[S.cleared,'map-passed'],[p.suppressed,'map-suppressed']]){
       if($(id).checked!==arr.includes(code))UI.toggle(arr,code);
     }
-    R.touch(p,'maps');refresh();close();toast('已保存 '+code+'，没有改动其他海域');
+    for(const [k,need] of Object.entries(p.mapLocks))if(S.cleared.includes(k)||S.cleared.includes(need))delete p.mapLocks[k];
+    R.touch(p,'maps');refresh();close();toast('已保存 '+code+' 的海域进度');
   });
 
   UI.farmStatus=()=>{
@@ -74,7 +75,7 @@
       foot+=act('pushTarget','去推图','Map','btn primary');
     }else if(chosen){
       const p=S.config.map;
-      body+='<h3>轮换编队</h3>'+[1,2,3,4].map(id=>{
+      body+=UI.sessionField('farm-session')+'<h3>轮换编队</h3>'+[1,2,3,4].map(id=>{
         const entry=T.readiness(S,id);
         return `<div class="optional-row">${check('id="farm-team'+id+'"',id===p.fleet,'第 '+id+' 队')}<small>${esc(entry.why)}</small></div>`;
       }).join('')+`<div class="row spread tail">${navButton('fleet','lineup','核对编队')}${btn('data-manage="repair"','查看修理','Bath','link')}</div>
@@ -82,7 +83,7 @@
         ${field('每轮战斗节点',select('farm-nodes',[2,3,4,5,6],Math.max(2,p.nodes),'每轮战斗节点'))}
         ${field('阵型',select('farm-formation',G.formations,p.formation,'阵型'))}
         ${field('今日已获得',num('farm-gain',T.today(S),500,0,'已获得战利品'))}
-        ${check('id="farm-wait"',false,'全队短修时，等最早结束的队伍，最多等 15 分钟','span2')}
+        ${check('id="farm-wait"',false,'全队休整时，等最早结束的队伍，最多等 '+(S.port.sessionMinutes-30)+' 分钟','span2')}
         ${check('id="farm-detour"',p.detour,'优先尝试迂回','span2')}</div>
       ${until?note('本次有效至北京时间 '+new Date(L.clock(until).t).toISOString().slice(5,16).replace('T',' ')):
       note('未收录当前打捞开放期。只有在游戏中明确看到活动开放时，才填写本期截止时间。本次确认不会随备份或重启保留。','TriangleAlert','warm')+
@@ -93,6 +94,11 @@
     modal('打捞与轮换',body,foot,true);
   }
   action('farmSetup',setup);
+  on('change','#farm-session',e=>{
+    const n=Number(e.value);
+    if(V.busy||![45,120,240,480].includes(n))return;
+    S.port.sessionMinutes=n;UI.save();setup();
+  });
   on('click','[data-farm-mode]',b=>{V.farmMode=b.dataset.farmMode;V.farmMap='';setup()});
   on('change','#farm-goal',e=>{V.farmGoal=e.value;V.farmMap='';setup()});
   on('change','#farm-code',e=>{V.farmMap=e.value;setup()});
@@ -117,7 +123,7 @@
     modal('确认打捞轮换',`<div class="callout">${badge('Route')}<span class="fill"><b>${cfg.code} · ${cfg.count} 次 · ${cfg.nodes} 个战斗节点</b><small>${cfg.formation} · ${cfg.detour?'优先迂回':'不迂回'} · 不消耗快修</small></span></div>
       <p>${order.join(' → ')}</p>${startAt?note('先等实际修理计时结束，约 '+Math.ceil((startAt-Date.now())/60000)+' 分钟。保持母港前台。'):''}
       ${note('只操作本次选中的游戏内队号，休整中的其他编队不参战。遇到中破、大破、满舱或未确认回港时停止。每轮可能自动补给、续派远征和夜战。')}
-      ${note('掉落数量需在游戏核对，无法按未识别的掉落自动停。请按剩余额度设置出征次数。单次运行最多 45 分钟。','TriangleAlert','warm')}
+      ${note('掉落数量需在游戏核对，无法按未识别的掉落自动停。请按剩余额度设置出征次数。单次最多 '+S.port.sessionMinutes+' 分钟，包含休整等待。','TriangleAlert','warm')}
       ${available?note('个人开发，仅供个人使用。模拟操作可能违反游戏协议，存在资源损失与封号风险。在适用法律允许的范围内开发者不承担责任。','ShieldAlert','warm')+
         check('id="farm-consent"',false,'接受风险，确认本轮编队和操作','consent'):note('此处只预览方案。执行需电脑端连接专用模拟器，或安卓联动版手动授权。')}`,
       act('farmSetup','修改安排','','btn secondary')+(available?act('launchFarm','开始轮换','Play','btn primary'):act('device','查看设备','Settings','btn primary')));

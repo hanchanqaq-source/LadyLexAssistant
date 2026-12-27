@@ -15,7 +15,7 @@ window.Harbor=(function(C,G){
     chapter:1,teams:1,leaders:Array(4).fill(null),comps:Array(4).fill(''),stocks:Array(4).fill(null),
     resource:'自动',interval:60,horizon:240,assigned:[],notes:{},repairs:[],fast:null,reserve:0,cap:0,depart:0,natural:30,
     ships:[],gear:{},gearLocks:{},inventory:{},pendingGear:[],mounted:{},currentMap:'',boss:{},suppressed:[],daily:{...daily},checks:{},train:'',shipGoal:'首通',
-    fleetSource:['manual','manual','manual','manual'],sessionMinutes:45,recipe:'low',
+    fleetSource:['manual','manual','manual','manual'],sessionMinutes:45,recipe:'low',buildRequestedAt:0,returns:[],mapLocks:{},
     seen:{},verified:{},expected:{},observed:{},quotes:{},items:{},special:[],stage:'',disks:null,limits:{},repeatBuild:false,commander:null,lootEnd:0
   });
   const int=(v,lo=0,hi=9999999)=>Number.isInteger(v)&&v>=lo&&v<=hi;
@@ -37,6 +37,9 @@ window.Harbor=(function(C,G){
     ok(arr(p.comps,4,x=>str(x,55))&&arr(p.stocks,4,known)&&resources.includes(p.resource));
     ok(int(p.interval,0,2880)&&int(p.horizon,15,2880)&&known(p.fast)&&int(p.reserve)&&int(p.cap,0,12)&&time(p.depart));
     ok(Array.isArray(p.assigned)&&p.assigned.length<=4&&p.assigned.every(x=>obj(x)&&int(x.team,5,8)&&route(x.id)));
+    ok(Array.isArray(p.returns)&&p.returns.length<=150&&p.returns.every(x=>obj(x)&&int(x.team,5,8)&&route(x.id)&&
+      time(x.at)&&x.at>0&&bool(x.great)&&arr(x.stocks,4,n=>int(n,0,99999))&&
+      (x.item===''?x.qty===0:resources.slice(6).includes(x.item)&&int(x.qty,1,20))));
     ok(obj(p.notes)&&Object.entries(p.notes).every(([id,n])=>route(id)&&str(n,250)));
     ok(int(p.natural,0,2880));
     ok(Array.isArray(p.repairs)&&p.repairs.length<=12&&p.repairs.every(x=>obj(x)&&str(x.name,40)&&time(x.at)&&int(x.minutes,1,43200)&&bool(x.needed)&&(x.substitute===undefined||bool(x.substitute))&&['todo','done','skip','actual'].includes(x.scrub)));
@@ -60,9 +63,11 @@ window.Harbor=(function(C,G){
     ok(obj(p.mounted)&&Object.entries(p.mounted).every(([k,n])=>own(C.gear,k)&&int(n,0,9999)));
     ok(Array.isArray(p.pendingGear)&&p.pendingGear.length<=800&&p.pendingGear.every(x=>obj(x)&&str(x.name,80)&&int(x.qty,1,9999)&&['locked','open','unknown'].includes(x.lock)));
     ok(arr(p.fleetSource,4,x=>['manual','observed','suggested','training','preset'].includes(x)));
-    ok([45,120,240,480].includes(p.sessionMinutes)&&['low','small','medium','large','carrier','light'].includes(p.recipe));
+    ok([45,120,240,480].includes(p.sessionMinutes)&&typeof p.recipe==='string'&&own(G.recipes,p.recipe));
+    ok(time(p.buildRequestedAt));
     ok((p.currentMap===''||mapCodes.includes(p.currentMap))&&obj(p.boss)&&Object.entries(p.boss).every(([k,n])=>mapCodes.includes(k)&&int(n,0,100)));
     ok(Array.isArray(p.suppressed)&&p.suppressed.length<=44&&p.suppressed.every(v=>mapCodes.includes(v)));
+    ok(obj(p.mapLocks)&&Object.entries(p.mapLocks).every(([k,n])=>mapCodes.includes(n)&&mapCodes.indexOf(k)>mapCodes.indexOf(n)));
     ok(obj(p.daily)&&Object.keys(daily).every(k=>bool(p.daily[k]))&&Object.keys(p.daily).every(k=>own(daily,k)));
     ok(obj(p.checks)&&Object.entries(p.checks).every(([k,v])=>own(daily,k)&&obj(v)&&str(v.day,10)&&['done','pending','unknown'].includes(v.state)));
     ok(str(p.train,50)&&['首通','压制'].includes(p.shipGoal)&&bool(p.repeatBuild));
@@ -73,14 +78,14 @@ window.Harbor=(function(C,G){
   function stateOf(s,key,now=Date.now()){
     const L=window.Lex,c=s.port.checks[key];
     if(metric[key]&&L.done(s,metric[key],now))return 'done';
-    return c?.day===L.clock(now).day?c.state:'unknown';
+    return c?.day===L.clock(now)[key==='sign'?'date':'day']?c.state:'unknown';
   }
   function mark(s,key,state,now=Date.now()){
     if(!own(daily,key)||!['done','pending','unknown'].includes(state))throw Error('未识别的日常状态');
     const L=window.Lex,id=metric[key];
     if(id&&state==='done')L.set(s,id,L.task(s,id,now).max,now);
     if(id&&state!=='done'&&L.done(s,id,now))L.set(s,id,0,now);
-    s.port.checks[key]={day:L.clock(now).day,state};
+    s.port.checks[key]={day:L.clock(now)[key==='sign'?'date':'day'],state};
   }
   function coreRank(p){
     return cores.map((core,i)=>({i,core,n:p.cores[i],gap:p.targets[i]-p.cores[i]}))
@@ -108,6 +113,50 @@ window.Harbor=(function(C,G){
       if(top>Math.min(...p.stocks))return p.stocks.map(v=>(top-v)/top);
     }
     return materials.map(m=>Number(['自动','综合',m].includes(p.resource)));
+  }
+  function returnStats(p,id){
+    const out={count:0,great:0,stocks:[0,0,0,0],items:{}};
+    for(const entry of p.returns){
+      if(id&&entry.id!==id)continue;
+      out.count++;out.great+=Number(entry.great);
+      entry.stocks.forEach((n,i)=>out.stocks[i]+=n);
+      if(entry.item)out.items[entry.item]=(out.items[entry.item]||0)+entry.qty;
+    }
+    return out;
+  }
+  function support(s,list,now=Date.now()){
+    const p=s.port,norm=window.Lex.norm;
+    const taken=new Set([...s.fleets.flat().map(x=>x.ship),...baths(p,now).filter(r=>r.remaining>0).map(x=>x.name),
+      ...s.training].map(norm));
+    const main=new Map();
+    for(const v of p.ships)if(v.lock==='main'){
+      const name=norm(v.name);
+      main.set(name,main.has(name)?null:v);
+    }
+    const pool=[...main.values()].filter(v=>v&&!v.busy&&!taken.has(norm(v.name))&&v.type!=='未指定').sort((a,b)=>a.level-b.level);
+    const result=new Map();
+    // Reserve high-level flagships and the least replaceable hulls first.
+    for(const r of [...list].sort((a,b)=>b.level-a.level)){
+      const needs=parseComp(r.team)||{},types=Object.keys(needs);
+      const free=pool.filter(v=>!taken.has(norm(v.name)));
+      const hulls=[],missing=[];
+      for(const k of types){
+        const count=free.filter(v=>v.type===k).length;
+        if(count<needs[k])missing.push((needs[k]-count)+' 艘'+k);
+      }
+      const leads=free.filter(v=>v.level>=r.level);
+      const leader=leads.find(v=>types.includes(v.type))||
+        (Object.values(needs).reduce((a,b)=>a+b,0)<6&&(leads.find(v=>v.type==='驱逐')||leads[0]));
+      if(!leader)missing.push('旗舰 Lv.'+r.level+' 以上');
+      if(!missing.length){
+        hulls.push(leader);
+        for(const k of types)hulls.push(...free.filter(v=>v!==leader&&v.type===k).slice(0,needs[k]-Number(leader.type===k)));
+        for(const v of hulls)taken.add(norm(v.name));
+      }
+      result.set(r,{...r,ready:!missing.length,names:hulls.map(v=>v.name),members:hulls.map(v=>v.name+' Lv.'+v.level),
+        why:missing.length?'缺少 '+missing.join('、'):'按最低舰种要求拟队，旗舰在前'});
+    }
+    return list.map(r=>result.get(r));
   }
   function routes(p){
     const w=weights(p),want=resources.indexOf(p.resource)>=6;
@@ -208,5 +257,5 @@ window.Harbor=(function(C,G){
     warnings.push('这是按舰种、等级与库存排的草案。请查看路线图，核对带路、舰速、索敌、装备适配与实际空槽。');
     return {ships,warnings};
   }
-  return {cores,materials,resources,classes,dailyNames,areas,create,read,stateOf,mark,coreRank,parseComp,canRun,weights,routes,assign,baths,progress,lineup};
+  return {cores,materials,resources,classes,dailyNames,areas,create,read,stateOf,mark,coreRank,parseComp,canRun,weights,routes,assign,support,returnStats,baths,progress,lineup};
 })(window.CATALOG,window.GUIDE);

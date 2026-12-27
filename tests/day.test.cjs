@@ -5,6 +5,44 @@ for(const name of ['catalog','guide','harbor','model','reader','day'])require('.
 const D=DayPlan,H=Harbor,L=Lex,R=PortReader
 const t=Date.parse('2026-12-27T17:00:00+08:00')
 const capture=(s,raw,now=t)=>R.merge(s,R.read(raw).filter(r=>r.checked),now)
+test('midnight sign-in and three o’clock tasks do not reset each other',()=>{
+  const s=L.create();s.port.daily.sign=true
+  const midnight=Date.parse('2026-12-28T00:00:00+08:00')
+  H.mark(s,'sign','done',midnight-1000)
+  L.set(s,'d_first',1,midnight-1000)
+  assert.deepEqual(D.collection(s,midnight),['sign'])
+  assert.equal(L.get(s,'d_first',midnight),1)
+  H.mark(s,'sign','done',midnight+2000)
+  assert.deepEqual(D.collection(s,midnight+3*3600000),[])
+  assert.equal(L.get(s,'d_first',midnight+3*3600000),0)
+})
+test('a local construction request cannot repeat on another press, even when an event is selected',()=>{
+  const s=L.create();s.selected=['build','claim'];s.port.special=['x_build']
+  s.port.items['建造图纸']=3;s.config.build.count=3
+  assert.deepEqual(D.prepare(s,t).state.selected,['claim'])
+  s.config.build.count=1
+  const plan=D.request(s,t,true)
+  assert.equal(plan.items[0].kind,'build')
+  D.consume(s,plan,t)
+  assert.ok(!L.done(s,'d_build',t))
+  assert.deepEqual(D.prepare(s,t).state.selected,['claim'])
+  assert.deepEqual(D.prepare(L.restore(L.backup(s)),t).state.selected,['claim'])
+  s.port.repeatBuild=true
+  assert.deepEqual(D.prepare(s,t).state.selected,['build','claim'])
+  D.consume(s,plan,t)
+  assert.equal(s.port.repeatBuild,false)
+  assert.deepEqual(D.prepare(s,t+86400000).state.selected,['build','claim'])
+})
+test('time limit applies to local execution and never grants additional gestures or spending',()=>{
+  const s=L.create()
+  assert.equal(D.request(s,t,true).sessionMinutes,undefined)
+  s.port.sessionMinutes=240
+  const plan=D.request(s,t,true)
+  assert.equal(plan.sessionMinutes,240)
+  assert.equal(plan.fastBudget,undefined)
+  assert.equal(D.request(s,t,false).sessionMinutes,undefined)
+  assert.deepEqual(plan.items,L.plan(s).items)
+})
 test('collection requires a native review, supports inbox only and never opts back into a done reward',()=>{
   const s=capture(L.create(),'已签到\n邮件未领取')
   s.port.daily.mail=true;s.port.daily.sign=true

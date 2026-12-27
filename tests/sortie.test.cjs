@@ -58,6 +58,12 @@ test('bounded fleet rotation never infers health and refuses closed windows or u
   assert.equal(T.rotation(s,{...cfg,allowWait:true},during).rotation.startAt,during+600000)
   s.port.repairs[0].scrub='todo'
   assert.throws(()=>T.rotation(s,{...cfg,allowWait:true},during),/休整/)
+  s.port.sessionMinutes=240
+  assert.throws(()=>T.rotation(s,cfg,during),/休整/)
+  const longer=T.rotation(s,{...cfg,allowWait:true},during)
+  assert.equal(longer.sessionMinutes,240)
+  assert.deepEqual(longer.rotation.fleets,[3])
+  assert.equal(longer.rotation.startAt,during+120*60000)
   assert.throws(()=>T.rotation(s,{...cfg,teams:[1,1]},during))
 })
 test('a confirmed new event needs a real end, expires at midnight cutoff and does not leak consent through backups',()=>{

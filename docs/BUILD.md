@@ -71,6 +71,7 @@ Get-Content -Encoding utf8 .cache/desktop-verify.txt
 node --test tests/*.test.cjs
 node tests/flows.cjs
 node tests/profile.cjs
+node tests/portfile.cjs
 node tests/navigation.cjs
 node tests/yard.cjs
 node tests/rotation.cjs

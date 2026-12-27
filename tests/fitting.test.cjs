@@ -5,6 +5,33 @@ for(const name of ['catalog','guide','harbor','model','reader','day','fitting'])
 const F=Fitting,H=Harbor,L=Lex,R=PortReader,C=CATALOG
 const t=Date.parse('2026-12-27T17:00:00+08:00')
 const hull=(name,level,lock='main',extra={})=>({name,level,lock,type:C.shipNames[name],busy:false,...extra})
+test('exercise reads existing teams separately from training suggestions and does not apply them',()=>{
+  const s=L.create()
+  const names=['胡德','无敌','U-47','U-96','海伦娜','赤城','H43','北卡罗来纳']
+  s.port.ships=names.map((n,i)=>hull(n,90-i))
+  s.port.ships.push(hull('U-81',1,'copy'),hull('大黄蜂',1,'main',{busy:true}))
+  s.fleets[0][0].ship='胡德';s.fleets[0][1].ship='无敌'
+  s.fleets[3][0].ship='U-47';s.fleets[3][1].ship='U-96'
+  s.port.fleetSource[3]='observed';s.training=['海伦娜','U-81']
+  s.trained=['赤城'];s.fleetIndex=1
+  const before=Lex.backup(s)
+  const carriers=F.exercise(s,'carriers',t)
+  assert.equal(carriers.best.team,4)
+  assert.match(carriers.best.source,/识别/)
+  assert.equal(carriers.teams[2].ready,false)
+  const aa=F.exercise(s,'air',t)
+  assert.notEqual(aa.best?.team,4)
+  assert.equal(aa.best?.formation,'轮型阵')
+  const plan=F.trainingTeam(s,t)
+  assert.equal(plan.rows[0].name,'海伦娜')
+  assert.ok(plan.rows.every(r=>!['赤城','U-81','大黄蜂','胡德','无敌','U-47','U-96'].includes(r.name)))
+  assert.equal(before,Lex.backup(s))
+  s.port.ships[2].busy=true
+  assert.equal(F.exercise(s,'carriers',t).teams[3].ready,false)
+  s.port.ships[2].busy=false
+  s.port.ships.push(hull('U-47',40))
+  assert.equal(F.exercise(s,'carriers',t).teams[3].ready,false)
+})
 test('graduation never changes the actual ship, equipment and training have separate criteria',()=>{
   assert.equal(C.retros['扶桑'],'航战')
   assert.equal(C.retros['胡德'],'战巡')

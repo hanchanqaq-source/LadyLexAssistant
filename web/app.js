@@ -6,7 +6,8 @@
   const requestPlan=()=>D.request(S,Date.now(),native);
   window.onLadyReceipt=(key,at=Date.now())=>{
     const now=Date.now();
-    if(!native||!['sign','mail'].includes(key)||!Number.isSafeInteger(at)||at<=0||at>now||L.clock(at).day!==L.clock(now).day)return;
+    const period=key==='sign'?'date':'day';
+    if(!native||!['sign','mail'].includes(key)||!Number.isSafeInteger(at)||at<=0||at>now||L.clock(at)[period]!==L.clock(now)[period])return;
     Harbor.mark(S,key,'done',at);PortReader.touch(S.port,'daily',at);save();
     addLog(key==='mail'?'邮件已确认无待领附件或领取成功':'已确认今日签到状态');
     draw();
@@ -183,8 +184,9 @@
     const risk=note('个人开发，仅供个人使用。模拟操作可能违反游戏协议，存在封号、误操作和资源损失风险，免 Root 也有风险。使用者自行承担相关风险。在适用法律允许的范围内，开发者不承担责任。','ShieldAlert','warm');
     const collectInfo=collect.length?note('最后检查'+collect.map(k=>k==='mail'?'邮件并领取全部附件':'今日签到').join('、')+'。仅在状态明确且按钮唯一时领取。单独执行可先打开对应页面。为核对领取结果，本轮不退出游戏。','Gift','warm'):'';
     const body=tasks+collectInfo+extras+(plan.fastBudget!==undefined?(win||linked?note('本轮决战快修最多 '+plan.fastBudget+' 次。需要快修但没有额度时会停止。再次执行前请重新核对库存。','Bath','warm'):note('MRA 分享码不包含快修上限，决战可能连续消耗快修。请先在执行组件中确认。','ShieldAlert','warm')):'')+
-      (win?`<p>仅限 MuMu 0 号 · 最多 45 分钟。本轮${plan.exitGame?'全部流程正常回港后将退出游戏':'结束后保留游戏窗口'}。船舱满、切到其他应用或画面异常时停止。</p>`:
-       linked?note('仅在游戏前台读屏、点按和滑动。请先回到母港并保持 16∶9 全屏横屏。最多运行 45 分钟，点屏幕左侧的停止或切换应用即可结束。')+(connected()?'':needAccess()):
+      (native?UI.sessionField():'')+
+      (win?`<p>仅限 MuMu 0 号。本轮${plan.exitGame?'全部流程正常回港后将退出游戏':'结束后保留游戏窗口'}。船舱满、切到其他应用或画面异常时停止。</p>`:
+       linked?note('仅在游戏前台读屏、点按和滑动。请先回到母港并保持 16∶9 全屏横屏。点屏幕左侧的停止或切换应用即可结束。')+(connected()?'':needAccess()):
        android?note('点下方按钮复制方案并打开 MRA。在其设置中选择「粘贴 MXU 分享码」，核对预览后导入。需要你手动启动、看护并在 MRA 中停止。电脑端的时限和画面保护不随配置转移。'):note('这里是离线计划。用电脑端或安卓配套组件才能操作游戏。'))+
       (win||android?risk+`<div class="row gap wraprow">${link('用户协议','游戏用户协议')}${act('disclaimer','个人使用与免责声明','','link')}</div>`+(linked&&!connected()?'':check('id="agree"',false,win||linked?'已核对游戏内编队、资源和上述风险，确认执行本轮':'已了解风险，继续打开配套组件','consent')):'');
     const foot=win?act('close','取消','','btn secondary')+act('run','确认执行','Play','btn primary'):
@@ -194,6 +196,14 @@
       (collect.includes('mail')?check('id="mailAgree"',false,'本轮允许领取全部邮件附件，包括原本留存的资源','consent'):''),foot);
   }
   action('review',review);
+  UI.sessionField=(id='session-minutes')=>field('本轮最长时间',select(id,[[45,'45 分钟'],[120,'2 小时'],[240,'4 小时'],[480,'8 小时']],S.port.sessionMinutes,'本轮最长时间'))+
+    '<small class="muted">含等待时间。任务完成就停，次数和快修上限保持不变。请保持游戏前台并看护。</small>';
+  on('change','#session-minutes',el=>{
+    const n=Number(el.value);
+    if(V.busy||![45,120,240,480].includes(n))return;
+    S.port.sessionMinutes=n;save();
+    review();
+  });
   UI.runRotation=plan=>{
     if(V.busy||!plan?.rotation||plan.exitGame||!$('farm-consent')?.checked)return false;
     if(win){close();request('run',{plan,confirmed:true});log();return true}

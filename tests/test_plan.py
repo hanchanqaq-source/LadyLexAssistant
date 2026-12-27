@@ -10,6 +10,24 @@ def plan(*items, **extra):
 
 
 class TestPlan(unittest.TestCase):
+    def test_build_presets_are_independent_of_count_and_never_use_speedups(self):
+        for k,amount in [('low','30 30 60 30'),('small','120 30 120 30'),('medium','400 30 500 201'),
+                         ('large','500 30 600 201'),('carrier','500 30 600 300'),('missile','301 130 301 200')]:
+            [job]=compile_plan(plan(dict(kind='build',recipe=k,count=1)))
+            self.assertEqual([job.options[n] for n in ('燃料','弹药','钢材','铝材')],amount.split())
+            self.assertEqual(job.options['建造次数'],1)
+            for key in ('若无空位使用快速建造工具','使用批量建造十连','建造船舱满拆船（危险功能）','造满空位'):
+                self.assertEqual(job.options[key],'No')
+        for k in (True, '随便', 'last', [], [999,999,999,999]):
+            with self.assertRaises(ValueError):validate(plan(dict(kind='build',recipe=k)))
+
+    def test_confirmed_session_lengths_are_discrete(self):
+        item=dict(kind='claim')
+        for minutes in (45,120,240,480):
+            self.assertEqual(validate(plan(item,sessionMinutes=minutes)),validate(plan(item)))
+        for invalid in (False,None,'120',120.0,30,60,481,999999):
+            with self.assertRaises(ValueError):validate(plan(item,sessionMinutes=invalid))
+
     def test_bounded_rotation_expands_one_sortie_at_a_time(self):
         base=dict(kind='map',code='8-5',nodes=2,count=5,fleet=2)
         rotating=dict(fleets=[2,4],startAt=0,until=1798270030000)

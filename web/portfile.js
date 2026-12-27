@@ -60,13 +60,40 @@ window.PortFile=(function(L,H){
     for(const k in src.items)sync('item|'+k,'stocks',()=>{p.items[k]=src.items[k]});
     if(src.commander)sync('commander|level','stocks',()=>{p.commander=src.commander});
     let tasks=0;
-    for(const q of [...window.GUIDE.daily,...window.GUIDE.weekly,...L.events(now)]){
+    for(const q of [...window.GUIDE.daily,...window.GUIDE.weekly,...window.GUIDE.extra,...L.events(now)]){
       const id=q.id,key='task|'+id,stamp=src.observed[key];
-      if(!stamp||q.random||L.progressKey(id,stamp)!==L.progressKey(id,now)||!L.questState(a,id,now).known)continue;
+      if(!stamp||L.progressKey(id,stamp)!==L.progressKey(id,now)||!L.questState(a,id,now).known)continue;
+      const target=L.task(a,id,now).enemy,prior=L.task(data,id,now).enemy;
+      if(q.random&&(!target||(prior&&target!==prior)))continue;
       const n=L.get(a,id,now);
       if(n<L.get(data,id,now))continue;
-      sync(key,id.startsWith('x_')?'events':'daily',()=>{L.set(data,id,n,now);tasks++});
+      sync(key,id.startsWith('x_')?'events':'daily',()=>{
+        if(q.random)L.chooseEnemy(data,id,target,now);
+        L.set(data,id,n,now);tasks++;
+      });
     }
+    for(const coin of L.money)sync('bank|'+coin,'shop',()=>{data.bank[coin]=a.bank[coin]});
+    if(src.disks!==null)sync('disks|磁盘','decisive',()=>{p.disks=src.disks});
+    if(src.stage)sync('stage|stage','decisive',()=>{p.stage=src.stage});
+    if(src.currentMap)sync('current|current','maps',()=>{p.currentMap=src.currentMap});
+    for(const code of a.cleared)sync('clear|'+code,'maps',()=>{if(!data.cleared.includes(code))data.cleared.push(code)});
+    for(const [code,need] of Object.entries(src.mapLocks))sync('mapLock|'+code,'maps',()=>{p.mapLocks[code]=need});
+    for(const [code,need] of Object.entries(p.mapLocks))if(data.cleared.includes(code)||data.cleared.includes(need))delete p.mapLocks[code];
+    for(const code of src.suppressed)sync('suppress|'+code,'maps',()=>{if(!p.suppressed.includes(code))p.suppressed.push(code)});
+    for(const [code,value] of Object.entries(src.boss))sync('boss|'+code,'maps',()=>{p.boss[code]=value});
+    sync('chapter|chapter','expedition',()=>{p.chapter=Math.max(p.chapter,src.chapter)});
+    src.leaders.forEach((n,i)=>{
+      if(n!==null)sync('leader|'+i,'expedition',()=>{
+        p.leaders[i]=n;p.teams=Math.max(p.teams,i+1);
+      });
+    });
+    const returned=new Map(p.returns.map(x=>[x.team+'|'+x.at,x]));
+    for(const {team,at,id,great,stocks,item,qty} of src.returns){
+      if(at>now+300000||returned.has(team+'|'+at))continue;
+      returned.set(team+'|'+at,{team,at,id,great,stocks,item,qty});
+      p.seen.expedition=Math.max(p.seen.expedition||0,at);
+    }
+    p.returns=[...returned.values()].sort((a,b)=>b.at-a.at).slice(0,150);
     if(src.cores.every(v=>v!==null)&&src.cores.every((v,i)=>v===p.cores[i])&&src.coreDate)p.coreDate=src.coreDate;
     H.read(p);
     return {ships,gear,changes,tasks,at:Math.min(seen.ships,seen.gear),data};

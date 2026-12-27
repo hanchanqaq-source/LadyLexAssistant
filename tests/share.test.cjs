@@ -9,6 +9,20 @@ function decode(link){
   assert.ok(decodeURIComponent(tail[4]).includes('太太'))
   return JSON.parse(zlib.inflateRawSync(Buffer.from(tail[5],'base64url')))
 }
+test('daily construction preview and export match the exact same resource preset',()=>{
+  const s=Lex.create();s.selected=['build']
+  for(const [k,amounts] of Object.entries({low:[30,30,60,30],small:[120,30,120,30],medium:[400,30,500,201],large:[500,30,600,201],carrier:[500,30,600,300],missile:[301,130,301,200]})){
+    s.port.recipe=k
+    const ov=LadyShare.payload(s).t[0].ov
+    assert.equal(Lex.plan(s).items[0].recipe,k)
+    assert.deepEqual(GUIDE.recipes[k].cost,amounts)
+    assert.deepEqual(Harbor.materials.map(n=>Number(ov[n].c)),amounts)
+    assert.equal(ov.若无空位使用快速建造工具.v,false)
+    assert.equal(ov.使用批量建造十连.v,false)
+  }
+  s.port.recipe='__proto__'
+  assert.throws(()=>Lex.plan(s))
+})
 test('share transfers checked operations only, without credentials or a schedule',async()=>{
   const s=Lex.create()
   s.selected=['exercise','map','claim','repair']

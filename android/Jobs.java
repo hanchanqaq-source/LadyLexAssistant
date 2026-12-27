@@ -22,7 +22,18 @@ public final class Jobs {
             else base.put(k,diff.get(k));
         }
     }
+    static int sessionMinutes(JSONObject plan)throws Exception{
+        if(!plan.has("sessionMinutes"))return 45;
+        Object v=plan.get("sessionMinutes");
+        if(Integer.valueOf(45).equals(v)||Integer.valueOf(120).equals(v)||Integer.valueOf(240).equals(v)||Integer.valueOf(480).equals(v))return (Integer)v;
+        throw new IllegalArgumentException("本轮执行时限无效");
+    }
     static List<Job> compile(Context context,JSONObject plan)throws Exception{
+        if(plan.has("sessionMinutes")){
+            sessionMinutes(plan);
+            JSONObject normal=new JSONObject(plan.toString());normal.remove("sessionMinutes");
+            return compile(context,normal);
+        }
         if(plan.has("collect")){
             CollectionsStep.kinds(plan);
             JSONObject normal=new JSONObject(plan.toString());normal.remove("collect");

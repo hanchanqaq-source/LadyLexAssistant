@@ -32,6 +32,38 @@
   function bonuses(r){
     return r.values.map((v,i)=>v?tag(H.materials[i]+' '+v,'blue'):'').join('')+(r.bonus?tag(r.item+' 0～'+r.bonus,'gold'):'');
   }
+  function received(p){
+    const total=H.returnStats(p);
+    if(!total.count)return '';
+    const materials=total.stocks.map((n,i)=>H.materials[i]+' '+n).join(' · ');
+    const itemLine=Object.entries(total.items).map(([k,n])=>k+' × '+n).join(' · ');
+    return panel(title('实收记录',tag(total.count+' 趟 · 大成功 '+total.great+' 趟','green')),
+      '<p>'+esc(materials)+'</p><p>'+esc(itemLine||'未记录道具掉落')+'</p>'+
+      [...p.returns].sort((a,b)=>b.at-a.at).slice(0,8).map(r=>{
+        const at=new Date(L.clock(r.at).t).toISOString().slice(5,16).replace('T',' ');
+        return '<p class="muted">'+at+' · '+r.team+' 队 '+r.id+' · '+(r.great?'大成功':'成功')+' · '+esc(r.item?r.item+' × '+r.qty:'无道具')+'</p>';
+      }).join('')+'<small>仅统计已登记回报。少量样本无法推算稳定掉率。</small>');
+  }
+  function evidence(p,id){
+    const a=H.returnStats(p,id);
+    if(!a.count)return '';
+    return '<p>实收 '+a.count+' 趟 · '+esc(Object.entries(a.items).map(([k,n])=>k+' × '+n).join('、')||'未掉道具')+'</p>';
+  }
+  on('click','[data-route-focus]',el=>{
+    const fast=el.dataset.routeFocus==='快修',p=S.port;
+    p.resource=fast?'快修':'快建';p.interval=fast?30:60;
+    p.horizon=Math.max(p.interval,p.horizon);refresh();
+  });
+  action('supportTeams',()=>{
+    const p=S.port;
+    const rows=H.support(S,H.assign(p));
+    const intro=note('按当前推荐路线拟队。只用已登记的唯一上锁舰，避开已编入前四队、养成清单、占用和入浴中的舰船。请核对同名舰、在途远征和补给。');
+    const body=rows.map(r=>'<article class="assignment"><b>第 '+r.teamNumber+' 队 · '+esc(r.id+' '+r.name)+'</b><p>'+
+      esc(r.team||'不限舰种')+' · 旗舰 ≥ '+r.level+' 级</p><p>'+esc(r.members.join('、'))+'</p><small>'+esc(r.why)+'</small></article>').join('');
+    modal('远征配队建议',intro+body+note('首次派遣时按上面的顺序在游戏中选舰。本机保存的是路线，收发远征沿用游戏原队。'),
+      act('close','返回远征','','btn secondary')+act('copySupport','复制名单','ClipboardCopy','btn primary'));
+  });
+  action('copySupport',()=>UI.copy(H.support(S,H.assign(S.port)).map(r=>'第 '+r.teamNumber+' 队 '+r.id+' '+(r.members.join('、')||r.why)).join('\n')));
   function chosen(p,r){
     const index=r.teamNumber-5,unsure=p.leaders[index]===null||r.team&&!p.comps[index];
     return `<div class="assignment"><div class="row spread"><b>第 ${r.teamNumber} 队 · ${r.id}</b>${tag(unsure?'待核对':'条件匹配',unsure?'gold':'green')}</div>
@@ -50,7 +82,7 @@
       return `<article class="card ${active?'picked':''}"><div class="row spread"><b>${esc(r.id+' '+r.name)}</b>${tag(rate(p,r),'blue')}</div>
         <p>${duration(r.minutes)}${r.wait?' · 空等 '+duration(r.wait):''} · 旗舰 ≥ ${r.level} 级</p>
         <p>${esc(r.team||'不限舰种')} · 候选 ${teamList(p,r).join('、')} 队</p>
-        <div class="row gap wraprow">${bonuses(r)}</div>
+        <div class="row gap wraprow">${bonuses(r)}</div>${evidence(p,r.id)}
         ${p.notes[r.id]?'<p>'+esc(p.notes[r.id])+'</p>':''}
         <div class="row spread">${link('远征','百科条件')}${btn('data-route="'+r.id+'"',active?'调整安排':'选择与备注','Pencil','link')}</div></article>`;
     }).join('');
@@ -58,10 +90,13 @@
       `<div class="row wraprow gap">${tag('至第 '+p.chapter+' 章','blue')+tag(p.teams+' 支队伍')+tag('最长 '+duration(p.horizon))}</div>
       ${!p.seen.expedition?note('尚未核对解锁进度，先只显示第一章。请在「条件」里确认或识别。'):''}
       ${fieldset('route-resource',p.resource,H.resources,'优先补什么')}
+      <div class="row gap wraprow">${btn('data-route-focus="快修"','半小时收快修','Bath','btn secondary')}${btn('data-route-focus="快建"','每小时收快建','Hammer','btn secondary')}</div>
+      <p class="muted">1-2 作战演练有机会掉快修，1-4 反潜演练有机会掉快建。道具数量按资料上限估算。</p>
       <div class="row gap wraprow">${btn('data-manage="stocks"','核对资源','Layers','link')}${act('profile','识别港区','ScanLine','link')}</div>
       <p class="muted">${H.materials.map((m,i)=>m.slice(0,1)+' '+(p.stocks[i]??'—')).join(' · ')}</p>`)}
       ${panel(title('推荐组合',tag(best.length+' / '+p.teams+' 队')),best.map(r=>chosen(p,r)).join('')+(best.length?act('adoptRoutes','保存推荐组合','Check','btn primary full'):empty('放宽条件后再试'))+
-        (saved?'<p class="muted">已安排 '+esc(saved)+'</p>':'')+note('首次请在游戏里派出对应队伍。「收发远征」只按原路线续派，不会直接换线。'))}</aside>
+        (best.length?act('supportTeams','一键推荐舰船','Ship','btn secondary full'):'')+
+        (saved?'<p class="muted">已安排 '+esc(saved)+'</p>':'')+note('首次请在游戏里派出对应队伍。「收发远征」只按原路线续派，不会直接换线。'))}${received(p)}</aside>
       <div>${panel(title('可选路线',tag(rows.length+' / '+C.expeditions.length),hint),`<div class="cardgrid routes">${cards||empty('暂无匹配的远征，请调整队伍、时长或目标。')}</div>`)}</div></div>`;
   };
   on('change','#route-resource',el=>{S.port.resource=el.value;S.port.assigned=[];refresh()});

@@ -25,7 +25,7 @@ window.Lex = (function(C,G){
     const c=clock(now);
     if(id.startsWith('x_'))return '2026-christmas';
     if(id.startsWith('w_'))return c.week;
-    if(id.startsWith('slot')||id==='battle')return c.date;
+    if(id.startsWith('slot')||id==='battle'||id==='sign')return c.date;
     if(id==='disk')return c.monday;
     return c.day;
   }
@@ -170,7 +170,12 @@ window.Lex = (function(C,G){
   function plan(s){
     ensure(Array.isArray(s.selected)&&s.selected.length&&s.selected.every(k=>list.includes(k))&&uniq(s.selected).length===s.selected.length);
     const items=list.filter(k=>s.selected.includes(k)).map(kind=>{
-      validateConfig(kind,s.config[kind]);return {kind,...s.config[kind]};
+      validateConfig(kind,s.config[kind]);
+      if(kind==='build'){
+        ensure(typeof s.port.recipe==='string'&&own(G.recipes,s.port.recipe));
+        return {kind,...s.config[kind],recipe:s.port.recipe};
+      }
+      return {kind,...s.config[kind]};
     });
     return {items,exitGame:s.exitGame===true};
   }

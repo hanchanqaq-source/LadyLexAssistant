@@ -13,6 +13,7 @@ from maa.resource import Resource
 from maa.tasker import Tasker
 
 from . import device
+from .plan import SESSION_MINUTES
 from .plan import MRA
 
 
@@ -65,7 +66,10 @@ def grab():
 
 
 class Guard:
-    def __init__(self,check=device.require_game, send=device.shell, report=lambda s:None):
+    def __init__(self,check=device.require_game, send=device.shell, report=lambda s:None,session_minutes=45):
+        if type(session_minutes) is not int or session_minutes not in SESSION_MINUTES:
+            raise Abort('本轮执行时限无效')
+        self.session_minutes = session_minutes
         self.check = check
         self._send = send
         self.report = report
@@ -75,7 +79,7 @@ class Guard:
         self.inputs = 0
         self.fast_budget = 0
         self.started = time.monotonic()
-        self.deadline = self.started+45*60
+        self.deadline = self.started+session_minutes*60
 
     def abort(self,reason):
         self.active = False
@@ -84,7 +88,7 @@ class Guard:
 
     def ensure(self):
         if time.monotonic() > self.deadline:
-            self.abort('已达到本轮 45 分钟保护时限')
+            self.abort(f'已达到本轮 {self.session_minutes} 分钟保护时限')
         if self.error:
             raise Abort(self.error)
 
@@ -276,10 +280,10 @@ def check_rotation(rotation,guard,report,clock=time.time,pause=time.sleep):
         return
     now=int(clock()*1000)
     start,end=rotation['startAt'],rotation['until']
-    if start>now+900000 or end<=now or end>now+86400000:
+    if start>now+(guard.session_minutes-30)*60000 or start>=end or end<=now or end>now+86400000:
         raise Abort('活动已结束或等待时间超出范围')
     if start>now:
-        report('info','等待短休整结束，保持游戏前台，随后重新检查母港')
+        report('info','等待休整结束，保持游戏前台，随后重新检查母港')
     while start>now:
         guard.ensure()
         guard.check()
@@ -289,8 +293,8 @@ def check_rotation(rotation,guard,report,clock=time.time,pause=time.sleep):
         raise Abort('已过活动截止时间，本轮不再出征')
 
 
-def execute(jobs,report,exit_game=False,fast_budget=0,rotation=None,collect_items=()):
-    guard=Guard(report=lambda node:report('node',node))
+def execute(jobs,report,exit_game=False,fast_budget=0,rotation=None,collect_items=(),session_minutes=45):
+    guard=Guard(report=lambda node:report('node',node),session_minutes=session_minutes)
     if type(fast_budget) is not int or not 0<=fast_budget<=12:
         raise Abort('快修上限无效')
     guard.fast_budget=fast_budget

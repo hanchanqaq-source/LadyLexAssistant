@@ -9,7 +9,10 @@
       case 'expedition':return '收取已完成的远征，按原配置续派';
       case 'exercise':return G.slots[L.clock().slot]+'场 · '+n+' · 不刷新';
       case 'battle':return a.core+'核心 · '+(a.hard?'困难':'普通')+' · '+a.count+' 次';
-      case 'build':return '30 / 30 / 60 / 30 · '+a.count+' 次';
+      case 'build':{
+        const r=G.recipes[a.recipe||S.port.recipe];
+        return r.label+' · '+r.cost.join(' / ')+' · '+a.count+' 次';
+      }
       case 'map':return a.code+' · '+n+' · '+a.nodes+' 战斗节点 · '+a.count+' 次';
       case 'decisive':return a.stage+' '+G.stages[+a.stage[1]-1]+' · '+a.count+' 次'+(a.kearsarge?' · 奇尔沙治':'');
       case 'repair':return '空闲船坞全部入浴 · '+(S.port.repairs.length?'已登记 '+S.port.repairs.length+' 艘':'自然恢复优先');
@@ -96,23 +99,57 @@
     if(k==='map')fields+=field('常规海域',select('op-code',C.maps.filter(m=>!m.code.startsWith('10-')).map(m=>[m.code,m.code+' '+m.name]),a.code,'海域'),'span2');
     if(k==='battle')fields+=field('战役与核心',select('op-core',Object.entries(G.cores).map(([k,n])=>[k,k+' · '+n]),a.core,'战役核心'),'span2');
     if(k==='decisive')fields+=field('重打关卡',select('op-stage',[4,5,6].map(n=>['E'+n,'E'+n+' · '+G.stages[n-1]]),a.stage,'关卡'),'span2');
-    if(a.fleet)fields+=field('出战编队',select('op-fleet',[1,2,3,4].map(n=>[n,'第 '+n+' 编队']),a.fleet,'编队'));
+    if(a.fleet)fields+=field('出战编队',select('op-fleet',[1,2,3,4].map(n=>[n,'第 '+n+' 编队 · '+(S.fleets[n-1].some(x=>x.ship)?Fitting.origins[S.port.fleetSource[n-1]]:'无草案')]),a.fleet,'编队'));
     if(a.formation)fields+=field('阵型',select('op-formation',G.formations,a.formation,'阵型'));
     if(a.nodes)fields+=field('战斗节点数',select('op-nodes',[1,2,3,4,5,6],a.nodes,'战斗节点数'));
+    if(k==='build')fields+=field('每日一建 · 选择目标',select('op-recipe',Object.entries(G.recipes).map(([k,v])=>[k,v.label]),S.port.recipe,'建造公式'),'span2');
     if(a.count)fields+=field('重复次数 · 最多 '+L.maxCount[k],num('op-count',a.count,L.maxCount[k],1,'次数'));
     if('hard' in a)fields+=check('id="op-hard"',a.hard,'困难难度','span2');
     if('detour' in a)fields+=check('id="op-detour"',a.detour,'末节点前优先迂回，失败不重开','span2');
     if('kearsarge' in a)fields+=check('id="op-kearsarge"',a.kearsarge,'使用奇尔沙治','span2');
-    if(k==='build')fields+=check('id="op-repeat"',S.port.repeatBuild,'日常建造已完成也要追加本轮建造','span2');
+    if(k==='build')fields+='<div id="op-cost" class="span2">'+buildCost(S.port.recipe,a.count)+'</div>'+
+      check('id="op-repeat"',S.port.repeatBuild,'今天已建造也要追加这一轮','span2');
     if(k==='battle')fields+=act('coreSettings','按库存选核心','SlidersHorizontal','btn secondary span2');
     if(k==='decisive')fields+=btn('data-manage="repair"','快修上限 · 本轮最多 '+DayPlan.budget(S)+' 次','Bath','btn secondary span2');
-    if(k==='exercise')fields+=note('好友演习与常规演习分别计数，可在日常里一并跟踪。好友对战需自行发起。');
+    if(k==='exercise'){
+      fields+=field('按当前对手看建议',select('op-enemy',Object.entries(Fitting.opponents),'mixed','对手舰种'),'span2')+
+        '<div id="op-team-note" class="span2">'+exerciseNote(a.fleet,'mixed')+'</div>'+
+        '<div class="span2">'+note('本轮使用保存的同一队号和阵型。换队请先核对游戏中的实际队员。好友对战另计，需自行发起。')+'</div>';
+    }
     modal(name+'设置',`<div class="callout">${badge(icon,color[k])}<p>${esc(about)}</p></div>${fields?'<div class="formgrid">'+fields+'</div>':''}
       ${k==='map'?note('节点数只计算可能进入战斗的节点。1 表示只打第一战，带路、船型和练度须在游戏中确认。'):''}
       ${k==='decisive'?note('决战有独立的修理、招募和出战规则。初次通关请手动进行。','TriangleAlert','warm'):''}`,
       act('close','取消','','btn secondary')+act('saveConfig','保存并勾选','Check','btn primary'));
   }
   UI.config=config;
+  function exerciseNote(team,enemy){
+    const {teams,best}=Fitting.exercise(S,enemy),r=teams[team-1];
+    const head='第 '+team+' 队 · '+r.role+' · '+(r.names.length?r.source:'无草案');
+    return '<div class="assignment"><b>'+esc(head)+'</b><p>'+esc(r.names.join('、')||'先在舰队编成登记游戏内队员')+'</p>'+
+      (!r.ready?'<small>'+esc(r.why)+'</small>':'')+
+      (best?'<p>推荐第 '+best.team+' 队 · '+esc(best.formation+' · '+best.source)+'</p><small>'+esc(best.why)+'</small>'+
+        '<div class="row gap wraprow tail">'+act('useExercise','套用队号和阵型','Check','btn secondary')+'</div>':note('现有记录不足，暂不推荐换队。'))+
+      navButton('fleet','lineup','查看编队或创建养成队','Ship','link')+'</div>';
+  }
+  on('change','#op-enemy,#op-fleet',()=>{
+    if($('op-team-note'))$('op-team-note').innerHTML=exerciseNote(+val('op-fleet'),val('op-enemy'));
+  });
+  action('useExercise',()=>{
+    const {best}=Fitting.exercise(S,val('op-enemy'));
+    if(!best)return toast('没有可用建议，请核对港区档案');
+    $('op-fleet').value=String(best.team);$('op-formation').value=best.formation;
+    $('op-team-note').innerHTML=exerciseNote(best.team,val('op-enemy'));
+    toast('已填入建议，核对后再保存');
+  });
+  function buildCost(key,n){
+    const r=G.recipes[key],stock=S.port.items['建造图纸'];
+    if(!r||!Number.isInteger(n)||n<1||n>L.maxCount.build)return note('请核对公式和次数');
+    const labels=['油','弹','钢','铝'];
+    return note('每次 '+r.cost.join(' / ')+'（油、弹、钢、铝）。本轮共需 '+r.cost.map((v,i)=>labels[i]+' '+v*n).join('、')+' 和蓝图 '+n+' 张。'+
+      (stock===undefined?'蓝图库存未识别。':'上次盘点有 '+stock+' 张。')+'建造结果随机，目标舰种不保证出现。');
+  }
+  on('change','#op-recipe',()=>{$('op-cost').innerHTML=buildCost(val('op-recipe'),Number(val('op-count')))});
+  on('input','#op-count',()=>{if(V.edit==='build'&&$('op-cost'))$('op-cost').innerHTML=buildCost(val('op-recipe'),Number(val('op-count')))});
   on('click','[data-edit]',b=>config(b.dataset.edit,b.dataset.from));
   action('saveConfig',()=>{
     const k=V.edit,a={};
@@ -122,7 +159,10 @@
     }
     if(k==='battle'&&a.core!==S.config.battle.core)S.port.mode='manual';
     L.validateConfig(k,a);S.config[k]=a;
-    if(k==='build')S.port.repeatBuild=$('op-repeat').checked;
+    if(k==='build'){
+      const key=val('op-recipe');if(!L.own(G.recipes,key))throw Error('请重新选择建造公式');
+      S.port.recipe=key;S.port.repeatBuild=$('op-repeat').checked;
+    }
     if(!S.selected.includes(k))S.selected.push(k);
     if(k==='map')V.code=a.code;
     close();refresh();toast('已勾选'+G.operations[k][0]);

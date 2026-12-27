@@ -6,6 +6,21 @@ const R=PortReader,H=Harbor,L=Lex
 const time=Date.parse('2026-12-27T17:00:00+08:00')
 const frame=(...rows)=>({width:1280,height:720,lines:rows.map(([text,x=10,y=0,w=100,score=.98])=>({text,box:[x,y,w,30],score}))})
 const review=(s,x)=>R.merge(s,R.read(x).filter(row=>row.checked),time)
+test('map browser reads clear flags and chapter locks without recording the lock requirement as cleared',()=>{
+  const tabs=[['出征',220,14],['演习',360,14],['远征',540,14],['战役',720,14],['决战',890,14]]
+  const open=frame(...tabs,['7-1/比斯开湾',970,130,135],['已通关',1076,181],['显示',1130,607])
+  const locked=frame(...tabs,['8-1/百慕大中心海域',940,123,210],['通关7-5百慕大三角防波堤',630,350,280])
+  const s=review(L.create(),[open,locked])
+  assert.deepEqual(s.cleared,['7-1'])
+  assert.equal(s.port.mapLocks['8-1'],'7-5')
+  assert.equal(s.port.currentMap,'')
+  const circle=frame(...tabs,['1-5/乌兰托附近水域',939,123,210],['已通关',1076,181])
+  assert.deepEqual(review(s,circle).cleared,['7-1','1-5'])
+  for(const bad of [frame(...tabs,['7-1/错误名称',970,130],['已通关',1076,181]),
+    frame(...tabs,['7-1/比斯开湾',970,130],['已通关',600,440]),frame(['7-1/比斯开湾',970,130],['已通关',1076,181])]){
+    assert.deepEqual(R.read(bad).filter(x=>x.kind==='clear'||x.kind==='current'),[])
+  }
+})
 test('quest cards use a unique title, goal and percentage on the same row, including duplicate pages',()=>{
   const pg=frame(['常规[远征]',329,95],['任务目标：完成3次远征',330,151,260],['任务完成度：',984,111],['66％',1100,107,48],
     ['食材全帯走',330,276],['任务目标:进行25次远征',330,334,290],['任务完成度:',985,289],['12%',1090,287,56],
@@ -32,6 +47,63 @@ test('completed quest has an individual reward button in place of a percentage, 
  assert.deepEqual(tasks([['领取奖励',1054,204]]),[['d_expedition',3],['d_great',1]])
  assert.deepEqual(tasks([]),[['d_great',1]])
  assert.deepEqual(tasks([['领取奖励',1054,384]]),[])
+})
+test('sortie chains record only the progress reported for each individual card',()=>{
+ const pg=frame(['击破敌军主力',330,95],['任务目标:舰队出征，击破任意关卡最终节点敌军舰队',330,151,465],['领取奖励',1055,201],
+   ['击退敌军舰队10次',330,274],['任务目标:舰队出征,获得10次战斗胜利',330,334,420],['任务完成度:',985,289],['10%',1090,287,56],
+   ['舰队休整',330,457],['任务目标:进行5次修理',330,511,212],['任务完成度:0%',982,463,178])
+ const second=frame(['舰队补给',330,95],['任务目标:进行10次补给',330,151,212],['任务完成度:',985,109],['60%',1090,110,56])
+ const data=review(L.create(),[pg,second])
+ assert.deepEqual(['d_boss','d_wins','d_repair','d_supply'].map(id=>L.get(data,id,time)),[1,1,0,6])
+ assert.equal(L.questState(data,'d_repair',time).known,true)
+ assert.equal(L.questState(data,'d_first',time).known,false)
+})
+test('a random core quest needs matching title, target, quantity and a single core reward',()=>{
+ const card=[['[出征]作战：航空母舰',330,95],['任务目标:舰队出征，击沉5艘敌军舰队中的航空母舰',330,151,429],
+   ['任务完成度：',985,105],['40%',1098,107],['奖励',125,201],['1',260,203,11]]
+ const s=review(L.create(),frame(...card))
+ assert.equal(L.task(s,'d_enemy0',time).enemy,'航母')
+ assert.equal(L.get(s,'d_enemy0',time),2)
+ const conflicts=L.create()
+ L.chooseEnemy(conflicts,'d_enemy0','驱逐',time)
+ assert.equal(R.audit(conflicts,frame(...card),time).rows.find(x=>x.key==='d_enemy0').checked,false)
+ for(const bad of [card.slice(0,4),card.concat([['50',367,205]]),[card[0],['任务目标:舰队出征，击沉10艘敌军舰队中的驱逐舰',330,151,430],...card.slice(2)]]){
+   assert.equal(R.read(frame(...bad)).some(x=>x.key==='d_enemy0'),false)
+ }
+})
+test('historical battle page identifies all five ordered balances, ignoring rewards and the reset button',()=>{
+ const base=[...['出征','演习','远征','战役','决战'].map((v,i)=>[v,198+166*i,11]),
+    ['困难难度',958,90],['重置',1152,92],['2/500',1122,14],['10',260,173],['20%+6%',350,521],
+    ...H.cores.map((v,i)=>[v+'改造核心',123+245*i,538])]
+ const strip=[115,75,119,91,67].map((v,i)=>[String(v),150+150*i,92,48])
+ const get=rows=>R.read(frame(...rows)).filter(r=>r.kind==='core'&&r.checked).map(r=>r.data)
+ assert.deepEqual(get(base.concat(strip)),[115,75,119,91,67])
+ for(const rows of [base.concat(strip.slice(1)),base.concat(strip,[['19',753,92]]),base.slice(0,-1).concat(strip),base.concat(strip,[['确认',637,493]])]){
+   assert.deepEqual(get(rows),[])
+ }
+})
+test('core list pairs the far right owned quantity, never the resource bar or a neighbouring row',()=>{
+ const head=[['核心列表',92,33],['91250',366,98],['分解',1052,225]]
+ const a=[['航母改造核心',255,153,146],['拥有：82',1017,161,112]]
+ const b=[['巡洋改造核心',255,308,146],['拥有：63',1017,316,112]]
+ const c=[['潜艇改造核心',255,463,146],['拥有：101',1017,470,112]]
+ const read=(...rows)=>R.read(frame(...head,...rows)).filter(r=>r.kind==='core').map(r=>[r.key,r.data,r.checked])
+ assert.deepEqual(read(...a,...b,...c),[[3,82,true],[1,63,true],[4,101,true]])
+ assert.deepEqual(read(a[0],...b),[[1,63,true]])
+ assert.deepEqual(read(...a,['拥有：56',1030,152]),[])
+ assert.deepEqual(read(...a,['确认',702,494]),[])
+ assert.deepEqual(read(a[0],b[1]),[])
+ assert.deepEqual(read(...a,['分解数量',550,222]),[])
+})
+test('bath supply bar reads the tool count separately from fuel, steel and the quick switch',()=>{
+ const pg=[['选择受损舰船',53,48,203],['32691',108,105,61],['40000',245,105,61],['134',357,105,60],['快速修理',486,105,90],
+   ['0',609,108,16],['全部入浴',815,102],['全部修理',1021,104]]
+ const s=review(L.create(),frame(...pg))
+ assert.equal(s.port.fast,134)
+ assert.deepEqual(s.port.stocks,[32691,null,40000,null])
+ for(const bad of [pg.slice(0,-1),pg.filter((_,i)=>i!==3),pg.concat([['4',394,104,14]]),pg.concat([['确认',585,439]])]){
+   assert.equal(R.read(frame(...bad)).some(x=>x.key==='快修'),false)
+ }
 })
 test('mother port production panel uses four real balances, ignoring capacity, K abbreviations and hourly income',()=>{
   const page=frame(['资源产量',617,57,94],['100K',740,13,70],

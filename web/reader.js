@@ -29,19 +29,88 @@ window.PortReader=(function(C,G,L,H){
   // a reward quantity or a "前往" button, even on a familiar task.
   const questCards=[
     ['击退敌军舰队','舰队出征,获得一次胜利','d_first'],
+    ['击破敌军主力','舰队出征,击破任意关卡最终节点敌军舰队','d_boss'],
+    ['击退敌军舰队10次','舰队出征,获得10次战斗胜利','d_wins'],
+    ['舰队补给','进行10次补给','d_supply'],['舰队休整','进行5次修理','d_repair'],
+    ['[开发]新装备','进行3次装备开发','d_develop'],['[建造]新船只','进行1次船只建造','d_build'],
+    ['[强化]船只','进行5次船只强化','d_enhance'],
     ['常规[演习]','获得1次舰队演习胜利','d_exercise'],
+    ['胜利的滋味','获得3次舰队演习胜利','d_exercise2'],
     ['常规[远征]','完成3次远征','d_expedition'],
     ['[远征]大成功!','获得3次远征大成功','d_great'],
     ['食堂开饭','在生活区的食堂制作1次料理','d_cook'],
     ['大获全胜','舰队出征,获得20场战斗胜利(任意关卡)','w_wins'],
+    ['打击敌军','舰队出征,在战斗中击沉60艘敌军任意船只(任意关卡)','w_sinks'],
+    ['补充舰队装备','进行7次装备开发','w_develop'],['补充舰队船只','进行7次船只建造','w_build'],
+    ['[强化]舰队','进行30次船只强化','w_enhance'],['港区食神','在生活区的食堂制作5次料理','w_cook'],
     ['大规模远征作战','进行50次远征','w_expedition'],
+    ['大规模[演习]','进行20次舰队演习','w_exercise'],
     ['让港区更热闹','进行12次建造','x_build'],
     ['食材全带走','进行25次远征','x_expedition'],
     ['享用盛宴','进行12次料理','x_cook'],
-    ['餐后运动','舰队出征,击沉25艘敌军舰队中的战列舰','x_bb']
+    ['餐后运动','舰队出征,击沉25艘敌军舰队中的战列舰','x_bb'],
+    ...Object.entries({驱逐:'驱逐舰',轻巡:'轻巡洋舰',重巡:'重巡洋舰',战列:'战列舰',战巡:'战列巡洋舰',
+      航母:'航空母舰',轻母:'轻型航空母舰',潜艇:'潜水艇'}).map(([key,name])=>[
+      '[出征]作战:'+name,'舰队出征,击沉'+G.targets[key]+'艘敌军舰队中的'+(key==='轻母'?'轻航空母舰':name),'d_enemy0',key])
   ];
+  function readBattleStock(rows,k,emit){
+    if(!['出征','演习','远征','战役','决战'].every(tab=>rows.some(r=>r.text===tab&&r.y<76*k)))return false;
+    const difficulty=rows.find(r=>/^(?:普通|困难)难度$/.test(r.text)&&r.x>876*k&&r.y<150*k);
+    const reset=rows.find(r=>r.text==='重置'&&r.x>1050*k&&r.y<150*k);
+    if(!difficulty||!reset)return false;
+    if(rows.some(r=>/确认|取消|支付|是否|购买|钻石|确定/.test(r.text)))return true;
+    const labels=H.cores.map((key,i)=>rows.find(r=>r.text===key+'改造核心'&&Math.abs(r.x/k-123-i*245)<54&&Math.abs(r.y/k-556)<48));
+    const values=rows.filter(r=>Math.abs(r.y-difficulty.y)<22*k&&r.x>108*k&&r.x<854*k&&/^\d{1,6}$/.test(r.text)).sort((a,b)=>a.x-b.x);
+    if(labels.some(r=>!r)||values.length!==5||values.some((v,i)=>Math.abs(v.x/k-150-i*150)>42))return true;
+    values.forEach((r,i)=>emit('cores','core',i,+r.text,H.cores[i]+'核心',+r.text,
+      Math.min(r.score,labels[i].score,difficulty.score,reset.score),'战役 · 顶部库存'));
+    return true;
+  }
+  function readCoreList(rows,k,emit){
+    const title=rows.find(r=>r.text==='核心列表'&&r.y<92*k&&r.x<240*k);
+    if(!title)return false;
+    if(rows.some(r=>/确认|确定|分解数量|选择数量|取消|是否|钻石/.test(r.text)))return true;
+    const labels=rows.filter(r=>r.x>218*k&&r.x<319*k&&r.y>139*k&&/^(驱逐|巡洋|战列|航母|潜艇)改造核心$/.test(r.text));
+    for(const label of labels){
+      const values=rows.filter(r=>Math.abs(r.y-label.y)<21*k&&r.x>921*k&&r.x<1120*k&&/^拥有:?\d{1,6}$/.test(r.text));
+      if(values.length!==1||labels.some(r=>r!==label&&Math.abs(r.y-values[0].y)<21*k))continue;
+      const value=values[0],key=label.text.slice(0,2);
+      const n=Number(value.text.match(/\d+$/)[0]);
+      emit('cores','core',H.cores.indexOf(key),n,key+'核心',n,Math.min(title.score,label.score,value.score),'核心列表 · 同一行的拥有数量');
+    }
+    return true;
+  }
+  function readBath(rows,k,emit){
+    if(rows.some(r=>/^(?:确认|取消|购买|是否使用)/.test(r.text)))return;
+    const anchors=[['选择受损舰船',52,68],['快速修理',484,120],['全部入浴',817,120],['全部修理',1020,120]]
+      .map(([label,x,y])=>rows.find(r=>r.text===label&&Math.abs(r.x/k-x)<49&&Math.abs(r.y/k-y)<20));
+    if(anchors.some(r=>!r))return;
+    const values=rows.filter(r=>r.x>78*k&&r.x<458*k&&Math.abs(r.y-anchors[1].y)<12*k&&/^\d{1,7}$/.test(r.text)).sort((a,b)=>a.x-b.x);
+    if(values.length!==3||values.some((r,i)=>Math.abs(r.x/k-[107,246,359][i])>32))return;
+    const score=Math.min(...anchors.map(r=>r.score));
+    for(const [i,num] of values.entries()){
+      const key=[0,2,'快修'][i];
+      emit('stocks',i===2?'item':'stock',key,+num.text,i===2?'快修':H.materials[key],+num.text,Math.min(num.score,score),'浴场 · 选择受损舰船');
+    }
+  }
+  function readMapBrowser(rows,k,emit){
+    if(!['出征','演习','远征','战役','决战'].every(t=>rows.some(r=>r.y<76*k&&r.text===t)))return;
+    const titles=rows.filter(r=>r.x>775*k&&r.y>88*k&&r.y<175*k&&/^(?:10|[1-9])-[1-6]\//.test(r.text));
+    if(titles.length!==1)return;
+    const title=titles[0],[key,name]=title.text.split('/');
+    if(!L.mapBy(key)||(simple(L.mapBy(key).name)!==name&&!(key==='1-5'&&name==='乌兰托附近水域')))return;
+    const done=rows.find(r=>r.text==='已通关'&&r.x>948*k&&r.y>title.y&&r.y<title.y+97*k);
+    const lock=rows.find(r=>r.x>430*k&&r.x<825*k&&r.y>245*k&&r.y<446*k&&/^通关(?:10|[1-9])-[1-6]/.test(r.text));
+    if(lock){
+      const required=C.maps.find(m=>'通关'+m.code+simple(m.name)===lock.text);
+      if(!done&&required&&C.maps.indexOf(required)<C.maps.findIndex(m=>m.code===key))
+        emit('maps','mapLock',key,required.code,key+' '+name,'未开放，需通关 '+required.code,Math.min(title.score,lock.score));
+      return;
+    }
+    if(done)emit('maps','clear',key,true,key+' '+name,'已通关',Math.min(title.score,done.score));
+  }
   function readQuestCards(rows,k,emit){
-    for(const [title,goal,key] of questCards){
+    for(const [title,goal,key,enemy] of questCards){
       const labels=rows.filter(r=>r.x>240*k&&r.x<500*k&&r.text.replace('帯','带')===title);
       if(labels.length!==1)continue;
       const label=labels[0];
@@ -49,24 +118,34 @@ window.PortReader=(function(C,G,L,H){
       const bars=rows.filter(r=>r.x>870*k&&r.x<1110*k&&Math.abs(r.y-label.y)<34*k&&/^任务完成度:?(?:\d{1,3}%)?$/.test(r.text));
       const rewards=rows.filter(r=>r.text==='领取奖励'&&r.x>945*k&&r.x<1150*k&&Math.abs(r.y-label.y-106*k)<26*k);
       if(objectives.length!==1||bars.length+rewards.length!==1)continue;
-      const q=tasks.find(t=>t.id===key);
+      const max=enemy?G.targets[enemy]:tasks.find(t=>t.id===key).max;
+      const evidence=[label.score,objectives[0].score];
+      if(enemy){
+        // The two resource quests can have the same title as the core quest.
+        const rewardsLine=rows.filter(r=>Math.abs((r.y-label.y)/k-110)<20&&r.x<883*k);
+        const reward=rewardsLine.find(r=>r.text==='奖励'&&r.x>85*k&&r.x<182*k);
+        const amounts=rewardsLine.filter(r=>r.x>209*k&&/\d/.test(r.text));
+        if(!reward||amounts.length!==1||amounts[0].text!=='1'||Math.abs(amounts[0].x/k-260)>24)continue;
+        evidence.push(reward.score,amounts[0].score);
+      }
+      const result=n=>enemy?{enemy,n}:n;
       if(rewards.length){
-        emit(key.startsWith('x_')?'events':'daily','task',key,q.max,title,'已完成，奖励可领',
-          Math.min(label.score,objectives[0].score,rewards[0].score),'该任务旁有单独的领取按钮');
+        emit(key.startsWith('x_')?'events':'daily','task',key,result(max),title,'已完成，奖励可领',
+          Math.min(...evidence,rewards[0].score),'该任务旁有单独的领取按钮');
         continue;
       }
       const bar=bars[0],numbers=rows.filter(r=>r.x>bar.x&&r.x<bar.x+245*k&&Math.abs(r.y-bar.y)<20*k&&/^\d{1,3}%$/.test(r.text));
       if(bar.text.endsWith('%'))numbers.push(bar);
       if(numbers.length!==1)continue;
       const pct=Number(numbers[0].text.match(/(\d+)%/)[1]);
-      const possible=Array.from({length:q.max+1},(_,i)=>i).filter(i=>{
-        const value=i*100/q.max;
+      const possible=Array.from({length:max+1},(_,i)=>i).filter(i=>{
+        const value=i*100/max;
         return Math.floor(value)===pct||Math.round(value)===pct;
       });
       if(possible.length!==1)continue;
       const count=possible[0];
-      emit(key.startsWith('x_')?'events':'daily','task',key,count,title,count+' / '+q.max,
-        Math.min(label.score,objectives[0].score,bar.score,numbers[0].score),'游戏任务完成度 '+pct+'%');
+      emit(key.startsWith('x_')?'events':'daily','task',key,result(count),title,count+' / '+max,
+        Math.min(...evidence,bar.score,numbers[0].score),'游戏任务完成度 '+pct+'%');
     }
   }
   const clean=v=>simple(v).replace(/^[:：]+|[。:：]+$/g,'').replace(/(\d),(?=\d{3}(?:\D|$))/g,'$1');
@@ -89,6 +168,7 @@ window.PortReader=(function(C,G,L,H){
     if(batches.length>32)throw Error('一次最多核对 32 页');
     for(const [index,page] of batches.entries()){
       const rows=frames(page),scale=(page.width||1280)/1280;
+      const bathPanel=rows.some(r=>r.text==='选择受损舰船'||r.text==='全部入浴');
       const abbreviated=rows.some(v=>(v.y<page.height*.115||/燃油|燃料|弹药|钢材|铝材/.test(v.text))&&/\d(?:\.\d+)?[KM]$/i.test(v.text));
       const hullHits=[],paired=new Set();
       const text=rows.map(x=>x.text).join('\n');
@@ -204,8 +284,15 @@ window.PortReader=(function(C,G,L,H){
         }
         return false;
       }
-      if(typeof page!=='string')readQuestCards(rows,scale,emit);
+      if(typeof page!=='string'){
+        if(readCoreList(rows,scale,emit)||readBattleStock(rows,scale,emit))continue;
+        readQuestCards(rows,scale,emit);
+        readBath(rows,scale,emit);
+        readMapBrowser(rows,scale,emit);
+      }
       for(const row of rows){
+        // The toggle to the right of 快速修理 is sometimes recognized as a zero.
+        if(bathPanel&&/^快速修理(?:工具)?\d*$/.test(row.text))continue;
         if(parse(row.text,row.score)||/^[\d,×:]+$/.test(row.text))continue;
         const group=rows.filter(x=>x!==row&&x.x>=row.x+row.w-4*scale&&Math.abs(row.y-x.y)<=Math.min(row.h,x.h)*.53)
           .sort((a,b)=>a.x-b.x);
@@ -304,7 +391,13 @@ window.PortReader=(function(C,G,L,H){
         case 'stage':last=p.stage;break;
         case 'disks':last=p.disks;break;
         case 'current':last=p.currentMap;break;
-        case 'task':last=L.get(s,key,now)||null;guard=true;break;
+        case 'task':{
+          const prior=L.task(s,key,now).enemy;
+          if(data?.enemy&&prior&&prior!==data.enemy){
+            row.checked=false;row.hint='已选'+prior+'，目标不同，请核对任务奖励';
+          }
+          next=data?.n??data;last=L.get(s,key,now)||null;guard=true;break;
+        }
         case 'ship':{
           // Only a unique, explicitly locked main ship is a stable identity.
           const main=p.ships.filter(x=>x.name===data.name&&x.lock==='main');
@@ -352,10 +445,16 @@ window.PortReader=(function(C,G,L,H){
         case 'current':p.currentMap=d;break;
         case 'boss':p.boss[key]=d;break;
         case 'suppress':if(!p.suppressed.includes(key))p.suppressed.push(key);break;
-        case 'clear':if(!v.cleared.includes(key))v.cleared.push(key);break;
+        case 'mapLock':if(!v.cleared.includes(key)&&!v.cleared.includes(d))p.mapLocks[key]=d;break;
+        case 'clear':
+          if(!v.cleared.includes(key))v.cleared.push(key);
+          for(const [k,parent] of Object.entries(p.mapLocks))if(k===key||parent===key)delete p.mapLocks[k];
+          break;
         case 'limit':p.limits[key]=d;break;
         case 'check':H.mark(v,key,d,now);break;
-        case 'task':L.set(v,key,d,now);break;
+        case 'task':
+          if(d?.enemy)L.chooseEnemy(v,key,d.enemy,now);
+          L.set(v,key,d?.n??d,now);break;
         case 'special':{
           const i=v.missionNotes.findIndex(x=>x.title===d.title&&(!d.end||x.end===d.end));
           if(i>=0)v.missionNotes[i]={...d,end:d.end||v.missionNotes[i].end};

@@ -17,6 +17,19 @@ if MAA:
 
 @unittest.skipUnless(MAA, 'Use embedded Python to test the native engine')
 class EngineTest(unittest.TestCase):
+    def test_extended_wait_is_bounded_by_session_and_event(self):
+        from lady.engine import check_rotation
+        g=Guard(check=lambda:None,session_minutes=120)
+        self.assertAlmostEqual(g.deadline-g.started,7200)
+        with self.assertRaises(Abort):Guard(session_minutes=800)
+        now=[100]
+        def tick(seconds):now[0]+=seconds
+        check_rotation(dict(startAt=3700000,until=6000000),g,lambda *x:None,lambda:now[0],tick)
+        self.assertEqual(now[0],3700)
+        for start,end in [(5800000,6000000),(2500000,1500000)]:
+            with self.assertRaises(Abort):
+                check_rotation(dict(startAt=start,until=end),g,lambda *x:None,lambda:100,tick)
+
     def test_rotation_wait_rechecks_foreground_and_deadline(self):
         from lady.engine import check_rotation
         now=[10]

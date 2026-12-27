@@ -43,7 +43,7 @@ window.Sortie=(function(C,G,L,H){
     if(locks.some(list=>list[0].busy))return {team,why:'主力占用'};
     const timers=H.baths(s.port,now).filter(x=>names.includes(x.name)&&x.remaining>0);
     const startAt=Math.max(0,...timers.map(x=>x.at+x.minutes*60000));
-    if(timers.some(x=>x.scrub!=='actual')||startAt>now+900000)return {team,why:'仍需休整'};
+    if(timers.some(x=>x.scrub!=='actual')||startAt>now+(s.port.sessionMinutes-30)*60000)return {team,why:'仍需休整'};
     return {team,names,startAt,why:startAt?'休整约 '+Math.ceil((startAt-now)/60000)+' 分钟':'待确认游戏中状态'};
   }
   function rotation(s,cfg,now=Date.now()){
@@ -66,7 +66,9 @@ window.Sortie=(function(C,G,L,H){
     const fleets=ready.map(x=>x.team);
     const map={code,nodes,count,formation,detour,fleet:fleets[0]};
     L.validateConfig('map',map);
-    return {items:[{kind:'map',...map}],rotation:{fleets,startAt,until},exitGame:false};
+    const plan={items:[{kind:'map',...map}],rotation:{fleets,startAt,until},exitGame:false};
+    if(s.port.sessionMinutes!==45)plan.sessionMinutes=s.port.sessionMinutes;
+    return plan;
   }
   return {eligible,front,rank,today,readiness,windowEnd,rotation};
 })(window.CATALOG,window.GUIDE,window.Lex,window.Harbor);

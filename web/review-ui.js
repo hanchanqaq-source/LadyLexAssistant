@@ -34,7 +34,7 @@
   function refreshRows(){
     const ship=V.reviewView==='ships',filter=$('review-filter').value,q=$('review-query').value;
     const rows=ship?D.hulls(S):D.equipment(S);
-    const tests={protect:v=>v.protect&&v.lock!=='locked',shop:v=>v.shop,excess:v=>v.excess>0,
+    const tests={protect:v=>v.protect&&v.lock!=='locked',shop:v=>v.shop,excess:v=>v.excess>0,gold:v=>v.goldReview>0,
       locked:v=>v.lock==='locked',unknown:v=>v.lock==='unknown',train:v=>v.key==='train',
       torpedo:v=>v.key==='train'&&v.priority};
     const filtered=rows.filter(v=>(!q||L.matching([v.name,v.canonical,...(v.reward||[]),...(v.start||[]),v.priority].join(' '),q))&&
@@ -51,9 +51,9 @@
     V.reviewView=view;V.reviewLimit=24;
     const candidates=ship?rows.filter(x=>x.key==='train'&&x.priority==='彩鱼雷'&&!x.ship.trainCopy&&x.ship.refit==='no'&&UI.C.refits[x.canonical]):[];
     const list=ship?[['all','全部舰船'],['torpedo','金 / 彩鱼雷'],...Object.entries(labels).map(([k,v])=>[k,v+' · '+counts(rows,k)])]:
-      [['all','全部装备'],['protect','建议核对锁标'],['shop','兑换装'],['locked','已锁定'],['unknown','未知锁标'],['excess','备用外待查']];
+      [['all','全部装备'],['protect','建议核对锁标'],['shop','兑换装'],['locked','已锁定'],['unknown','未知锁标'],['excess','普通装备余量'],['gold','金装多件复核']];
     const intro=ship?'上锁、唯一和不确定的舰船优先保留。初始装备仅供对照，先核对实际携带。强化和分解只列候选。':
-      '优先保留战利品兑换装、彩装和收藏。普通装备参考 6 件闲置备用，另查特殊效果。这里不在游戏里锁定或拆解。';
+      '优先保留兑换装、彩装、已锁和收藏。常见普通装备留 6 件备用。多件金装仅列至少 5 种舰船初始携带的型号，另留 24 件或与上舰数等量，取较大值。请核对实际获取难度，不自动拆解。';
     const top=ship?'上锁 '+counts(rows,'main')+' · 练级取装 '+counts(rows,'train')+' · 先核对 '+counts(rows,'hold'):
       '已锁 '+rows.filter(v=>v.lock==='locked').length+' 种 · 兑换装 '+rows.filter(v=>v.shop).length+' 种 · 待核对锁标 '+rows.filter(v=>v.protect&&v.lock!=='locked').length+' 种';
     modal('舰船与装备整理',`<div class="review-tabs">${act('reviewHull','舰船 · '+S.port.ships.length,'Ship',ship?'btn primary':'btn secondary')}${act('reviewGear','装备 · '+D.equipment(S).length,'Boxes',ship?'btn secondary':'btn primary')}</div>

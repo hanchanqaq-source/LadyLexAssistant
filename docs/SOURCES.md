@@ -8,6 +8,8 @@
 - [圣诞更新公告](https://www.jianniang.com/2026-12-23/1798020720d7044.html)、[官方动态](https://www.taptap.cn/moment/884858696830550858)与[任务表](https://www.zjsnrwiki.com/wiki/任务)用于核对四个节日目标。建造与料理两项分别给 12 和 25 个战利品。开始时间按更新完成时间估计，截止时间按 12 月 31 日 24 时。
 - [11 月更新](https://www.jianniang.com/2026-11-26/1795688194d7036.html)和[战利品与功勋](https://www.zjsnrwiki.com/wiki/战利品与功勋)用于核对上期开放时间、商店价格、限购及掉落规则。第 86 期于 12 月 20 日结束。商店索引涵盖历史条目，限时上架与实际库存请核实游戏。
 - [新手入门](https://www.zjsnrwiki.com/wiki/新手入门)、[任务](https://www.zjsnrwiki.com/wiki/任务)与[远征](https://www.zjsnrwiki.com/wiki/远征)用于日常、周常、演习和后勤。每小时收益用基础量除以实际时长，不估算大成功率。
+- [舰船获得方式](https://www.zjsnrwiki.com/wiki/舰船获得方式)及新手入门用于核对常用建造配方。配方只表示目标范围和单次投入，不保证出现指定舰船。
+- [航空母舰](https://www.zjsnrwiki.com/wiki/航空母舰)与[战斗机制](https://www.zjsnrwiki.com/wiki/战斗机制)用于演习前的队伍提示。建议依据用户选择的对手类型，实际还需核对反潜能力、装备、战损和阵型。
 - [海域资料](https://www.zjsnrwiki.com/wiki/海域资料)及各章的舰船经验、掉落表和敌舰表由脚本提取。每张地图可直接跳至对应章节的路线图。各节点展示同类敌舰数量范围，各数值上限可来自不同阵容。压制要求、分支条件和掉落评价独立。百科权重不能换算成固定百分比。
 - [沉默战士](https://www.zjsnrwiki.com/wiki/舰队决战——沉默战士)与[装备](https://www.zjsnrwiki.com/wiki/装备)用于分关卡舰娘箱、量产装备出处和基础属性。装备来自舰船初始配置，随机奖励不能指定。
 - [舰娘数据库](https://www.zjsnrwiki.com/wiki/模块:数据库/舰娘)和[装备数据库](https://www.zjsnrwiki.com/wiki/模块:数据库/装备)用于核对随舰装备、改造等级、消耗、强化收益和稀有度。可比对 [U-96](https://www.zjsnrwiki.com/wiki/U-96)、[U-47](https://www.zjsnrwiki.com/wiki/U-47)、[鹦鹉螺](https://www.zjsnrwiki.com/wiki/鹦鹉螺)。保留数量、优先顺序和分类是本项目的建议。

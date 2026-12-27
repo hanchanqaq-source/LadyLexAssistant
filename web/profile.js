@@ -2,7 +2,7 @@
 (function(R,H){
   const {L,G,C,S,V,$,win,android,esc,ic,btn,act,tag,badge,note,empty,title,panel,fmt,duration,bar,select,field,num,val,fromNum,check,on,action,toast,save,close,modal,go,navButton,refresh}=UI;
   const icons={stocks:'Layers',cores:'Shield',maps:'Map',expedition:'Ship',ships:'Ship',gear:'SlidersHorizontal',repair:'Bath',daily:'ListChecks',events:'CalendarDays',shop:'Gift',decisive:'Flag'};
-  const hints={stocks:'点开母港资源栏查看完整数字，遇到 K 或 M 缩写时请用明细。快修等道具另看仓库。',cores:'打开仓库里的改造核心列表，需要名称和数量。',maps:'逐章打开海域，保留关卡号、通关或压制字样、进度百分比。',expedition:'打开远征解锁页和第 5 至 8 队编成，核对旗舰等级与舰种。',ships:'打开船坞，显示舰名与等级，每次翻一页。相同名字和等级只登记一次，锁图标请在档案中核对。',gear:'切到未装备列表，拍到完整装备名和闲置数量。装备中的物品另记在舰船上。',repair:'打开浴室，保留舰名和剩余时间。',daily:'打开每日、周常任务和演习页，拍到任务名及进度。',events:'打开限时任务，保留标题、当前进度、目标和截止日期。',shop:'打开兑换商店，保留商品名、货币名与单价。',decisive:'打开舰队决战，保留 E1 至 E6 的关卡号和磁盘数量。'};
+  const hints={stocks:'点母港资源栏读完整数字。快修看「生活区 → 浴场 → 选择舰船」上方的工具数，灰色开关不代表库存。',cores:'在「出征 → 战役」读一页，或从侧栏进入「改造 → 改造 → 核心列表」，上下各读一页。不要点分解。',maps:'逐章打开海域，保留关卡号、通关或压制字样、进度百分比。',expedition:'打开远征解锁页和第 5 至 8 队编成，核对旗舰等级与舰种。',ships:'打开船坞，显示舰名与等级，每次翻一页。相同名字和等级只登记一次，锁图标请在档案中核对。',gear:'切到未装备列表，拍到完整装备名和闲置数量。装备中的物品另记在舰船上。',repair:'在浴场点「选择舰船」读快修库存。修理时间请保留舰名和剩余时长。',daily:'打开每日、周常任务和演习页，拍到任务名及进度。',events:'打开限时任务，保留标题、当前进度、目标和截止日期。',shop:'打开兑换商店，保留商品名、货币名与单价。',decisive:'打开舰队决战，保留 E1 至 E6 的关卡号和磁盘数量。'};
   const states={empty:'未识别',partial:'部分记录',ready:'已核对',stale:'需更新'};
   const labels={empty:'',partial:'blue',ready:'green',stale:'gold'};
   const sections=UI.sections={};

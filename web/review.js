@@ -9,7 +9,9 @@ window.DockReview=(function(A,C,H,L,R){
   const variants=new Map();
   const special=new Set();
   const sources=new Map();
+  const initial=new Map();
   for(const [name,hull] of Object.entries(A.hulls)){
+    for(const n of new Set(hull.gear))initial.set(n,(initial.get(n)||0)+1);
     if(hull.stars<=4)for(const n of new Set(hull.gear))sources.set(n,(sources.get(n)||0)+1);
     const k=L.norm(name.split('(')[0]);
     variants.set(k,[...(variants.get(k)||[]),name]);
@@ -101,9 +103,13 @@ window.DockReview=(function(A,C,H,L,R){
         !sources.has(name)?'缺少常见初始来源，先保留':
         mismatch?'持有数与分配记录冲突，需复查':lock!=='open'?'尚未核实锁标':idle===null?'未核实空闲数量':'保留 6 件空闲备用';
       const excess=why==='保留 6 件空闲备用'?Math.max(0,idle-6):0;
-      rows.push({name,stars,lock,shop,idle,wear,total,excess,why,mismatch,protect:shop||stars>=6||wanted.has(name)});
+      const protect=shop||stars>=6||wanted.has(name);
+      const reserve=Math.max(24,wear),origins=initial.get(name)||0;
+      const goldReview=stars===5&&origins>=5&&!protect&&lock==='open'&&!mismatch&&idle>reserve?idle-reserve:0;
+      if(goldReview)why=origins+' 种舰船初始携带。建议另留 '+reserve+' 件闲置，余 '+goldReview+' 件核对用途和再获取难度';
+      rows.push({name,stars,lock,shop,idle,wear,total,excess,why,mismatch,protect,reserve,goldReview,origins});
     }
-    return rows.sort((a,b)=>Number(b.protect&&b.lock!=='locked')-Number(a.protect&&a.lock!=='locked')||b.excess-a.excess||b.stars-a.stars||a.name.localeCompare(b.name,'zh'));
+    return rows.sort((a,b)=>Number(b.protect&&b.lock!=='locked')-Number(a.protect&&a.lock!=='locked')||b.excess-a.excess||b.goldReview-a.goldReview||b.stars-a.stars||a.name.localeCompare(b.name,'zh'));
   }
   return {hulls,equipment,identify,keys,canon,rating};
 })(window.ARSENAL,window.CATALOG,window.Harbor,window.Lex,window.PortReader);

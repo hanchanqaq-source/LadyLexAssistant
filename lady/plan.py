@@ -10,6 +10,9 @@ MRA = ROOT / 'runtime' / 'MRA'
 NUM = '零一二三四五六七八九十'
 CORES = dict(zip('驱逐 巡洋 战列 航母 潜艇'.split(), '纳尔维克海战 马塔潘角海战 丹麦海峡海战 珊瑚海海战 海峡伏击战'.split()))
 FORM = ('单纵阵','复纵阵','轮型阵','梯形阵','单横阵')
+SESSION_MINUTES = (45, 120, 240, 480)
+RECIPES = dict(low=(30,30,60,30),small=(120,30,120,30),medium=(400,30,500,201),
+               large=(500,30,600,201),carrier=(500,30,600,300),missile=(301,130,301,200))
 LABELS = dict(expedition='收发远征', exercise='本轮演习', battle='历史战役', map='常规出征',
               decisive='舰队决战', build='建造', claim='领取任务奖励', repair='入浴修理', finish='港区收尾')
 MAPS = tuple(f'{c}-{s}' for c, n in enumerate([5,6,4,4,5,4,5,5,5],1) for s in range(1,n+1))
@@ -17,16 +20,18 @@ TEAM = dict(fleet=(1,2,3,4), formation=FORM)
 RULES = {
     'expedition':{}, 'exercise':TEAM, 'repair':{}, 'claim':{},
     'battle':dict(core=tuple(CORES),count=range(1,9),hard=(False,True),formation=FORM),
-    'build':dict(count=range(1,5)),
+    'build':dict(count=range(1,5),recipe=tuple(RECIPES)),
     'map':dict(**TEAM,code=MAPS,count=range(1,21),nodes=range(1,7),detour=(False,True)),
     'decisive':dict(stage=('E4','E5','E6'),count=range(1,4),kearsarge=(True,False))
 }
 
 
 def validate(plan):
-    if (type(plan) is not dict or set(plan)-{'fastBudget','rotation','collect'} != {'items','exitGame'} or type(plan['exitGame']) is not bool
+    if (type(plan) is not dict or set(plan)-{'fastBudget','rotation','collect','sessionMinutes'} != {'items','exitGame'} or type(plan['exitGame']) is not bool
             or type(plan['items']) is not list or not (0 if 'collect' in plan else 1) <= len(plan['items']) <= len(RULES)):
         raise ValueError('请选择要执行的任务')
+    if 'sessionMinutes' in plan and (type(plan['sessionMinutes']) is not int or plan['sessionMinutes'] not in SESSION_MINUTES):
+        raise ValueError('本轮执行时限无效')
     if 'collect' in plan and (plan['collect'] not in (['sign'],['mail'],['sign','mail']) or 'rotation' in plan or plan['exitGame']):
         raise ValueError('请确认签到和邮件，领取后请手动核对结果')
     result = {}
@@ -157,8 +162,9 @@ def compile_plan(plan):
                 '战役选择阵型':a['formation'],'战役大破/中破舰船处理':'存在中破终止战斗',
                 '战役打完次数':'No','战役次数':a['count']}))
         elif kind == 'build':
+            materials=dict(zip(('燃料','弹药','钢材','铝材'),map(str,RECIPES[a['recipe']])))
             jobs.append(compile_job(label,'自动造船',{
-                '燃料':'30','弹药':'30','钢材':'60','铝材':'30','造满空位':'No','建造次数':a['count'],
+                **materials,'造满空位':'No','建造次数':a['count'],
                 '若无空位使用快速建造工具':'No','使用批量建造十连':'No','建造船舱满拆船（危险功能）':'No'}))
         elif kind == 'map':
             c,s = map(int,a['code'].split('-'))

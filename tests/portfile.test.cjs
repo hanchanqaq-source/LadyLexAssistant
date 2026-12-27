@@ -13,6 +13,19 @@ function file(){
  p.expected={ships:1,gear:6};p.seen={ships:t,gear:t}
  return Lex.backup(s)
 }
+test('a daily core quest carries its enemy with the count, respects manual targets and expires at the task reset',()=>{
+ const src=Lex.restore(file()),dest=Lex.create()
+ Lex.chooseEnemy(src,'d_enemy0','轻母',t)
+ Lex.set(src,'d_enemy0',6,t)
+ src.port.observed['task|d_enemy0']=t
+ const importAt=at=>PortFile.preview(dest,Lex.backup(src),at).data
+ assert.equal(Lex.task(importAt(t),'d_enemy0',t).enemy,'轻母')
+ assert.equal(Lex.get(importAt(t),'d_enemy0',t),6)
+ assert.equal(Lex.task(importAt(t+3*3600000),'d_enemy0',t+3*3600000).enemy,undefined)
+ Lex.chooseEnemy(dest,'d_enemy0','航母',t)
+ assert.equal(Lex.task(importAt(t),'d_enemy0',t).enemy,'航母')
+ assert.equal(Lex.get(importAt(t),'d_enemy0',t),0)
+})
 test('a port file only replaces chosen inventory data, preserving user plans, flags and drafts',()=>{
  const s=Lex.create();s.fleets[0][0].ship='大黄蜂';s.port.stocks[0]=123;s.port.ships=[{name:'胡德',level:75,lock:'main',busy:false,type:'战巡',skill:3,verifiedGear:true}]
  const before=Lex.backup(s),a=PortFile.preview(s,file(),t)
@@ -55,4 +68,27 @@ test('only stamped current quest observations are imported. Progress never regre
  const next=PortFile.preview(s,Lex.backup(src),t+4*3600000)
  assert.equal(next.tasks,1)
  assert.equal(Lex.questState(next.data,'d_cook',t+4*3600000).key,'unknown')
+})
+test('imports verified recent expedition teams and loot, retaining local order and preferences',()=>{
+ const src=Lex.restore(file()),p=src.port,local=Lex.create()
+ p.chapter=6;p.teams=4;p.leaders=[10,20,30,40]
+ p.assigned=[{team:6,id:'1-2'}]
+ p.returns=[{team:6,id:'1-2',at:t,great:true,stocks:[0,45,45,0],item:'快修',qty:1}]
+ for(const k of ['leader|0','leader|1','leader|2','leader|3','chapter|chapter','bank|战利品','current|current','clear|1-1','disks|磁盘','task|sign','task|slot0'])p.observed[k]=t
+ src.bank.战利品=340;src.cleared=['1-1','3-4'];p.currentMap='1-2';p.disks=7
+ Lex.set(src,'sign',1,t);Lex.set(src,'slot0',4,t)
+ const a=PortFile.preview(local,Lex.backup(src),t).data
+ assert.equal(a.port.chapter,6)
+ assert.deepEqual(a.port.leaders,p.leaders)
+ assert.equal(a.port.teams,4)
+ assert.equal(a.port.assigned.length,0)
+ assert.deepEqual(a.port.returns,p.returns)
+ assert.equal(a.bank.战利品,340);assert.equal(a.port.disks,7)
+ assert.deepEqual(a.cleared,['1-1'])
+ assert.equal(a.port.currentMap,'1-2')
+ assert.equal(Lex.get(a,'slot0',t),4)
+ assert.equal(Harbor.stateOf(a,'sign',t),'done')
+ assert.equal(PortFile.preview(a,Lex.backup(src),t).data.port.returns.length,1)
+ p.returns[0].item='whatever'
+ assert.throws(()=>PortFile.preview(a,Lex.backup(src),t))
 })

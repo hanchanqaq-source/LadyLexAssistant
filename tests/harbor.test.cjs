@@ -7,6 +7,35 @@ require('../web/harbor.js')
 require('../web/model.js')
 const H=Harbor,L=Lex
 const time=Date.parse('2026-12-27T17:00:00+08:00')
+test('support drafts use unique free locked ships, avoid main and resting fleets, never move ships',()=>{
+  const s=L.create(),p=s.port
+  const ship=(name,level=20,extra={})=>({name,type:'驱逐',lock:'main',level,busy:false,...extra})
+  p.ships=[ship('A',90),ship('B',30),ship('C',50),ship('D',5),ship('E',1),ship('A',1,{lock:'copy'}),
+    ship('F',40,{busy:true}),ship('G',20,{lock:'unknown'}),ship('H'),ship('H'),ship('I',6),ship('J',2,{lock:'copy'})]
+  p.repairs=[{name:'B',at:time,minutes:5,scrub:'actual',needed:true}]
+  s.fleets[0][0].ship='A'
+  const routes=[{id:'1-4',level:5,team:'2驱逐',teamNumber:5},{id:'1-2',level:2,team:'1驱逐',teamNumber:6}]
+  const before=L.backup(s)
+  const out=H.support(s,routes,time)
+  assert.equal(out.length,2)
+  assert.ok(out.every(x=>x.ready))
+  assert.equal(out[0].names.length,2)
+  assert.ok(p.ships.find(q=>q.name===out[0].names[0]).level>=5)
+  const members=out.flatMap(v=>v.names)
+  assert.equal(members.length,3);assert.equal(new Set(members).size,3)
+  assert.ok(members.every(n=>['C','D','E','I'].includes(n)))
+  assert.equal(L.backup(s),before)
+  const missing=H.support(s,[{id:'2-1',team:'1轻巡2驱逐',level:5,teamNumber:6}],time)
+  assert.equal(missing[0].ready,false)
+  assert.match(missing[0].why,/轻巡/)
+})
+test('real expedition returns count only observed drops, never the wiki maximum',()=>{
+ const p=H.create()
+ p.returns=[{id:'1-2',at:time,team:5,great:false,stocks:[0,30,30,0],item:'',qty:0},
+   {id:'1-2',at:time+1000,team:5,great:true,stocks:[0,45,45,0],item:'快修',qty:1}]
+ assert.deepEqual(H.returnStats(p,'1-2'),{count:2,great:1,stocks:[0,75,75,0],items:{快修:1}})
+ assert.equal(H.returnStats(p,'5-4').count,0)
+})
 test('five core slots ignore unknowns, use deterministic ties and allow exclusion and target deficits',()=>{
   const p=H.create()
   assert.equal(H.coreRank(p).length,0)

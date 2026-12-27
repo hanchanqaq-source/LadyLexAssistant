@@ -21,7 +21,7 @@ window.GUIDE = (function(){
     expedition:['收发远征','Ship','取回已完成的远征，按原配置再出发一次'],
     exercise:['舰队演习','Swords','打当前时段的剩余对手，不刷新阵容。请先在游戏中编好队。'],
     battle:['历史战役','Shield','按所需改造核心选择战役。使用游戏内的战役编队，识别到中破或大破即停。'],
-    build:['建造舰船','Hammer','每次消耗建造图纸及 30 油、30 弹、60 钢、30 铝。会收取建造完成的船，不快建、不十连。'],
+    build:['建造舰船','Hammer','每次消耗 1 张舰船蓝图和所选资源。先收完工舰船，再用空位单次建造。无空位就停，不快建、不十连。'],
     map:['常规出征','Map','会收发远征、补给并追击夜战。按战斗节点数回港，中破、大破或满舱时停。撤退可能不计次数。'],
     decisive:['舰队决战','Flag','仅供已通关后重复挑战。可能消耗磁盘、快修及决战内资源。先按攻略完成编组。'],
     repair:['入浴修理','Bath','使用船坞的全部入浴功能，占用空闲修理位。'],
@@ -112,5 +112,13 @@ window.GUIDE = (function(){
     ['潜艇','先筛选潜艇鱼雷，比鱼雷和命中，生存不足时换图或调整编队。','潜艇鱼雷','鱼雷'],
     ['导弹舰','先核对发射器类型和可用弹种，再比较火力和命中。','反舰导弹','火力']
   ];
-  return {sources,slots,formations,targets,cores,operations,daily,weekly,extra,christmas,calendar,stages,chestGear,routes,priorities,training,presets,loadouts};
+  const recipes={
+    low:{label:'日常低耗',cost:[30,30,60,30]},
+    small:{label:'小船 · 轻巡与驱逐',cost:[120,30,120,30]},
+    medium:{label:'中型 · 战巡与重巡',cost:[400,30,500,201]},
+    large:{label:'大船 · 战列',cost:[500,30,600,201]},
+    carrier:{label:'航母与装母',cost:[500,30,600,300]},
+    missile:{label:'导驱与防驱',cost:[301,130,301,200]}
+  };
+  return {sources,slots,formations,targets,cores,operations,recipes,daily,weekly,extra,christmas,calendar,stages,chestGear,routes,priorities,training,presets,loadouts};
 })();

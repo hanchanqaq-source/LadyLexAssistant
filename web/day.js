@@ -32,6 +32,10 @@ window.DayPlan=(function(L,G,H,R){
     if(!left)omit('battle','今日次数已用完');
     else state.config.battle.count=Math.min(left,state.config.battle.count);
     if(L.done(s,'d_build',now)&&!p.repeatBuild&&!extra.some(q=>q.metric==='build'))omit('build','今日已完成');
+    if(!p.repeatBuild&&p.buildRequestedAt&&L.clock(now).day===L.clock(p.buildRequestedAt).day)
+      omit('build','本日已发起过建造，核对结果后可在建造设置中追加');
+    if(p.items['建造图纸']!==undefined&&p.items['建造图纸']<=state.config.build.count)
+      omit('build','按上次盘点会耗尽蓝图，请更新库存或减少次数');
     for(const [k,on] of Object.entries(p.daily)){
       if(!on)continue;
       const check=H.stateOf(s,k,now);
@@ -48,13 +52,19 @@ window.DayPlan=(function(L,G,H,R){
     const round=prepare(s,now),collect=native?collection(s,now):[];
     const plan=collect.length&&!round.state.selected.length?{items:[],exitGame:false}:L.plan(round.state);
     if(collect.length){plan.collect=collect;plan.exitGame=false}
+    if(native&&s.port.sessionMinutes!==45)plan.sessionMinutes=s.port.sessionMinutes;
     if(plan.items.some(x=>x.kind==='decisive'))plan.fastBudget=budget(s,now);
     return plan;
   }
   // Invalidate disposable observations before starting. A stopped execution may already have spent them.
-  function consume(s,plan){
+  function consume(s,plan,now=Date.now()){
     if(plan.fastBudget)delete s.port.observed['item|快修'];
     for(const item of plan.items){
+      if(item.kind==='build'){
+        s.port.buildRequestedAt=now;
+        s.port.repeatBuild=false;
+        delete s.port.observed['item|建造图纸'];
+      }
       if(item.kind==='battle'||item.kind==='exercise')delete s.port.observed['limit|'+item.kind];
     }
   }

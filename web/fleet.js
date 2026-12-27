@@ -3,6 +3,9 @@
   const {L,G,C,S,V,$,win,android,esc,ic,btn,act,tag,badge,note,empty,title,panel,fmt,duration,bar,link,opts,select,field,num,val,fromNum,search,check,segment,tile,renderers,on,action,toast,save,toggle,close,modal,go,navButton,header,subnav,dock,draw,refresh,listen}=UI;
 
   const roster=()=>S.fleets[S.fleetIndex];
+  const F=window.Fitting;
+  const source=()=>roster().some(v=>v.ship)?F.origins[S.port.fleetSource[S.fleetIndex]]:'空队';
+  const manual=()=>{S.port.fleetSource[S.fleetIndex]='manual';if($('fleet-source'))$('fleet-source').textContent=source()};
   const suggested=L.uniq([...G.training.flatMap(r=>r[1].split(' ')),...C.chests.flatMap(r=>r[1].split('，'))]);
   const slot=(v,i)=>`<div class="shiprow"><div class="slotnumber">${i+1}</div><div class="shipinputs"><input aria-label="第 ${i+1} 位舰船" data-ship="${i}" list="suggested" maxlength="50" placeholder="${i===0?'旗舰':'舰船名称'}" value="${esc(v.ship)}">
       <input aria-label="第 ${i+1} 位装备" data-kit="${i}" placeholder="装备或备注" maxlength="220" value="${esc(v.gear)}"></div>
@@ -10,21 +13,23 @@
   renderers.lineup=()=>`<div class="split rightwide"><div>${panel(title('舰队编成',navButton('fleet','equipment','选装备','Boxes'),'记录四支编队和站位。这里只会保存草案，需在游戏中按相同顺序编队。'),
     `<div class="port-actions">${act('planFleet','按港区配队配装','Ship','btn primary')}${navButton('fleet','yard','我的舰船','Layers','btn secondary')}${act('gearStock','我的库存','Boxes','btn secondary')}</div>`+
     segment('fleetid',{0:'一队',1:'二队',2:'三队',3:'四队'},S.fleetIndex)+
+    `<div class="row spread wraprow gap tail"><span>${F.purposes[S.fleetIndex]} · <b id="fleet-source">${source()}</b></span>${act('trainingFleet','推荐养成队','Ship','btn secondary')}</div>`+
     `<datalist id="suggested">${suggested.map(n=>'<option value="'+esc(n)+'"></option>').join('')}</datalist>
     <div class="fleet-list">${roster().map(slot).join('')}</div>
     <div class="row spread tail">${act('copyFleet','复制编队','ClipboardCopy','link')}${act('useFleet','用此队号演习和推图','Check','btn secondary')}</div>`)}
     ${panel(title('配装顺序',link('装备','属性表')),G.loadouts.map(([role,tip,type,stat],i)=>`<div class="menurow"><span class="fill"><b>${role}</b><small>${tip}</small></span>${btn('data-loadout="'+i+'"','看装备','ChevronRight','link')}</div>`).join(''))}</div>
     <aside>${panel(title('参考编队',tag('按图调整')),G.presets.map(([name,list,hint],i)=>`<article class="preset"><div class="row spread"><b>${name}</b>${btn('data-preset="'+i+'"','套用','Plus','link')}</div><p>${esc(list.split(' ').join('、'))}</p><small>${hint}</small></article>`).join(''))}</aside></div>`;
   on('click','[data-fleetid]',b=>{S.fleetIndex=+b.dataset.fleetid;refresh()});
-  on('input','[data-ship]',el=>{roster()[+el.dataset.ship].ship=el.value;save()});
-  on('input','[data-kit]',el=>{roster()[+el.dataset.kit].gear=el.value;save()});
+  on('input','[data-ship]',el=>{roster()[+el.dataset.ship].ship=el.value;manual();save()});
+  on('input','[data-kit]',el=>{roster()[+el.dataset.kit].gear=el.value;manual();save()});
   function swap(i,j,arr){
-    if(i>=0&&j>=0&&i<arr.length&&j<arr.length){[arr[i],arr[j]]=[arr[j],arr[i]];refresh()}
+    if(i>=0&&j>=0&&i<arr.length&&j<arr.length){[arr[i],arr[j]]=[arr[j],arr[i]];if(arr===roster())manual();refresh()}
   }
   on('click','[data-up]',b=>swap(+b.dataset.up,+b.dataset.up-1,roster()));
   on('click','[data-down]',b=>swap(+b.dataset.down,+b.dataset.down+1,roster()));
   function applyPreset(){
     S.fleets[S.fleetIndex]=G.presets[V.preset][1].split(' ').map(ship=>({ship,gear:''}));
+    S.port.fleetSource[S.fleetIndex]='preset';
     close();refresh();toast('已写入第 '+(S.fleetIndex+1)+' 队草案');
   }
   on('click','[data-preset]',b=>{
@@ -88,7 +93,7 @@
   action('assign',()=>{
     const slot=roster()[+val('eq-slot')],list=[slot.gear,V.equip].filter(Boolean).join('、');
     if(list.length>220)return toast('装备备注超过 220 字，请先整理');
-    slot.gear=list;save();close();toast('已加入第 '+(S.fleetIndex+1)+' 队草案');
+    slot.gear=list;manual();save();close();toast('已加入第 '+(S.fleetIndex+1)+' 队草案');
   });
   function updateGear(){ $('gear-results').innerHTML=sortedGear() }
   on('input','#gear-query',el=>{V.gearQ=el.value.trim();V.gearLimit=24;updateGear()});

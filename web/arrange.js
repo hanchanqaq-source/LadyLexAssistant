@@ -17,6 +17,7 @@
     const p=S.port,mode=V.fitMode;
     let result,problems=[];
     if(mode==='single')result=F.fit(S,[V.fitIndex],V.fitRole);
+    else if(mode==='training')result=F.trainingTeam(S,Date.now(),V.fitRole);
     else if(mode==='current'){
       const ids=S.fleets[S.fleetIndex].map(v=>{
         if(!v.ship)return -1;
@@ -44,7 +45,7 @@
     let controls='';
     const single=V.fitMode==='single';
     if(!single){
-      controls+=field('配队方式',select('fit-mode',[['map','按海域配队配装'],['current','保留当前草案队员，重排装备']],V.fitMode,'配队方式'));
+      controls+=field('配队方式',select('fit-mode',[['map','按海域配队配装'],['training','按养成清单组演习队'],['current','保留当前草案队员，重排装备']],V.fitMode,'配队方式'));
       if(V.fitMode==='map'){
         controls+=field('推图目标',select('fit-goal',['首通','压制'],V.fitGoal,'推图目标'));
         controls+=field('海域',select('fit-code',C.maps.map(m=>[m.code,m.code+' '+m.name]),V.fitCode,'配队海域'));
@@ -61,6 +62,9 @@
     V.fitMode='map';V.fitRole='均衡';V.fitCode=code||S.port.currentMap||V.code;V.fitGoal=S.port.shipGoal;fleetPlan();
   };
   action('planFleet',()=>UI.planMap());
+  action('trainingFleet',()=>{
+    V.fitMode='training';V.fitRole='均衡';V.fitCode=S.port.currentMap||V.code;V.fitGoal=S.port.shipGoal;fleetPlan();
+  });
   on('click','[data-fitship]',b=>{
     V.fitMode='single';V.fitIndex=+b.dataset.fitship;V.fitRole='均衡';fleetPlan();
   });
@@ -82,6 +86,7 @@
     });
     if(rows.some(r=>r.gear.length>220))throw Error('装备备注过长，请复制建议后核对');
     S.fleets[S.fleetIndex]=rows;S.port.shipGoal=V.fitGoal;
+    if(V.fitMode!=='current')S.port.fleetSource[S.fleetIndex]=V.fitMode==='training'?'training':'suggested';
     save();go('fleet','lineup');toast('已保存第 '+(S.fleetIndex+1)+' 队草案，游戏内编队未修改');
   }
   action('applyFleet',()=>{

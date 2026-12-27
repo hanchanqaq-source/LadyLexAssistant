@@ -217,5 +217,45 @@ window.Fitting=(function(C,G,H,L,R){
       return {name,idle,used,why:reason,keep:protect,excess:protect?0:Math.max(0,idle-6)};
     }).sort((a,b)=>b.excess-a.excess||b.idle-a.idle);
   }
-  return {gift,torpedoes,roles,typeOf,slotsOf,roleList,status,count,fit,duplicates,lineup,exchange,audit};
+  const origins={manual:'手配 DIY',observed:'游戏识别',suggested:'推图推荐',training:'养成推荐',preset:'参考队'};
+  const purposes=['主力演习','练级取装','测试备用','测试备用'];
+  const opponents={mixed:'常规混编',carriers:'全航母、装母，无反潜',air:'航空为主，有护卫',sub:'潜艇为主'};
+  function exercise(s,enemy='mixed',now=Date.now()){
+    const p=s.port;
+    const teams=s.fleets.map((rows,i)=>{
+      const names=rows.map(x=>x.ship.trim()).filter(Boolean);
+      const members=names.map(n=>p.ships.filter(v=>v.lock==='main'&&L.norm(v.name)===L.norm(n)));
+      const issue=!names.length?'空队':new Set(names.map(L.norm)).size!==names.length?'有同名舰':
+        members.some(list=>list.length!==1)?'需核对唯一上锁舰':members.some(([v])=>!active(p,v,now))?'有舰船正在休整或占用':'';
+      const row={team:i+1,source:origins[p.fleetSource[i]],role:purposes[i],ready:false,names,why:issue};
+      if(issue)return row;
+      const ships=members.flat(),types=ships.map(typeOf);
+      const allSub=types.every(x=>['潜艇','炮潜'].includes(x));
+      const escort=types.filter(x=>['驱逐','轻巡','轻母','防驱','雷巡','航巡'].includes(x)).length;
+      const heavy=types.filter(x=>['战列','战巡','航母','装母'].includes(x)).length;
+      if(enemy==='sub'&&!escort)return {...row,why:'缺少可反潜的舰种'};
+      if(allSub&&enemy!=='carriers')return {...row,why:'纯潜艇队需先核对敌方反潜能力'};
+      const formation=enemy==='sub'?'单横阵':enemy==='air'&&!allSub?'轮型阵':'单纵阵';
+      const level=ships.reduce((n,v)=>n+v.level,0);
+      const score=level+ships.length*15+(enemy==='sub'?escort*100:heavy*22)+(allSub?1500:0);
+      const why=allSub?'对方缺少常规反潜能力，可练潜艇。核对特殊技能':
+        enemy==='sub'?'有 '+escort+' 艘反潜候选，核对声纳、深弹或反潜机':
+        enemy==='air'?'航空威胁较高，优先防空。请检查防空装备':'综合舰种、舰数和等级推荐';
+      return {...row,ready:true,formation,score,why};
+    });
+    return {teams,best:teams.filter(x=>x.ready).sort((a,b)=>b.score-a.score)[0]||null};
+  }
+  function trainingTeam(s,now=Date.now(),role='均衡'){
+    const taken=new Set(s.fleets.filter((_,i)=>i!==s.fleetIndex).flat().map(v=>L.norm(v.ship)));
+    const p=s.port,priority=s.training.map(L.norm);
+    const rank=n=>{const i=priority.indexOf(L.norm(n));return i<0?Infinity:i};
+    const pool=p.ships.map((v,i)=>({...v,i})).filter(v=>v.lock==='main'&&v.level<120&&
+      !taken.has(L.norm(v.name))&&!s.trained.includes(v.name)&&assigned(s,v.name)===1&&active(p,v,now)&&typeOf(v)!=='未指定');
+    const lead=pool.sort((a,b)=>rank(a.name)-rank(b.name)||b.level-a.level)[0];
+    const chosen=pool.filter(v=>['潜艇','炮潜'].includes(typeOf(v))===['潜艇','炮潜'].includes(lead&&typeOf(lead))).slice(0,6);
+    const out=fit(s,chosen.map(v=>v.i),role,now);
+    out.warnings.unshift('优先用养成清单，其次选接近目标等级的上锁舰。旗舰在前，水面与潜艇分开，不动其他三队。');
+    return out;
+  }
+  return {gift,torpedoes,roles,typeOf,slotsOf,roleList,status,count,fit,duplicates,lineup,exchange,audit,origins,purposes,opponents,exercise,trainingTeam};
 })(window.CATALOG,window.GUIDE,window.Harbor,window.Lex,window.PortReader);

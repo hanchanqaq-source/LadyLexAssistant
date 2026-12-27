@@ -69,4 +69,4 @@ def dispatch(data,emit):
         emit('port','已识别母港，未发送点击')
     elif cmd=='run':
         engine.execute(jobs,emit,data['plan']['exitGame'],data['plan'].get('fastBudget',0),
-                       data['plan'].get('rotation'),data['plan'].get('collect',[]))
+                       data['plan'].get('rotation'),data['plan'].get('collect',[]),data['plan'].get('sessionMinutes',45))

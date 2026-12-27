@@ -44,7 +44,7 @@ public final class GameService extends AccessibilityService implements Main.Link
         if(!Main.verified(getPackageManager(),Main.GAME,Main.GAME_CERT))throw new IllegalStateException();
         final boolean read="scan".equals(type);
         if(read&&plan.length()!=0)throw new IllegalArgumentException();
-        final Session s=new Session(read,read?Collections.emptyList():Jobs.compile(this,plan),plan.optInt("fastBudget",0),plan.optJSONObject("rotation"));
+        final Session s=new Session(read,read?Collections.emptyList():Jobs.compile(this,plan),plan.optInt("fastBudget",0),plan.optJSONObject("rotation"),Jobs.sessionMinutes(plan));
         if(!read)s.collection.addAll(CollectionsStep.kinds(plan));
         current=s;
         worker.execute(s);
@@ -150,19 +150,22 @@ public final class GameService extends AccessibilityService implements Main.Link
         final List<String> collection=new ArrayList<>();
         int attempts;
         final AtomicBoolean manual=new AtomicBoolean();
-        final long expires=now()+45*60000;
+        final long expires;
+        final int sessionMinutes;
         volatile boolean running=true,started,panelReady,follow,reopen;
         volatile long lastCheck;
         volatile int currentWindow=-1;
         volatile String reason="";
         long lastFrame;
         int screenW,screenH;
-        Session(boolean read,List<Jobs.Job> jobs,int budget,JSONObject rotation){
+        Session(boolean read,List<Jobs.Job> jobs,int budget,JSONObject rotation,int minutes){
+            sessionMinutes=minutes;
+            expires=now()+minutes*60000L;
             this.read=read;this.jobs=jobs;this.budget=budget;
             startAt=rotation==null?0:rotation.optLong("startAt");
             untilTime=rotation==null?Long.MAX_VALUE:rotation.optLong("until");
             long currentTime=System.currentTimeMillis();
-            if(rotation!=null&&(startAt>currentTime+900000L||untilTime<=currentTime||untilTime>currentTime+86400000L))
+            if(rotation!=null&&(startAt>currentTime+(minutes-30)*60000L||startAt>=untilTime||untilTime<=currentTime||untilTime>currentTime+86400000L))
                 throw new IllegalArgumentException("休整或活动时限已失效");
         }
         int window(){
@@ -278,7 +281,7 @@ public final class GameService extends AccessibilityService implements Main.Link
                     if(read)collect(v,pages);
                     else{
                         while(live()&&System.currentTimeMillis()<startAt){
-                            stage("等待短休整");SystemClock.sleep(600);
+                            stage("等待休整");SystemClock.sleep(600);
                         }
                         for(Jobs.Job j:jobs){
                             if(!live()||!v.port()){stop("未确认母港，请登录并关闭弹窗后重新开始");return;}
@@ -290,7 +293,7 @@ public final class GameService extends AccessibilityService implements Main.Link
                         stop("流程已结束，请按游戏结果核对");
                     }
                 }
-                stop(now()>=expires?"本轮已达 45 分钟上限":"游戏不在前台，已停止");
+                stop(now()>=expires?"本轮已达 "+sessionMinutes+" 分钟上限":"游戏不在前台，已停止");
             }catch(IllegalArgumentException|IllegalStateException e){
                 String msg=e.getMessage();
                 stop(msg!=null&&msg.length()<70&&msg.matches(".*[\\u4e00-\\u9fff].*")?msg:"本轮已停止，请检查游戏画面");

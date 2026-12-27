@@ -6,6 +6,25 @@ for(const f of ['catalog','arsenal','guide','harbor','model','reader','fitting',
 const C=CATALOG,A=ARSENAL,R=DockReview
 const ship=(name,lock='main',level=1,extra={})=>({name,type:C.shipNames[name],level,lock,busy:false,...extra})
 const record=(...ships)=>{const s=Lex.create();s.port.ships=ships;return s}
+test('only high-stock gold with multiple initial sources enters a separate review group',()=>{
+  const s=record(),name='美国三联16英寸炮（MK6）',rare='英国274型雷达'
+  s.port.gear={[name]:80,[rare]:80}
+  s.port.gearLocks={[name]:'open',[rare]:'open'}
+  s.port.mounted[name]=37
+  const item=()=>R.equipment(s).find(r=>r.name===name)
+  assert.equal(item().reserve,37)
+  assert.equal(item().goldReview,43)
+  assert.equal(item().excess,0)
+  assert.equal(R.equipment(s).find(r=>r.name===rare).goldReview,0)
+  s.port.inventory[name]=90;assert.equal(item().goldReview,0)
+  delete s.port.inventory[name]
+  for(const lock of ['locked','unknown']){
+    s.port.gearLocks[name]=lock;assert.equal(item().goldReview,0)
+  }
+  s.port.gearLocks[name]='open'
+  s.favorites.push(name);assert.equal(item().goldReview,0)
+  s.favorites=[];s.fleets[2][1].gear=name;assert.equal(item().goldReview,0)
+})
 test('only public equipment names and numeric stats are used',()=>{
   assert.ok(Object.keys(A.hulls).length>=650)
   assert.ok(Object.keys(A.gear).length>=770)
