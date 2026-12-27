@@ -44,6 +44,7 @@
   }
   if(win)win.addEventListener('message',receive);
   function copy(text){
+    if(android&&text.length>250000)return textDialog(text);
     if(android){android.copy(text);toast('已复制到剪贴板');return}
     if(win){win.postMessage({cmd:'copy',text});toast('已复制到剪贴板');return}
     navigator.clipboard?.writeText(text).then(()=>toast('已复制到剪贴板')).catch(()=>textDialog(text));
@@ -70,13 +71,13 @@
   action('status',()=>request('status'));
   action('device',()=>{
     const explanation=win?`<div class="callout">${badge('Monitor')}<span><b>MuMu · 0 号专用实例</b><small id="deviceStatus">${esc(V.device.text)}</small></span></div>
-      <p>已绑定「战舰少女R · 太太」。请先手动登录国服官网版，返回母港并关闭弹窗，再只读检查画面。</p>
+      <p>仅使用「战舰少女R · 太太」专用实例。首次绑定请看项目目录里的 docs/BUILD.md。请手动登录国服官网版，回到母港并关闭弹窗，再只读检查画面。</p>
       <div class="stack">${act('open','启动专用实例和游戏','Play','btn primary')}${act('check','只读识别母港','ScanLine','btn secondary')}
       ${act('status','重新检查连接','RefreshCw','btn secondary')}${act('exitPrompt','退出游戏，保留 MuMu','Power','btn secondary')}</div>
       ${note('只连接本机指定的 0 号实例。不会切换到其他模拟器、输入账号、修改分辨率或隐藏 MuMu。')}`:
       android?`<div class="callout">${badge('Smartphone')}<div><b>安卓独立版</b><small>清单、图鉴、预算和配队可离线使用</small></div></div>
         <p>「太太」不需要 Root、无障碍或录屏权限。若确定使用执行功能，另装 MRA，再在其中选择本机控制方式和任务。</p>
-        <p>安卓 11 及以上可用 Shizuku 无线调试配对，重启手机后可能需要重新启动服务。权限较高，使用完可撤销授权。安卓 9、10 的非 Root 启动方式通常需要电脑。</p>
+        <p>安卓 11 及以上可用 Shizuku 无线调试配对，手机每次重启后都要重新启动 Shizuku 服务。权限较高，使用完可撤销授权。安卓 9、10 的非 Root 启动方式通常需要电脑。</p>
         ${note('第三方执行组件可能触发账号限制。可只使用本机清单。','ShieldAlert','warm')}
         <div class="stack">${act('open','打开游戏','Play','btn primary')}${act('review','查看执行方案','ListChecks','btn secondary')}</div>
         <div class="row gap tail">${link('免Root','Shizuku 指南')}${link('执行组件','MRA 版本')}</div>`:

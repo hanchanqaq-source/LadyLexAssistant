@@ -93,6 +93,7 @@ internal sealed class LadyWindow : Form {
             if (dead) return;
             var core=view.CoreWebView2;
             var settings=core.Settings;
+            settings.AreBrowserAcceleratorKeysEnabled=false;
             settings.AreDefaultContextMenusEnabled=false;
             settings.AreDevToolsEnabled=false;
             settings.AreHostObjectsAllowed=false;
@@ -100,6 +101,18 @@ internal sealed class LadyWindow : Form {
             settings.IsPasswordAutosaveEnabled=false;
             settings.IsGeneralAutofillEnabled=false;
             settings.IsWebMessageEnabled=true;
+            // The local page owns the stop button. Do not keep issuing inputs
+            // if the browser process or the visible renderer becomes unavailable.
+            core.ProcessFailed+=(s,e)=>{
+                if (dead) return;
+                if (e.ProcessFailedKind==CoreWebView2ProcessFailedKind.BrowserProcessExited ||
+                    e.ProcessFailedKind==CoreWebView2ProcessFailedKind.RenderProcessExited ||
+                    e.ProcessFailedKind==CoreWebView2ProcessFailedKind.RenderProcessUnresponsive) {
+                    StopWorker();
+                    if (Program.Verify) Program.ExitCode=1;
+                    Close();
+                }
+            };
             core.PermissionRequested+=(s,e)=>{e.State=CoreWebView2PermissionState.Deny;};
             core.SetVirtualHostNameToFolderMapping("ladylex.local",Path.Combine(Program.Root,"web"),CoreWebView2HostResourceAccessKind.Deny);
             core.NavigationStarting+=(s,e)=>{if(e.Uri!=Home)e.Cancel=true;};
@@ -204,6 +217,8 @@ internal sealed class LadyWindow : Form {
     }
     async Task SelfTest(string result){
         var core=view.CoreWebView2;
+        if(core.Settings.AreBrowserAcceleratorKeysEnabled)
+            throw new Exception("浏览器刷新快捷键可能断开任务控制");
         string ok=await core.ExecuteScriptAsync("!!(document.querySelector('[data-edit=battle]')&&window.UI.win&&window.Lex.plan(UI.S).items.length>0&&document.body.innerText.includes('开始任务'))");
         if(ok!="true"||!result.Contains("3-4"))throw new Exception("界面或离线任务预览未通过 "+result);
         await Task.Delay(350);

@@ -2,6 +2,7 @@ import json
 import subprocess
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 from lady import native
 
 
@@ -32,3 +33,25 @@ class NativeTest(unittest.TestCase):
     def test_status_for_other_device_fails_closed(self):
         with self.assertRaises(ValueError):
             native.parse({'cmd':'check','plan':{'items':[]}})
+
+    def test_open_and_exit_only_target_the_bound_foreground_game(self):
+        d=native.device
+        current=dict(index=0,created_timestamp=20260101,adb_port=16384,adb_host_ip='127.0.0.1',
+                     is_android_started=True,is_process_started=True)
+        with patch.object(d,'CREATED',current['created_timestamp']),patch.object(d,'info',return_value=current), \
+                patch.object(d,'_cmd') as cmd,patch.object(d,'probe',return_value={'state':'idle'}):
+            d.open_game()
+            cmd.assert_called_once_with(d.MANAGER,'control','-v','0','app','launch','-pkg',d.PACKAGE,timeout=15)
+            cmd.reset_mock()
+            with patch.object(d,'foreground',return_value=False):
+                with self.assertRaises(ValueError):
+                    native.dispatch({'cmd':'exit','confirmed':True},lambda *args:None)
+            cmd.assert_not_called()
+            with patch.object(d,'foreground',return_value=True):
+                native.dispatch({'cmd':'exit','confirmed':True},lambda *args:None)
+            cmd.assert_called_once_with(d.ADB,'-s','127.0.0.1:16384','shell','am','force-stop',d.PACKAGE)
+            cmd.reset_mock()
+            current['index']=3
+            for action in [d.open_game,d.exit_game]:
+                with self.assertRaises(ValueError):action()
+            cmd.assert_not_called()

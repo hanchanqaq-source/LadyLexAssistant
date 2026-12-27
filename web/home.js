@@ -72,8 +72,11 @@
   });
   on('change','[data-exit]',el=>{S.exitGame=el.checked;dock()});
   on('click','[data-progress]',el=>{V.period=el.dataset.progress;go('home','quests')});
-  action('clearSelection',()=>{S.selected=[];S.exitGame=false;refresh()});
-  action('presets',()=>modal('常用日常方案',[
+  action('clearSelection',()=>{
+    if(V.busy==='run')return toast('执行中，请先停止');
+    S.selected=[];S.exitGame=false;refresh();
+  });
+  action('presets',()=>V.busy==='run'?toast('执行中，请先停止'):modal('常用日常方案',[
     ['轻量收菜','收发远征、领取奖励'],['常规日常','远征、演习、战役、修理、领奖'],['只做演习','当前时段的舰队演习'],['只收远征','收发一轮后停止']
   ].map(([name,desc],i)=>`<button class="menurow" data-presetdaily="${i}"><span><b>${name}</b><small>${desc}</small></span>${ic('ChevronRight')}</button>`).join('')+note('只会更改勾选项，沿用各项设置。不会立即开始执行。')));
   on('click','[data-presetdaily]',b=>{
