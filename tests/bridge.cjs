@@ -10,7 +10,8 @@ const executablePath=process.env.LEX_BROWSER||['C:/Program Files (x86)/Microsoft
   try{
     let desktopBackup
     for(const os of ['windows','android']){
-      const page=await browser.newPage({viewport:os==='android'?{width:390,height:844}:{width:1210,height:832},locale:'zh-CN'})
+      const page=await browser.newPage({viewport:os==='android'?{width:390,height:844}:{width:1210,height:832},locale:'zh-CN',
+        isMobile:os==='android',hasTouch:os==='android'})
       await page.route(/^https?:/,r=>r.abort())
       await page.addInitScript(os=>{
         window.requests=[]
@@ -38,6 +39,19 @@ const executablePath=process.env.LEX_BROWSER||['C:/Program Files (x86)/Microsoft
         assert.match(await page.locator('dialog').innerText(),/BUILD\.md/)
         await click('close')
         await send('device',{state:'front',text:'游戏在前台'});await send('idle','')
+      }else{
+        for(const [width,height] of [[640,320],[844,372],[960,480],[390,844]]){
+          await page.setViewportSize({width,height})
+          const first=await page.locator('.jobcontrol').first().boundingBox()
+          const dock=await page.locator('#dock').boundingBox()
+          assert.ok(first.y+first.height<=dock.y,'first task hidden by footer at '+width+'x'+height)
+          assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1))
+          await page.locator('#dock button.primary').tap()
+          const submit=page.locator('dialog [data-action="launchMRA"]')
+          const target=await submit.boundingBox()
+          assert.ok(target.y+target.height<=height&&target.y>=0,'mobile confirmation out of view')
+          await page.locator('dialog [data-action="close"]').first().tap()
+        }
       }
       await click('review')
       const sheet=page.locator('dialog')
