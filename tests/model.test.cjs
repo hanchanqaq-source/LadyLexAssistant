@@ -9,6 +9,62 @@ const L=global.Lex
 const evening='2026-12-27T21:24:00+08:00'
 const day='2026-12-28T00:01:00+08:00'
 const reset='2026-12-28T03:00:00+08:00'
+test('a confirmed hunt uses only cleared opening nodes and re-ranks as each goal finishes',()=>{
+  const s=L.create()
+  L.set(s,'d_first',1,day)
+  L.set(s,'d_wins',10,day)
+  L.chooseEnemy(s,'d_enemy1','重巡',day)
+  L.chooseEnemy(s,'d_enemy2','轻母',day)
+  assert.deepEqual(L.huntPlan(s,'重巡',day),[])
+  s.cleared=['6-2','5-5']
+  const cold=JSON.stringify(s)
+  const both=L.huntPlan(s,'轻母',day)
+  assert.equal(both[0].code,'5-5')
+  assert.equal(both[0].node,'A')
+  assert.deepEqual(both[0].also,['重巡'])
+  assert.deepEqual(both[0].visits,[4,5])
+  assert.equal(both.find(v=>v.code==='6-2').node,'A')
+  assert.equal(JSON.stringify(s),cold)
+  L.set(s,'d_enemy2',10,day)
+  L.set(s,'d_enemy1',4,day)
+  const last=L.huntPlan(s,'重巡',day)
+  assert.equal(last[0].node,'B')
+  assert.deepEqual(last[0].also,[])
+  assert.deepEqual(last[0].visits,[1,1])
+  assert.equal(last[0].remaining,1)
+  assert.equal(last[0].code,'5-5')
+  assert.match(last[0].route,/平均航速/)
+  assert.equal(L.huntPlan(s,'轻母',day)[0].remaining,null)
+  assert.equal(L.huntPlan(s,'重巡',reset)[0].remaining,null)
+})
+test('hunt suggestions show fixed encounters only and never borrow locked tasks',()=>{
+  const s=L.create()
+  s.cleared=['3-4','5-3','5-5','6-1','6-2']
+  L.chooseEnemy(s,'d_enemy1','轻母',day)
+  const dormant=L.huntPlan(s,'轻母',day)
+  assert.ok(dormant.every(r=>!r.visits&&r.remaining===null))
+  assert.equal(L.huntPlan(s,'航母',day)[0].code,'6-2')
+  assert.equal(L.huntPlan(s,'战巡',day)[0].code,'5-3')
+  assert.equal(L.huntPlan(s,'潜艇',day)[0].code,'6-1')
+  assert.equal(L.huntPlan(s,'战列',day)[0].node,'B')
+  assert.equal(L.huntPlan(s,'驱逐',day)[0].code,'3-4')
+  for(const k of Object.keys(global.GUIDE.targets)){
+    assert.ok(L.huntPlan(s,k,day).every(r=>r.min>0&&r.max>=r.min&&s.cleared.includes(r.code)))
+  }
+  assert.deepEqual(L.huntPlan(s,'toString',day),[])
+})
+test('an observed event hunt carries over the reset and can share the same battles',()=>{
+  const s=L.create()
+  s.cleared=['6-2']
+  assert.equal(L.huntPlan(s,'战列',day)[0].remaining,null)
+  L.set(s,'x_bb',7,day)
+  assert.equal(L.huntPlan(s,'战列',day)[0].remaining,18)
+  L.set(s,'d_boss',1,day)
+  L.chooseEnemy(s,'d_enemy0','战列',day)
+  assert.equal(L.huntPlan(s,'战列',day)[0].remaining,18)
+  assert.equal(L.huntPlan(s,'战列',reset)[0].remaining,18)
+  assert.equal(L.huntPlan(s,'战列','2028-01-01')[0].remaining,null)
+})
 test('single tasks distinguish unknown from confirmed zero and multi-step goals use plain language',()=>{
   const s=L.create(),state=id=>L.questState(s,id,evening)
   assert.equal(state('d_first').label,'未识别')

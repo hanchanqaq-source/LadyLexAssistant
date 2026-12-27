@@ -112,6 +112,16 @@ window.GUIDE = (function(){
     ['潜艇','先筛选潜艇鱼雷，比鱼雷和命中，生存不足时换图或调整编队。','潜艇鱼雷','鱼雷'],
     ['导弹舰','先核对发射器类型和可用弹种，再比较火力和命中。','反舰导弹','火力']
   ];
+  // 只收录有明确出门条件的节点，敌方数量从海域表读取。
+  const huntRoutes=[
+    ['3-4','A','从 A 点开始。只打首点时，结算后回港。'],
+    ['5-3','B','全队最低航速至少 27 节。可能混有潜艇，留出反潜位。'],
+    ['5-5','A','旗舰用正规航母。分支显示多条可选时，确认走 A 点。'],
+    ['5-5','B','全队平均航速至少 27 节，旗舰避开航母。确认走 B 点。'],
+    ['6-1','A','全队最低航速不超过 27 节，分支确认 A 点。需带反潜舰和装备。'],
+    ['6-2','A','全队总等级至少 400。多个分支同时满足时选 A 点。'],
+    ['6-2','B','全队总等级至少 300。确认走 B 点，避免误入 A 点。']
+  ];
   const recipes={
     low:{label:'日常低耗',cost:[30,30,60,30]},
     small:{label:'小船 · 轻巡与驱逐',cost:[120,30,120,30]},
@@ -120,5 +130,5 @@ window.GUIDE = (function(){
     carrier:{label:'航母与装母',cost:[500,30,600,300]},
     missile:{label:'导驱与防驱',cost:[301,130,301,200]}
   };
-  return {sources,slots,formations,targets,cores,operations,recipes,daily,weekly,extra,christmas,calendar,stages,chestGear,routes,priorities,training,presets,loadouts};
+  return {sources,slots,formations,targets,cores,operations,recipes,daily,weekly,extra,christmas,calendar,stages,chestGear,routes,huntRoutes,priorities,training,presets,loadouts};
 })();

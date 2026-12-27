@@ -72,10 +72,24 @@
   on('input','#ship-query',el=>{V.ship=el.value.trim();$('ship-results').innerHTML=shipResults()});
   on('click','[data-shipquery]',b=>{V.ship=b.dataset.shipquery;go('maps','ships')});
   on('click','[data-find-enemy]',b=>{V.enemy=b.dataset.findEnemy;go('maps','enemy')});
+  function huntAdvice(type){
+    if(!L.own(G.targets,type))return '';
+    const best=L.huntPlan(S,type).slice(0,3);
+    if(!best.length)return note('目前没有符合条件的已通关首点。可先在海域中标记通关进度，再查看建议。');
+    const range=(a,b)=>a===b?String(a):a+'–'+b;
+    const extra=best[0].remaining?'还差 '+best[0].remaining+' 艘 · ':'';
+    return panel(title('已通关首点建议',tag(extra+type,'blue'),'优先看每场最少出现几艘，再看能否兼做其他日常。场数按每场全歼估算，实际进度以任务卡为准。'),
+      `<div class="cardgrid">${best.map(r=>`<button class="card tappable hunt-advice" data-map="${r.code}">
+        <div class="row spread wraprow"><b>${esc(r.code+'　'+r.node+' 点')}</b>${tag('每场 '+range(r.min,r.max)+' 艘','blue')}</div>
+        <p>${esc(r.route)}</p>
+        ${r.visits?`<b>约 ${range(...r.visits)} 场</b>`:''}
+        ${r.also.length?`<p>可同时打${esc(r.also.join('、'))}</p>`:''}
+        <div class="link">查看海域 ${ic('ChevronRight',15)}</div></button>`).join('')}</div>`);
+  }
   renderers.enemy=()=>{
     const rows=L.enemy(V.enemy);
     const types=L.uniq([...Object.keys(G.targets),...C.maps.flatMap(m=>Object.values(m.enemies).flatMap(Object.keys))]);
-    return panel(title('按敌舰找图',select('target-type',types,V.enemy,'敌舰种类'),'优先显示 A 点，再按该舰种最低数量排序。请核实入口分支和迂回，出现不代表一定击沉。'),
+    return huntAdvice(V.enemy)+panel(title('全部海域',select('target-type',types,V.enemy,'敌舰种类'),'包含未通关和非首点的记录。请核实入口分支和迂回，出现不代表一定击沉。'),
       `<div class="cardgrid">${rows.map(r=>`<button class="card tappable" data-map="${r.code}"><div class="row spread"><b>${esc(r.code+'　'+r.node)}</b>${tag(V.enemy+' × '+(r.min===r.max?r.min:r.min+'–'+r.max),r.min?'blue':'')}</div><p>${esc(r.name)} · 经验 ${r.xp}</p><span class="link">查看海域 ${ic('ChevronRight',15)}</span></button>`).join('')||empty('暂未收录该舰种')}</div>`);
   };
   on('change','#target-type',el=>{V.enemy=el.value;draw()});

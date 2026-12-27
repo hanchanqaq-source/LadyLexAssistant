@@ -28,6 +28,18 @@
 | [OpenWSGR/AutoWSGR](https://github.com/OpenWSGR/AutoWSGR) | 调研任务与关卡规划方式，未复制其代码、识别模板或配置。 |
 | [a2893005741/WarshipPilot](https://github.com/a2893005741/WarshipPilot) | 参考网页操作流程。桌面端采用本地窗口与一次性进程通信，无需监听网络端口。 |
 
+## 讨伐首点
+
+按已通关进度过滤，通过海域表取各阵容的最少与最多数量。每次都要核对游戏中的分支。攻略版本可能早于当前客户端，存在混编或路线变动的可能。
+
+| 首点 | 核对依据 |
+| --- | --- |
+| 3-4 A | [日常击沉任务](https://news.4399.com/zjsnr/xinde/m/693826.html) |
+| 5-3 B | [最低航速与分支](https://m.4399.cn/news-id-590613.html) |
+| 5-5 A、B | [地中海死斗](https://www.zjsnrwiki.com/wiki/海域资料/地中海死斗) 与游戏内旗舰、平均航速分路画面 |
+| 6-1 A | [北海风暴](https://www.zjsnrwiki.com/wiki/海域资料/北海风暴) 与 [反潜配置](https://www.taptap.cn/moment/306596584731181663) |
+| 6-2 A、B | [分支等级要求](https://www.gaoshouyou.com/zhanjianshaonvr/gonglue/50331) 与游戏内等级分路画面 |
+
 ## 署名与许可
 
 安卓分享码依据 [MaaFwApp 的 MXU 格式](https://github.com/Aliothmoon/MaaFwApp/blob/ef25bedca10785e446d8c2d891390f23d6019df6/app/src/main/java/com/aliothmoon/maafw/config/backup/MxuConfig.kt)和[选项映射](https://github.com/Aliothmoon/MaaFwApp/blob/ef25bedca10785e446d8c2d891390f23d6019df6/app/src/main/java/com/aliothmoon/maafw/config/backup/MxuConfigMapper.kt)独立实现。生成表前检查两个平台的 v3.2.7 任务定义是否相同。导出不包含定时策略、启动脚本、密码或设备标识。
