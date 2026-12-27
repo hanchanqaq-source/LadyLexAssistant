@@ -83,11 +83,10 @@ public final class Jobs {
         List<Job> result=new ArrayList<>();
         if(plan.has("fastBudget")&&(!selected.containsKey("decisive")||!(plan.get("fastBudget") instanceof Integer)
             ||plan.getInt("fastBudget")<0||plan.getInt("fastBudget")>12))throw new IllegalArgumentException("决战快修上限无效");
-        boolean finish=selected.containsKey("repair")&&selected.containsKey("claim");
         for(String k:ORDER){
-            if(!selected.containsKey(k)||(finish&&k.equals("repair")))continue;
+            if(!selected.containsKey(k))continue;
             JSONObject row=selected.get(k);
-            JSONObject ref=all.getJSONObject(finish&&k.equals("claim")?"finish":k);
+            JSONObject ref=all.getJSONObject(k);
             JSONObject pipe=ref.getJSONObject("pipeline"),options=ref.getJSONObject("options");
             Iterator<String> fields=options.keys();
             while(fields.hasNext()){

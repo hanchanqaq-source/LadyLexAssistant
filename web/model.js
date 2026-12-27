@@ -129,12 +129,14 @@ window.Lex = (function(C,G){
     const totals={};
     for (const session of sessions){
       if(!mapBy(session.code)||!bounded(session.minutes))continue;
-      const row=totals[session.code]||(totals[session.code]={code:session.code,n:0,drops:0,minutes:0,fuel:0,ammo:0});
+      const row=totals[session.code]||(totals[session.code]={code:session.code,n:0,drops:0,minutes:0,
+        fuel:0,ammo:0,wait:0,repairFuel:0,steel:0,alum:0});
       row.n++;
-      for(const k of ['minutes','drops','fuel','ammo'])row[k]+=bounded(session[k]);
+      for(const k of ['minutes','drops','fuel','ammo','wait','repairFuel','steel','alum'])row[k]+=bounded(session[k]);
     }
-    return Object.values(totals).map(r=>({...r,perHour:Math.round(r.drops*600/r.minutes)/10,
-      perDrop:r.drops?Math.round((r.fuel+r.ammo)*10/r.drops)/10:null})).sort((a,b)=>b.perHour-a.perHour);
+    return Object.values(totals).map(r=>({...r,active:r.minutes,minutes:r.minutes+r.wait,
+      perHour:Math.round(r.drops*600/(r.minutes+r.wait))/10,
+      perDrop:r.drops?Math.round((r.fuel+r.ammo+r.repairFuel)*10/r.drops)/10:null})).sort((a,b)=>b.perHour-a.perHour);
   }
   const team={fleet:1,formation:'单纵阵'};
   const defaults={
@@ -218,9 +220,10 @@ window.Lex = (function(C,G){
       return f.map(({ship,gear})=>{ensure(isString(ship,50)&&isString(gear,220));return {ship,gear}});
     });
     ensure(Array.isArray(v.sessions)&&v.sessions.length<=500);
-    s.sessions=v.sessions.map(({code,drops,minutes,fuel,ammo,date})=>{
+    s.sessions=v.sessions.map(({code,drops,minutes,fuel,ammo,date,wait=0,repairFuel=0,steel=0,alum=0})=>{
       ensure(mapBy(code)&&integer(drops,0,500)&&integer(minutes,1,1440)&&integer(fuel,0,999999)&&integer(ammo,0,999999)&&isString(date,20));
-      return {code,drops,minutes,fuel,ammo,date};
+      ensure(integer(wait,0,1440)&&[repairFuel,steel,alum].every(v=>integer(v,0,999999)));
+      return {code,drops,minutes,fuel,ammo,date,wait,repairFuel,steel,alum};
     });
     ensure(Array.isArray(v.missionNotes)&&v.missionNotes.length<=80);
     s.missionNotes=v.missionNotes.map(({title,end,progress,max})=>{

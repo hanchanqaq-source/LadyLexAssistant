@@ -22,7 +22,8 @@ window.PortReader=(function(C,G,L,H){
     if(!variants.has(key))variants.set(key,[]);
     variants.get(key).push(name);
   }
-  const shipName=text=>lookupShip(text)||short.get(canon(text));
+  const alias=new Map([['犬','爱宕'],['獒','高雄']]);
+  const shipName=text=>lookupShip(text)||short.get(canon(text))||alias.get(simple(text));
   const lookupShop=index([...new Set(C.shop.map(v=>v[2]))]);
   const tasks=[...G.daily,...G.weekly,...G.extra,...G.christmas].filter(t=>!t.random);
   // The game prints percentages separately from the goal. Never infer them from
@@ -145,12 +146,15 @@ window.PortReader=(function(C,G,L,H){
     }
     if(done)emit('maps','clear',key,true,key+' '+name,'已通关',Math.min(title.score,done.score));
   }
-  function readQuestCards(rows,k,emit){
-    for(const [title,goal,key,enemy] of questCards){
-      const labels=rows.filter(r=>r.x>240*k&&r.x<500*k&&r.text.replace('帯','带')===title);
+  const huntRewards={驱逐:[200,100],轻巡:[150,150],重巡:[100,250],战列:[200,300],轻母:[150,100],航母:[300,150],战巡:[300,300]};
+  const questText=t=>t.replace('帯','带').replace('重型巡洋舰','重巡洋舰').replace('轻型巡洋舰','轻巡洋舰').replace('轻航空母舰','轻型航空母舰');
+  function readQuestCards(rows,k,emit,resourceHunts){
+    for(const [title,goal,slot,enemy] of questCards){
+      let key=slot;
+      const labels=rows.filter(r=>r.x>240*k&&r.x<500*k&&questText(r.text)===title);
       if(labels.length!==1)continue;
       const label=labels[0];
-      const objectives=rows.filter(r=>Math.abs(r.x-label.x)<45*k&&r.y>label.y+22*k&&r.y<label.y+92*k&&r.text.replace(/^任务目标:?/,'')===goal);
+      const objectives=rows.filter(r=>Math.abs(r.x-label.x)<45*k&&r.y>label.y+22*k&&r.y<label.y+92*k&&questText(r.text.replace(/^任务目标:?/,''))===questText(goal));
       const bars=rows.filter(r=>r.x>870*k&&r.x<1110*k&&Math.abs(r.y-label.y)<34*k&&/^任务完成度:?(?:\d{1,3}%)?$/.test(r.text));
       const rewards=rows.filter(r=>r.text==='领取奖励'&&r.x>945*k&&r.x<1150*k&&Math.abs(r.y-label.y-106*k)<26*k);
       if(objectives.length!==1||bars.length+rewards.length!==1)continue;
@@ -160,9 +164,23 @@ window.PortReader=(function(C,G,L,H){
         // The two resource quests can have the same title as the core quest.
         const rewardsLine=rows.filter(r=>Math.abs((r.y-label.y)/k-110)<20&&r.x<883*k);
         const reward=rewardsLine.find(r=>r.text==='奖励'&&r.x>85*k&&r.x<182*k);
-        const amounts=rewardsLine.filter(r=>r.x>209*k&&/\d/.test(r.text));
-        if(!reward||amounts.length!==1||amounts[0].text!=='1'||Math.abs(amounts[0].x/k-260)>24)continue;
-        evidence.push(reward.score,amounts[0].score);
+        const amounts=rewardsLine.filter(r=>r.x>209*k&&/\d/.test(r.text)).sort((a,b)=>a.x-b.x);
+        if(!reward||!amounts.length||Math.abs(amounts[0].x/k-260)>24)continue;
+        if(amounts.length===3){
+          const expected=huntRewards[enemy];
+          if(!expected||!expected.every((n,i)=>String(n)===amounts[i].text)||
+             Math.abs(amounts[1].x/k-379)>24||Math.abs(amounts[2].x/k-491)>35||
+             !/^(国|囗)?1$/.test(amounts[2].text))continue;
+          if(!resourceHunts.has(enemy)){
+            const available=[1,2].find(n=>![...resourceHunts.values()].includes(n));
+            if(!available)continue;
+            resourceHunts.set(enemy,available);
+          }
+          key='d_enemy'+resourceHunts.get(enemy);
+          // The blueprint icon can touch its number. Keep a weak or merged reading for review.
+          evidence.push(amounts[2].score);
+        }else if(amounts.length!==1||amounts[0].text!=='1')continue;
+        evidence.push(reward.score,...amounts.slice(0,2).map(a=>a.score));
       }
       const result=n=>enemy?{enemy,n}:n;
       if(rewards.length){
@@ -193,13 +211,60 @@ window.PortReader=(function(C,G,L,H){
   function frames(raw){
     const lines=linesOf(raw);
     if(lines.some(x=>privatePage.test(simple(x?.text))))throw Error('当前页面可能含登录、协议或支付信息，已跳过整页');
-    return lines.filter(x=>x&&typeof x.text==='string'&&x.text.length<120&&Number.isFinite(x.score)&&x.score>=.6&&x.score<=1&&
+    return lines.filter(x=>x&&typeof x.text==='string'&&x.text.length<120&&Number.isFinite(x.score)&&
+      (x.score>=.6||x.score>=.53&&/^(国|囗)1$/.test(x.text))&&x.score<=1&&
       Array.isArray(x.box)&&x.box.length===4&&x.box.every(v=>Number.isFinite(v)&&v>=0&&v<20000))
       .map(({text,box:[x,y,w,h],score})=>({text:clean(text),x,y:y+h/2,w,h,score}))
       .filter(x=>x.text&&!sensitive.test(x.text)).sort((a,b)=>a.y-b.y||a.x-b.x);
   }
+  // Read a separately segmented roster. Only a clear lock symbol is evidence.
+  function readRoster(page,rows,emit){
+    if(!Array.isArray(page.cards)||![7,14].includes(page.cards.length))return false;
+    if(!['选择舰船','快速编队','排列顺序','显示切换','船坞容量','全部舰船'].every(label=>
+      rows.some(r=>(r.text===label||label==='选择舰船'&&r.text.startsWith('选择舰船点击右侧星标'))&&r.score>=.8)))return false;
+    if(rows.some(r=>/确定|确认|取消|是否|立即|钻石|重置|强化素材|删除|解除|支付|购买/.test(r.text)))return true;
+    const caps=rows.filter(r=>r.x>page.width*.84&&r.y<page.height*.095&&/^\d{1,5}\/\d{1,5}$/.test(r.text));
+    if(caps.length===1){
+      const [n,max]=caps[0].text.split('/').map(Number);
+      if(n>0&&n<=max)emit('ships','expected','ships',n,'船坞容量',n+' / '+max,caps[0].score,'包括当前编队中的舰船');
+    }
+    const seen=new Map(),fields=x=>x&&typeof x.text==='string'&&x.text.length<=44&&x.score>=.6&&x.score<=1&&
+      Number.isFinite(x.score)&&!privatePage.test(simple(x.text))&&!sensitive.test(x.text);
+    const kindLabels={潜:'潜艇',战舰:'战列',轻型航母:'轻母',装甲航母:'装母'};
+    for(const [i,card] of page.cards.entries()){
+      if(!card||![card.level,card.name,card.type].every(fields))continue;
+      const level=simple(card.level.text).match(/^LV\.?([1-9]\d{0,2})$/i);
+      if(!level||+level[1]>130)continue;
+      const value=+level[1],shown=clean(card.name.text).replaceAll('鳳','凤');
+      const label=clean(card.type.text).split('(')[0],type=kindLabels[label]||label;
+      const id=shipName(shown),possible=variants.get(canon(shown));
+      const names=(possible?.length?possible:(id?[id]:[])).filter(n=>type===C.shipNames[n]||type===C.retros?.[n]);
+      if(!names.length)continue;
+      const lock=['main','copy'].includes(card.lock)?card.lock:'unknown';
+      const group=(names.length===1?names[0]:shown)+'|'+lock+(lock==='main'?'':'|'+value);
+      const position=1+(seen.get(group)||0);
+      seen.set(group,position);
+      const key=group+(position>1&&lock!=='main'?'|'+position:'');
+      const score=Math.min(card.name.score,card.level.score,card.type.score);
+      const state={main:'金锁 · 保留',copy:'灰锁 · 核对副本',unknown:'锁标待核对'}[lock];
+      const hint=['第 '+(Math.floor(i/7)+1)+' 行第 '+(i%7+1)+' 格',type,
+        alias.has(shown)?'别名「'+shown+'」，请核对':names.length>1?'同名舰，请选舰号':''].filter(Boolean).join(' · ');
+      for(const name of names){
+        const ship={name,level:value,type,busy:false,lock,refit:'unknown'};
+        const row=emit('ships','ship',key,ship,name,'Lv.'+value+' · '+state,score,hint,
+          lock!=='main'||names.length!==1||alias.has(shown)||score<.90);
+        row.fromGrid=true;
+        if(position>1){
+          if(lock==='main'){row.checked=false;row.hint='同页出现多艘同名金锁舰，请逐艘核对'}
+          else{row.match=-1;row.checked=false;row.hint=hint+' · 本页同名同等级第 '+position+' 艘'}
+        }
+      }
+    }
+    return true;
+  }
   function read(raw,info={}){
     const result=new Map();
+    const resourceHunts=new Map(info.hunts||[]);
     const batches=Array.isArray(raw)?raw:[raw];
     if(batches.length>32)throw Error('一次最多核对 32 页');
     for(const [index,page] of batches.entries()){
@@ -299,8 +364,9 @@ window.PortReader=(function(C,G,L,H){
           for(const name of names){
             const ship={name,level:+m[3],busy:!!m[5],lock,refit:m[2]?'yes':'unknown',type:C.shipNames[name]};
             const key=(match||m[1])+'|'+(lock==='main'?'main':m[3]);
-            const hint=names.length>1?'同名舰，请选择舰号':m[5]||'';
-            hullHits.push(emit('ships','ship',key,ship,name,'Lv.'+m[3]+' · '+({main:'已锁定',copy:'未锁定',unknown:'锁定待核对'})[lock],score,hint,names.length>1));
+            const alternate=alias.has(m[1]);
+            const hint=alternate?'别名「'+m[1]+'」，请核对舰种和锁标':names.length>1?'同名舰，请选择舰号':m[5]||'';
+            hullHits.push(emit('ships','ship',key,ship,name,'Lv.'+m[3]+' · '+({main:'已锁定',copy:'未锁定',unknown:'锁定待核对'})[lock],score,hint,names.length>1||alternate));
           }
           return true;
         }
@@ -321,8 +387,9 @@ window.PortReader=(function(C,G,L,H){
         return false;
       }
       if(typeof page!=='string'){
+        if(readRoster(page,rows,emit))continue;
         if(readCoreList(rows,scale,emit)||readBattleStock(rows,scale,emit)||readDecisive(rows,scale,emit)||readYard(rows,scale,emit))continue;
-        readQuestCards(rows,scale,emit);
+        readQuestCards(rows,scale,emit,resourceHunts);
         readBath(rows,scale,emit);
         readMapBrowser(rows,scale,emit);
       }
@@ -408,7 +475,9 @@ window.PortReader=(function(C,G,L,H){
   }
   function audit(s,raw,now=Date.now()){
     const p=s.port,report={abbreviated:false};
+    report.hunts=[1,2].map(n=>[L.task(s,'d_enemy'+n,now).enemy,n]).filter(([enemy])=>enemy);
     report.rows=read(raw,report);
+    delete report.hunts;
     for(const row of report.rows){
       const {kind,key,data}=row;
       let last,next=data,guard=false;

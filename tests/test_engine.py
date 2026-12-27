@@ -81,6 +81,18 @@ class EngineTest(unittest.TestCase):
                 self.assertIn(job.entry,self.res.node_list)
                 self.assertTrue(self.res.override_pipeline(job.pipeline))
 
+    def test_native_natural_repair_and_optional_claim_run_separately(self):
+        from lady.engine import split_finish
+        for kinds,result in [(['repair'],[True,False]),(['claim'],[False,True]),
+                             (['repair','claim'],[True,True]),(['map'],[False,True])]:
+            job,=compile_plan(dict(exitGame=False,items=[dict(kind=k,code='1-1') if k=='map' else dict(kind=k) for k in kinds]))
+            take_bath,remaining=split_finish(job)
+            self.assertEqual([take_bath,remaining is not None],result)
+            if remaining:
+                self.assertNotEqual(remaining.options.get('自动入浴'),'Yes')
+                if 'claim' in kinds:
+                    self.assertEqual(remaining.options['自动领取任务奖励'],'Yes')
+
     def test_frames_bgr_and_reject_bad_or_vertical_frame(self):
         src = struct.pack('<4I',1280,720,1,0)+bytes([9,80,120,255])*(1280*720)
         self.assertEqual(decode(src)[0,0].tolist(),[120,80,9])

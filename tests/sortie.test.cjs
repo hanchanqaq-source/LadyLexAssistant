@@ -6,6 +6,29 @@ const T=Sortie,L=Lex
 const t=Date.parse('2026-12-27T17:00:00+08:00')
 const during=Date.parse('2026-12-17T17:00:00+08:00')
 const add=(code,drops,minutes,fuel=100)=>({code,drops,minutes,fuel,ammo:50,date:'2026-12-17'})
+test('only time spent waiting is added to a rotation and repair fuel is counted once',()=>{
+  const s=L.create()
+  s.cleared=['7-4','8-5']
+  s.sessions=[0,1,2].flatMap(i=>[
+    {...add('7-4',4,10,90),wait:i?0:30,repairFuel:240,steel:250,alum:30},
+    add('8-5',3,10,110)
+  ])
+  const restored=L.restore(L.backup(s)),ranking=T.rank(restored)
+  assert.equal(ranking.best.code,'8-5')
+  assert.equal(T.rank(restored,'cost').best.code,'8-5')
+  const row=ranking.rows.find(r=>r.code==='7-4')
+  assert.equal(row.wait,30)
+  assert.equal(row.minutes,60)
+  assert.equal(row.perHour,12)
+  assert.equal(row.perDrop,95)
+  assert.equal(row.steel,750)
+  assert.equal(row.alum,90)
+  assert.equal(ranking.best.wait,0)
+  s.sessions[0].wait=-1
+  assert.throws(()=>L.restore(L.backup(s)))
+  s.sessions=[1,2,3].map(()=>({...add('7-4',3,1),wait:60}))
+  assert.equal(T.rank(s).best,null)
+})
 test('progress separates current chapter, selected map, first clear, suppression and unknown entry',()=>{
   const s=L.create()
   assert.equal(T.front(s).code,'')

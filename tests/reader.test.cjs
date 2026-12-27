@@ -6,6 +6,54 @@ const R=PortReader,H=Harbor,L=Lex
 const time=Date.parse('2026-12-27T17:00:00+08:00')
 const frame=(...rows)=>({width:1280,height:720,lines:rows.map(([text,x=10,y=0,w=100,score=.98])=>({text,box:[x,y,w,30],score}))})
 const review=(s,x)=>R.merge(s,R.read(x).filter(row=>row.checked),time)
+const rosterPage=(...entries)=>{
+  const page=frame(['选择舰船',144,12],['快速编队',1115,210],['船坞容量',1001,23],['67/100',1132,22],['排列顺序',1119,335],['显示切换',1120,110],['全部舰船',1105,135])
+  const word=(text,score=.98)=>({text,score})
+  page.cards=Array.from({length:7},(_,i)=>{
+    const [name,level,lock,type,confidence]=entries[i]||[]
+    return name?{name:word(name,confidence),level:word(level),lock,type:word(type)}:{lock:'unknown'}
+  })
+  return page
+}
+test('seven-column list reads slot identity, explicit lock and capacity with no cross-card stitching',()=>{
+  const main=['胡德','LV.110','main','战巡(E国)'],copy=['胡德','LV.1','copy','战巡(E国)']
+  const page=rosterPage(main,copy,copy,['Z31','LV.1','unknown','驱逐(G国)'],['大鳳','LV.95','main','装母(J国)'])
+  const rows=R.read([page,page]),ships=rows.filter(x=>x.kind==='ship')
+  assert.equal(ships.length,5)
+  assert.equal(rows.find(x=>x.kind==='expected').data,67)
+  assert.equal(ships.filter(x=>x.data.lock==='copy').length,2)
+  assert.equal(ships.find(x=>x.key.includes('Z31')).checked,false)
+  assert.equal(ships.find(x=>x.label==='大凤').checked,true)
+  assert.ok(ships.filter(x=>x.data.lock==='copy').every(x=>!x.checked))
+  const merged=R.merge(L.create(),rows.filter(r=>r.checked||r.data.lock==='copy'),time)
+  assert.equal(merged.port.ships.length,4)
+  assert.equal(merged.port.ships.filter(x=>x.name==='胡德').length,3)
+  assert.equal(merged.port.ships.filter(x=>x.name==='胡德'&&x.lock==='main')[0].level,110)
+  assert.equal(merged.port.expected.ships,67)
+})
+test('roster requires a real list, known ship type and an unambiguous level',()=>{
+  const page=rosterPage(['獒','LV.1','copy','重巡(J国)'],['胡德','LV.1i0','main','战巡(E国)'],
+    ['U-96','LV.88','main','轻巡(E国)'],['Z31','LV.81','main','驱逐(G国)',.78],
+    ['大黄蜂','LV.0','main','航母(U国)'])
+  const ships=r=>R.read(r).filter(x=>x.kind==='ship')
+  const rows=ships(page)
+  assert.deepEqual(rows.map(r=>r.label),['高雄','Z31'])
+  assert.equal(rows.filter(r=>r.checked).length,0)
+  assert.equal(ships({...page,lines:page.lines.slice(1)}).length,0)
+  assert.equal(ships({...page,cards:page.cards.slice(0,6)}).length,0)
+  assert.equal(ships({...page,lines:[...page.lines,...frame(['是否替换']).lines]}).length,0)
+  const ambiguous=rosterPage(['列克星敦','LV.67','main','航母(U国)'])
+  assert.ok(ships(ambiguous).length>=2&&ships(ambiguous).every(x=>!x.checked&&x.conflict))
+})
+test('a censored ship name can suggest the catalog entry but never infer a lock',()=>{
+  assert.equal(R.shipName('犬'),'爱宕')
+  const row=R.read('犬 Lv.1').find(r=>r.kind==='ship')
+  assert.equal(row.data.name,'爱宕')
+  assert.equal(row.data.lock,'unknown')
+  assert.equal(row.checked,false)
+  assert.equal(R.read('犬').length,0)
+  assert.equal(R.shipName('犬A'),undefined)
+})
 test('ship and development yards keep blueprints apart and exclude the premium balance',()=>{
   const yard=(which,qty,...extra)=>frame(['建造',200,10],['解装',365,13],['开发',525,13],['废弃',694,10],
     [String(qty),878,82,56],['7',1020,84,20],['330',1160,81,50],
@@ -96,6 +144,29 @@ test('a random core quest needs matching title, target, quantity and a single co
  assert.equal(R.audit(conflicts,frame(...card),time).rows.find(x=>x.key==='d_enemy0').checked,false)
  for(const bad of [card.slice(0,4),card.concat([['50',367,205]]),[card[0],['任务目标:舰队出征，击沉10艘敌军舰队中的驱逐舰',330,151,430],...card.slice(2)]]){
    assert.equal(R.read(frame(...bad)).some(x=>x.key==='d_enemy0'),false)
+ }
+})
+test('resource hunts stay distinct from a core hunt, even across pages or a different sort order',()=>{
+ const card=(target,goal,pct,a,b,y,blueprint='1')=>[
+   ['[出征]作战：'+target,330,y],['任务目标:舰队出征，击沉'+goal+'艘敌军舰队中的'+target,330,y+56,426],
+   ['任务完成度：',983,y+5],[pct+'%',1098,y+6],['奖励',125,y+105],
+   [a,260,y+108],[b,379,y+108],[blueprint,493,y+108]]
+ const ca=card('重型巡洋舰',5,40,'100','250',95)
+ const cvl=card('轻型航空母舰',10,20,'150','100',275,'国1')
+ const page=frame(...ca,...cvl),single=frame(...cvl)
+ const s=review(L.create(),[page,single])
+ assert.equal(L.task(s,'d_enemy1',time).enemy,'重巡')
+ assert.equal(L.get(s,'d_enemy1',time),2)
+ assert.equal(L.task(s,'d_enemy2',time).enemy,'轻母')
+ assert.equal(L.get(s,'d_enemy2',time),2)
+ assert.equal(L.get(s,'d_enemy0',time),0)
+ const last=R.audit(s,single,time).rows.filter(x=>x.kind==='task')
+ assert.equal(last.length,1)
+ assert.equal(last[0].key,'d_enemy2')
+ assert.equal(last[0].checked,true)
+ for(const bad of [ca.slice(0,-1),ca.concat([['2',606,206]]),card('重型巡洋舰',5,40,'150','100',95),
+   card('重型巡洋舰',5,40,'100','250',95,'2')]){
+   assert.equal(R.read(frame(...bad)).filter(x=>x.kind==='task').length,0)
  }
 })
 test('historical battle page identifies all five ordered balances, ignoring rewards and the reset button',()=>{

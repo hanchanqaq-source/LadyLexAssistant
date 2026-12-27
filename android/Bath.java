@@ -1,0 +1,358 @@
+package io.ladylex.assistant;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Color;
+import android.graphics.Point;
+import android.os.SystemClock;
+import java.util.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/** Native daily bath. Never touches a tool, a per-ship damage button or a generic confirmation. */
+final class Bath {
+    private static final Pattern STOP=Pattern.compile("立即|确认|确定|是否|加速|取消|购买|充值|使用|消耗|支付|付费|钻石|验证码|登录|隐私|聊天|邮件|重连|公告|网络异常|退出|删除|用户协议|不足");
+    private static final Pattern BOARD=Pattern.compile("搓背|放弃|放棄|成功|失败|箭头|选择受损");
+    private static final Pattern TIMER=Pattern.compile("([0-9]{2})[:.：]([0-9]{2})[:.：]([0-9]{2})$");
+    private static final String KEYS="RDLU";
+    private static int sx(int v,int width){return Math.round(v*width/1920f);}
+    private static int sy(int v,int height){return Math.round(v*height/1080f);}
+    private static double dist(Point a,Point b){return Math.hypot(a.x-b.x,a.y-b.y);}
+    static final class Row {
+        String text;
+        int x,y,right;
+        double score;
+        Row(JSONObject p,int w,int h)throws Exception{
+            JSONArray a=p.getJSONArray("box");
+            text=p.getString("text");score=p.getDouble("score");
+            int u=a.getInt(0),v=a.getInt(1),s=a.getInt(2),t=a.getInt(3);
+            if(u<0||v<0||s<1||t<1||u+s>w||v+t>h||!(score>=0&&score<=1))
+                throw new IllegalStateException("浴场读数异常");
+            x=Math.round(u*1920f/w);right=Math.round((u+s)*1920f/w);y=Math.round(v*1080f/h);
+        }
+    }
+    private static List<Row> parse(JSONObject p,boolean selection)throws Exception{
+        int w=p.getInt("width"),h=p.getInt("height");
+        JSONArray raw=p.getJSONArray("lines");
+        if(h<640||h>4320||Math.abs((double)w/h-16.0/9)>.018||raw.length()>180)return Collections.emptyList();
+        List<Row> rows=new ArrayList<>();
+        for(int i=0;i<raw.length();i++){
+            Row r=new Row(raw.getJSONObject(i),w,h);
+            if(STOP.matcher(r.text).find()||r.text.contains("快速修")&&!(selection&&r.text.equals("快速修理")))
+                return Collections.emptyList();
+            rows.add(r);
+        }
+        return rows;
+    }
+    private static boolean room(List<Row> rows){
+        boolean pick=false,decor=false;
+        Set<String> names=new HashSet<>();
+        for(Row r:rows)if(r.score>=.82){
+            if(r.text.equals("选择舰船")&&r.right>1680&&r.y<125)pick=true;
+            if(r.text.equals("更换装饰")&&r.right>1710&&r.y>201&&r.y<343)decor=true;
+            if(r.text.endsWith("号浴场")&&r.right<315&&r.y>153&&r.y<528)names.add(r.text);
+        }
+        return rows.size()<=80&&pick&&decor&&names.size()>=2;
+    }
+    private static boolean idleRoom(List<Row> rows){
+        for(Row r:rows)if(BOARD.matcher(r.text).find())return false;
+        return room(rows);
+    }
+    static List<Point> targets(JSONObject p)throws Exception{
+        List<Row> rows=parse(p,false);
+        if(!idleRoom(rows))return Collections.emptyList();
+        List<Point> pts=new ArrayList<>();
+        for(Row r:rows){
+            Matcher m=TIMER.matcher(r.text);
+            if(!m.find()||r.score<.82||r.right<=238||r.right>=1170||r.y<=564||r.y>=756)continue;
+            int h=Integer.parseInt(m.group(1)),min=Integer.parseInt(m.group(2)),s=Integer.parseInt(m.group(3));
+            if(min>=60||s>=60||h*3600+min*60+s<20)continue;
+            Point pt=new Point(r.right-83,r.y+169);
+            for(Point old:pts)if(dist(pt,old)<.055*1920)return Collections.emptyList();
+            pts.add(pt);
+        }
+        if(pts.size()>4)return Collections.emptyList();
+        pts.sort((a,b)->a.y==b.y?b.x-a.x:b.y-a.y);
+        return pts;
+    }
+    static List<Point> eligible(List<JSONObject> previous,JSONObject after)throws Exception{
+        List<Point> seen=new ArrayList<>(),out=new ArrayList<>();
+        for(JSONObject p:previous){
+            List<Row> rows=parse(p,false);
+            if(!idleRoom(rows))return out;
+            for(Row r:rows)if(TIMER.matcher(r.text).find())seen.add(new Point(r.right-83,r.y+169));
+        }
+        for(Point pt:targets(after)){
+            boolean fresh=true;
+            for(Point old:seen)if(dist(pt,old)<.042*1920)fresh=false;
+            if(fresh)out.add(pt);
+        }
+        return out;
+    }
+    private static boolean aligned(List<Row> rows,String text,int x,int y,double confidence){
+        int n=0;
+        for(Row r:rows)if(text.equals(r.text)){
+            if(Math.abs(x-r.x)>66||Math.abs(y-r.y)>38||r.score<confidence)return false;
+            n++;
+        }
+        return n==1;
+    }
+    private static boolean lineup(JSONObject p)throws Exception{
+        List<Row> rows=parse(p,false);
+        for(Row r:rows)if(r.text.matches("出征准备|快速编队|全部入浴"))return false;
+        return aligned(rows,"编队",296,23,.84)&&aligned(rows,"补给",548,23,.84)&&
+               aligned(rows,"装备",792,23,.84)&&aligned(rows,"修理舰船",1706,27,.84);
+    }
+    private static boolean sameSize(JSONObject p,Bitmap b)throws Exception{
+        return b.getWidth()==p.getInt("width")&&b.getHeight()==p.getInt("height");
+    }
+    private static double[] region(Bitmap b,int left,int top,int right,int bottom){
+        int w=b.getWidth(),h=b.getHeight();
+        double[] avg=new double[4];
+        int n=0;
+        for(int x=sx(left,w);x<sx(right,w);x++)for(int y=sy(top,h);y<sy(bottom,h);y++){
+            int rgb=b.getPixel(x,y);
+            int r=Color.red(rgb),g=Color.green(rgb),v=Color.blue(rgb);
+            avg[0]+=v;avg[1]+=g;avg[2]+=r;avg[3]+=Math.max(Math.max(v,g),r)-Math.min(Math.min(v,g),r);
+            n++;
+        }
+        for(int i=0;i<4;i++)avg[i]/=n;
+        return avg;
+    }
+    static String panel(JSONObject p,Bitmap b)throws Exception{
+        if(!sameSize(p,b))return null;
+        List<Row> rows=parse(p,true);
+        if(!aligned(rows,"选择受损舰船",81,74,.84)||!aligned(rows,"快速修理",724,158,.84)||
+           !aligned(rows,"全部入浴",1226,150,.84)||!aligned(rows,"全部修理",1532,148,.84))return null;
+        double[] toggle=region(b,872,165,952,198);
+        if((toggle[0]+toggle[1]+toggle[2])/3<=150||toggle[3]>=11)return null;
+        int elapsed=0,hp=0;boolean body=false;
+        for(Row r:rows){
+            if(r.y>380)body=true;
+            if(r.y>805&&r.text.contains("耗时"))elapsed++;
+            if(r.text.matches("[0-9]{1,3}/[0-9]{1,3}")&&r.y>690&&r.y<835&&r.score>.79){
+                String[] parts=r.text.split("/");
+                int current=Integer.parseInt(parts[0]),max=Integer.parseInt(parts[1]);
+                if(current<=0||current>=max)return null;
+                hp++;
+            }
+        }
+        if(!body)return "empty";
+        if(elapsed<1||elapsed!=hp||hp>6)return null;
+        double[] left=region(b,1206,140,1458,212);
+        return left[0]>146&&left[0]-left[2]>68&&left[0]-left[1]>26?"normal":null;
+    }
+    static Point dismiss(JSONObject p,Bitmap b)throws Exception{
+        if(!"empty".equals(panel(p,b)))return null;
+        int w=b.getWidth(),h=b.getHeight();
+        Point target=null;double best=60;
+        int[] crop=new int[57*57];
+        for(int y=-28;y<=28;y++)for(int x=-28;x<=28;x++)
+            crop[(y+28)*57+x+28]=b.getPixel(sx(1835+x,w),sy(96+y,h));
+        for(int cx=-6;cx<=6;cx+=2)for(int cy=-6;cy<=6;cy+=2){
+            double white=0,blue=0,mean=0;int count=0,other=0;
+            for(int x=-21;x<=21;x++)for(int y=-21;y<=21;y++){
+                int px=crop[(cy+y+28)*57+cx+x+28],r=Color.red(px),g=Color.green(px),v=Color.blue(px);
+                int d=Math.abs(Math.abs(y)-Math.abs(x));
+                if(d<=2&&Math.max(Math.abs(y),Math.abs(x))<15){
+                    white+=Math.min(Math.min(v,r),g);count++;
+                }
+                if(d>9){blue+=v-r;mean+=(v+g+r)/3.0;other++;}
+            }
+            if(white/count<168||blue/other<68)continue;
+            double score=white/count-mean/other-.03*Math.hypot(cx,cy);
+            if(score>best){target=new Point(1835+cx,96+cy);best=score;}
+        }
+        return target;
+    }
+    private static double segment(int x,int y,int ax,int ay,int bx,int by){
+        double u=Math.max(0,Math.min(1,((x-ax)*(bx-ax)+(y-ay)*(by-ay))/
+            (double)((bx-ax)*(bx-ax)+(by-ay)*(by-ay))));
+        return Math.hypot(x-ax-u*(bx-ax),y-ay-u*(by-ay));
+    }
+    private static int[][] masks(){
+        int[][] values=new int[8][125*125];
+        int[] sizes=new int[8];
+        for(int x=-62;x<=62;x++)for(int y=-62;y<=62;y++){
+            double d=Math.min(segment(x,y,-44,0,44,0),
+                Math.min(segment(x,y,3,-42,44,0),segment(x,y,3,42,44,0)));
+            if(d>=6&&!(d>10&&d<15))continue;
+            int dx=x,dy=y;
+            for(int i=0;i<4;i++){
+                int k=2*i+(d<6?0:1);
+                values[k][sizes[k]++]=dy*1920+dx;
+                int swap=dx;dx=-dy;dy=swap;
+            }
+        }
+        for(int i=0;i<8;i++)values[i]=Arrays.copyOf(values[i],sizes[i]);
+        return values;
+    }
+    private static final int[][] MASK=masks();
+    private static double mean(int[] p,int pos,int[] mask){
+        long total=0;
+        for(int step:mask)total+=p[pos+step];
+        return total/(3.0*mask.length);
+    }
+    static String directions(JSONObject p,Bitmap image)throws Exception{
+        if(!sameSize(p,image))return null;
+        List<Row> rows=parse(p,false);
+        if(!room(rows))return null;
+        boolean quit=false,hint=false;
+        for(Row r:rows){
+            if(r.score>=.64&&r.text.matches("放弃|放棄")&&r.right>1660&&r.y>916)quit=true;
+            if(r.score>=.82&&r.y>930&&r.y<1064&&r.text.contains("箭头")&&r.text.contains("滑屏")&&r.text.contains("搓背"))hint=true;
+        }
+        if(!quit||!hint)return null;
+        int w=image.getWidth(),h=image.getHeight();
+        int[] row=new int[w],region=new int[1920*142];
+        boolean live=false;
+        for(int y=sy(796,h);y<sy(823,h)&&!live;y++){
+            image.getPixels(row,0,w,0,y,w,1);
+            int count=0;
+            for(int x=sx(314,w);x<sx(1604,w);x++)
+                if(Color.blue(row[x])<110&&Color.red(row[x])>168&&Color.green(row[x])>45)count++;
+            live=count>=w*.345;
+        }
+        if(!live)return null;
+        for(int y=0;y<142;y++){
+            image.getPixels(row,0,w,0,sy(y+595,h),w,1);
+            for(int x=0;x<1920;x++){
+                int color=row[Math.min(w-1,sx(x,w))];
+                region[y*1920+x]=Color.red(color)+Color.green(color)+Color.blue(color);
+            }
+        }
+        StringBuilder result=new StringBuilder();
+        for(int col=0;col<6;col++){
+            int center=Math.round(1920f*(2+col)/9);
+            double top=-1000,next=-1000;
+            int which=0;
+            for(int i=0;i<4;i++){
+                double best=-1000;
+                for(int x=center-4;x<=center+4;x+=2)for(int y=66;y<=74;y+=2){
+                    int pos=1920*y+x;
+                    best=Math.max(best,mean(region,pos,MASK[i*2])-mean(region,pos,MASK[i*2+1]));
+                }
+                if(best>top){next=top;top=best;which=i;}
+                else if(best>next)next=best;
+            }
+            if(top<16||top-next<6)return null;
+            result.append(KEYS.charAt(which));
+        }
+        return result.toString();
+    }
+    private static String result(JSONObject p)throws Exception{
+        List<Row> rows=parse(p,false);
+        if(!room(rows))return null;
+        boolean success=false,credit=false,miss=false;
+        for(Row r:rows)if(r.score>=.82){
+            if(r.text.contains("搓背成功")&&r.y>555&&r.y<706)success=true;
+            if(r.text.contains("搓背失败")&&r.y>555&&r.y<706)miss=true;
+            if(r.text.replace('％','%').contains("修理时间减少10%")&&r.y>683&&r.y<792)credit=true;
+        }
+        return success&&credit&&!miss?"ok":miss&&!success&&!credit?"miss":null;
+    }
+    private final Inspection inspection;
+    private final Vision vision;
+    private final Vision.Device device;
+    private Bitmap image;
+    private JSONObject page;
+    private int w,h;
+    Bath(Context context,Vision v,Vision.Device d)throws Exception{
+        inspection=new Inspection(context);vision=v;device=d;
+    }
+    private void fresh()throws Exception{
+        if(!device.live())throw new IllegalStateException("游戏不在前台");
+        if(image!=null)image.recycle();
+        image=device.frame();
+        if(w==0){w=image.getWidth();h=image.getHeight();}
+        if(w!=image.getWidth()||h!=image.getHeight())throw new IllegalStateException("画面尺寸已改变，暂停入浴");
+        page=vision.scan(image);
+        if(!device.live())throw new IllegalStateException("游戏不在前台");
+    }
+    private void move(int x,int y,int a,int b,int ms)throws Exception{
+        if(!device.live()||!device.move(sx(x,w),sy(y,h),sx(a,w),sy(b,h),ms))
+            throw new IllegalStateException("操作中断，已停止入浴");
+    }
+    private void tap(int x,int y)throws Exception{move(x,y,x,y,0);}
+    private Point action(String key)throws Exception{
+        switch(key){
+            case "port":return inspection.action("quests",page)!=null?new Point(1574,1012):null;
+            case "dock":return lineup(page)?new Point(1760,43):null;
+            case "choose":return idleRoom(parse(page,false))?new Point(1769,77):null;
+            case "close":return dismiss(page,image);
+            case "natural":return "normal".equals(panel(page,image))?new Point(1340,182):null;
+            case "leaveRoom":return idleRoom(parse(page,false))?new Point(91,72):null;
+            case "leaveDock":return lineup(page)?new Point(65,60):null;
+            default:return null;
+        }
+    }
+    private JSONObject step(String key)throws Exception{
+        Point point=action(key);
+        if(point==null)throw new IllegalStateException("未确认船坞或浴场，已暂停");
+        fresh();
+        if(!point.equals(action(key)))throw new IllegalStateException("入浴前画面已变化，已停止");
+        JSONObject previous=page;
+        tap(point.x,point.y);SystemClock.sleep(1660);fresh();
+        return previous;
+    }
+    private boolean present(Point pt)throws Exception{
+        int hits=0;
+        for(Point p:targets(page))if(dist(p,pt)<.021*1920)hits++;
+        return hits==1;
+    }
+    private void play(List<Point> points)throws Exception{
+        for(Point pt:points){
+            if(!present(pt))continue;
+            fresh();
+            if(!present(pt))return;
+            device.stage("核对箭头");
+            long start=SystemClock.elapsedRealtime();
+            tap(pt.x,pt.y);
+            SystemClock.sleep(880);fresh();
+            if(idleRoom(parse(page,false)))continue;
+            String order=directions(page,image);
+            if(order==null)throw new IllegalStateException("搓背提示不完整，保留画面供核对");
+            for(int i=0;i<6;i++){
+                if(SystemClock.elapsedRealtime()-start>7850)throw new IllegalStateException("搓背时间不足，请核对计时");
+                int k=KEYS.indexOf(order.charAt(i));
+                int x=k==0?160:k==2?-160:0,y=k==1?160:k==3?-160:0;
+                move(960-x,527-y,960+x,527+y,94);
+            }
+            SystemClock.sleep(1250);fresh();
+            String outcome=result(page);fresh();
+            if(outcome==null||!outcome.equals(result(page)))throw new IllegalStateException("未核实搓背结果，请检查游戏画面");
+            device.stage("ok".equals(outcome)?"减时10%":"搓背未成功");
+            tap(960,634);SystemClock.sleep(1350);fresh();
+        }
+    }
+    void run()throws Exception{
+        try{
+            device.stage("检查入浴");
+            fresh();step("port");step("dock");
+            List<JSONObject> prior=new ArrayList<>();
+            prior.add(page);prior.add(step("choose"));
+            String state=panel(page,image);
+            if("empty".equals(state))step("close");
+            else if("normal".equals(state)){
+                device.stage("自然入浴");
+                JSONObject confirmed=step("natural");
+                int expected=0;
+                for(Row row:parse(confirmed,true))if(row.y>805&&row.text.contains("耗时"))expected++;
+                for(JSONObject old:prior)expected=Math.min(expected,4-targets(old).size());
+                if("empty".equals(panel(page,image)))step("close");
+                for(int i=0;i<21;i++){
+                    if(!idleRoom(parse(page,false)))throw new IllegalStateException("未核实自然修理，已停止");
+                    if(eligible(prior,page).size()>=expected)break;
+                    SystemClock.sleep(1350);fresh();
+                }
+                play(eligible(prior,page));
+            }else throw new IllegalStateException("无法核实快修开关或受损名单，未提交修理");
+            step("leaveRoom");
+            if(lineup(page))step("leaveDock");
+            if(inspection.action("quests",page)==null)throw new IllegalStateException("请核对是否回到母港");
+            device.stage("浴场已检查");
+        }finally{if(image!=null)image.recycle();}
+    }
+}

@@ -4,6 +4,8 @@
 
 ## 游戏与资料
 
+- 部分掉落和船坞会使用不同舰名。对照[爱宕的图鉴与台词](https://www.zjsnrwiki.com/wiki/爱宕)核对「犬」，对照[高雄的图鉴](https://www.zjsnrwiki.com/wiki/獒)核对「獒」。识别为别名时保留人工核实，不能从名称推断锁定状态。
+
 - [国服官网](https://www.jianniang.com/)和[用户协议](https://www.moefantasy.com/yhxy.html)是客户端与使用规则的来源。官方协议限制模拟用户操作，使用前请先读[免责声明](DISCLAIMER.md)。
 - [圣诞更新公告](https://www.jianniang.com/2026-12-23/1798020720d7044.html)、[官方动态](https://www.taptap.cn/moment/884858696830550858)与[任务表](https://www.zjsnrwiki.com/wiki/任务)用于核对四个节日目标。建造与料理两项分别给 12 和 25 个战利品。开始时间按更新完成时间估计，截止时间按 12 月 31 日 24 时。
 - [11 月更新](https://www.jianniang.com/2026-11-26/1795688194d7036.html)和[战利品与功勋](https://www.zjsnrwiki.com/wiki/战利品与功勋)用于核对上期开放时间、商店价格、限购及掉落规则。第 86 期于 12 月 20 日结束。商店索引涵盖历史条目，限时上架与实际库存请核实游戏。

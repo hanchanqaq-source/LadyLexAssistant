@@ -15,7 +15,7 @@
       }
       case 'map':return a.code+' · '+n+' · '+a.nodes+' 战斗节点 · '+a.count+' 次';
       case 'decisive':return a.stage+' '+G.stages[+a.stage[1]-1]+' · '+a.count+' 次'+(a.kearsarge?' · 奇尔沙治':'');
-      case 'repair':return '空闲船坞全部入浴 · '+(S.port.repairs.length?'已登记 '+S.port.repairs.length+' 艘':'自然恢复优先');
+      case 'repair':return '自然入浴 · '+(S.port.repairs.length?'已登记 '+S.port.repairs.length+' 艘':'尝试免费搓澡');
       case 'claim':return '最后收取可领取的任务奖励';
     }
   }

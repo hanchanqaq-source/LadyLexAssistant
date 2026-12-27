@@ -133,7 +133,7 @@
       <div class="stack">${list}</div>
       <h3>登记待修舰船</h3><div class="formgrid">${field('舰名',plain('bath-name','','如 胡德',40))}${field('修理分钟数',n('bath-minutes',null,'修理时长',43200,1))}</div>
       <div class="row wraprow spread">${check('id="bath-needed"',false,'下次出击需要')}${act('addBath','添加记录','Plus','btn secondary')}</div>
-      ${note('仅联动版与电脑端的舰队决战执行快修上限。预算按半小时内核对的库存扣除保留量，默认 0 次。浴室搓澡和道具使用均需手动。','ShieldAlert','warm')}`,
+      ${note('电脑端和联动版会先核对快修已关，再安排自然入浴。只对本轮新入浴、计时清晰的舰船尝试免费搓澡。仅舰队决战可使用快修预算，库存需在半小时内核对，扣除保留量后默认仍为 0 次。','ShieldAlert','warm')}`,
       act('profile','识别快修库存','ScanLine','btn secondary')+act('bathApply','保存安排','Check','btn primary'),true);
   }
   function bathReason(r){

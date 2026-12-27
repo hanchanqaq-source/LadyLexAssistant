@@ -117,7 +117,7 @@ def result(page):
     return None
 
 
-def play(read,send,report,pause=time.sleep,clock=time.monotonic):
+def play(read,send,report,pause=time.sleep,clock=time.monotonic,allowed=None):
     """Visit each initially visible timer once. Leave unrecognized dialogs untouched."""
     page,_=read()
     w,h=page['width'],page['height']
@@ -129,6 +129,8 @@ def play(read,send,report,pause=time.sleep,clock=time.monotonic):
 
     done=0
     planned=targets(page)
+    if allowed is not None:
+        planned=[p for p in planned if sum(math.dist(p,q)<.021*w for q in allowed)==1]
     for x,y in planned:
         close=lambda r:math.dist((x,y),r)<w*.021
         if sum(map(close,targets(page)))!=1:

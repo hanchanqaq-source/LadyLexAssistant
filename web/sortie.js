@@ -17,7 +17,7 @@ window.Sortie=(function(C,G,L,H){
     const rows=L.uniq([...measured.map(x=>x.code),...listed,...s.cleared]).filter(eligible).map(code=>{
       const stats=measured.find(r=>r.code===code);
       const guide=G.routes.find(([k])=>k===code);
-      const comparable=!!stats&&stats.n>=3&&stats.minutes>=15&&stats.drops>0&&
+      const comparable=!!stats&&stats.n>=3&&stats.active>=15&&stats.drops>0&&
         (goal!=='cost'||stats.perDrop>0&&s.sessions.filter(x=>x.code===code).every(x=>x.fuel+x.ammo>0));
       return {code,open:s.cleared.includes(code),comparable,...stats,label:guide?.[1]||L.mapBy(code).name,tip:guide?.[2]||''};
     }).filter(r=>push||r.open);

@@ -290,7 +290,8 @@ public final class GameService extends AccessibilityService implements Main.Link
                         for(Jobs.Job j:jobs){
                             if(!live()||!v.port()){stop("未确认母港，请登录并关闭弹窗后重新开始");return;}
                             if(System.currentTimeMillis()>=untilTime){stop("已到活动截止时间，不再出征");return;}
-                            v.execute(j);
+                            if(j.kind.equals("repair"))new Bath(GameService.this,v,this).run();
+                            else v.execute(j);
                         }
                         if(!collection.isEmpty())
                             new CollectionsStep(GameService.this).run(collection,v,this,key->ui.post(()->Main.receipt(key)));

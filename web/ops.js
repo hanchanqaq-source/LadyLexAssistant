@@ -98,27 +98,30 @@
       ${link('商店','战利品机制')}`)}</div>
       <aside>${panel(title('实测效率',act('addRun','记一轮','Plus','link')),
         `<div class="row spread"><span>今日已记录</span><b>${logged} / 50</b></div>${bar(logged,50)}
-        <p class="muted">只统计手动记录。按总耗时算每小时掉落，算油弹成本时记得把零掉落的轮次也加上。</p>`+
-        (rows.map(r=>`<div class="menurow"><span><b>${r.code} · ${r.perHour} 个 / 小时</b><small>${r.n} 轮 · ${r.minutes} 分 · ${r.drops} 个</small>
-          <small>${r.perDrop===null?'尚无掉落':'油弹合计 '+r.perDrop+' / 个'}</small></span></div>`).join('')||empty('还没有记录。可对比同一时长的几组数据。','Gauge'))+
+        <p class="muted">按出击与等修总时长计算效率。油弹成本包含修理用油，钢铝另列。请把零掉落的轮次也记上。</p>`+
+        (rows.map(r=>`<div class="menurow"><span><b>${r.code} · ${r.perHour} 个 / 小时</b><small>${r.n} 轮 · 出击 ${r.active} 分 · 等修 ${r.wait} 分 · ${r.drops} 个</small>
+          <small>${r.perDrop===null?'尚无掉落':'油弹合计 '+r.perDrop+' / 个'}</small>${r.steel||r.alum?`<small>钢 ${r.steel} · 铝 ${r.alum}</small>`:''}</span></div>`).join('')||empty('还没有记录。可对比同一时长的几组数据。','Gauge'))+
         (rows.length?act('manageRuns','查看原始记录','History','link'):'')+navButton('ops','shop','看看能换什么','ShoppingBag','btn primary full'))}</aside></div>`;
   };
   action('addRun',()=>{
     modal('记录打捞结果',field('海域',select('run-code',C.maps.filter(m=>!m.code.startsWith('1-')).map(m=>[m.code,m.code+' '+m.name]),G.routes.some(r=>r[0]===V.code)?V.code:'7-4','海域'))+
-      `<div class="formgrid">${field('耗时（分钟）',num('run-min',10,1440,1))}${field('实际战利品',num('run-gain',0,500))}
-      ${field('燃料消耗',num('run-fuel',0))}${field('弹药消耗',num('run-ammo',0))}</div>`+
+      `<div class="formgrid">${field('出击时间（分）',num('run-min',10,1440,1))}${field('实际战利品',num('run-gain',0,500))}
+      ${field('出击燃料',num('run-fuel',0))}${field('弹药消耗',num('run-ammo',0))}
+      ${field('停队等修（分）',num('run-wait',0,1440))}${field('修理燃料',num('run-repair',0))}
+      ${field('修理钢材',num('run-steel',0))}${field('补给铝材',num('run-alum',0))}</div>`+
       field('记录日期','<input id="run-date" type="date" value="'+L.clock().date+'" max="'+L.clock().date+'">')+
-      note('只比较效率，不会更改商店余额。没有开放打捞时，可补记历史记录。'),
+      note('有替补照常出击时，等修填 0。多艘同时修理只记整队实际停下的时间。出击时间和燃料不要重复填修理部分。此处不改商店余额。'),
       act('close','取消','','btn secondary')+act('saveRun','记入统计','Plus','btn primary'));
   });
   action('saveRun',()=>{
-    const row={code:val('run-code'),drops:fromNum('run-gain'),minutes:fromNum('run-min'),fuel:fromNum('run-fuel'),ammo:fromNum('run-ammo'),date:val('run-date')};
+    const row={code:val('run-code'),drops:fromNum('run-gain'),minutes:fromNum('run-min'),fuel:fromNum('run-fuel'),ammo:fromNum('run-ammo'),
+      wait:fromNum('run-wait'),repairFuel:fromNum('run-repair'),steel:fromNum('run-steel'),alum:fromNum('run-alum'),date:val('run-date')};
     if(!row.date||row.date>L.clock().date)return toast('请选择有效的历史日期');
     if(S.sessions.length>=500)return toast('已记录 500 轮，请先备份并清理旧记录');
     S.sessions.unshift(row);close();refresh();
   });
   function runs(){
-    modal('打捞记录',S.sessions.map((r,i)=>`<div class="menurow"><span><b>${esc(r.date)} · ${r.code} · ${r.drops} 个</b><small>${r.minutes} 分钟 · 燃料 ${r.fuel} · 弹药 ${r.ammo}</small></span>${btn('data-delrun="'+i+'"','','Trash2','iconbtn','删除本条')}</div>`).join('')||empty('没有记录'));
+    modal('打捞记录',S.sessions.map((r,i)=>`<div class="menurow"><span><b>${esc(r.date)} · ${r.code} · ${r.drops} 个</b><small>出击 ${r.minutes} 分 · 油 ${r.fuel} · 弹 ${r.ammo} · 铝 ${r.alum||0}</small><small>等修 ${r.wait||0} 分 · 修理油 ${r.repairFuel||0} · 钢 ${r.steel||0}</small></span>${btn('data-delrun="'+i+'"','','Trash2','iconbtn','删除本条')}</div>`).join('')||empty('没有记录'));
   }
   action('manageRuns',runs);
   on('click','[data-delrun]',b=>{S.sessions.splice(+b.dataset.delrun,1);refresh();runs()});

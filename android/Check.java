@@ -8,6 +8,7 @@ import android.webkit.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import org.json.JSONObject;
+import java.util.Arrays;
 
 /** Synthetic tests run without an activity, accessibility service or connection to a game. */
 public final class Check extends Instrumentation {
@@ -42,6 +43,84 @@ public final class Check extends Instrumentation {
         }
         if(i.action("scroll",p)[4]!=957||i.action("events",p)[0]!=1342||
             i.cleaned("quests",p).getJSONArray("lines").length()!=12)throw new AssertionError("tour tasks");
+    }
+    private void checkShipCards()throws Exception{
+        JSONObject page=new JSONObject("{\"width\":1920,\"height\":1080,\"lines\":[]}");
+        for(String text:new String[]{"选择舰船","船坞容量","排列顺序","快速编队","显示切换","全部舰船"})
+            hit(page,text,90,30);
+        Bitmap screen=Bitmap.createBitmap(1920,1080,Bitmap.Config.ARGB_8888);
+        try{
+            Canvas c=new Canvas(screen);c.drawColor(Color.BLACK);Paint p=new Paint();
+            for(int end:new int[]{563,994})for(int j=0;j<7;j++){
+                int left=86+(int)Math.round(j*211.9);
+                p.setColor(Color.rgb(25,108,167));c.drawRect(left,end-44,left+190,end,p);
+                if(j!=1&&j!=2)continue;
+                c.save();c.translate(left+156,end-114);
+                p.setColor(j==1?Color.rgb(238,180,21):Color.rgb(170,171,173));
+                c.drawRect(10,5,12,12,p);c.drawRect(18,5,20,12,p);c.drawRect(11,5,19,7,p);
+                c.drawRect(8,12,23,15,p);c.drawRect(8,15,11,22,p);
+                c.drawRect(20,15,23,22,p);c.drawRect(8,20,23,23,p);
+                c.restore();
+            }
+            org.json.JSONArray data=ShipCards.read(screen,page.getJSONArray("lines"),sheet->{
+                if(sheet.getWidth()!=1554||sheet.getHeight()!=292)throw new AssertionError("card OCR sheet");
+                JSONObject hits=new JSONObject("{\"lines\":[]}");
+                hit(hits,"胡德",260,92);hit(hits,"LV.101",244,50);hit(hits,"战巡(E国)",239,7);
+                hit(hits,"Z31",466,237);
+                return hits.getJSONArray("lines");
+            });
+            if(data==null||data.length()!=14||!data.getJSONObject(1).getString("lock").equals("main")||
+               !data.getJSONObject(2).getString("lock").equals("copy")||!data.getJSONObject(3).getString("lock").equals("unknown")||
+               !data.getJSONObject(1).getJSONObject("name").getString("text").equals("胡德")||
+               !data.getJSONObject(9).getJSONObject("name").getString("text").equals("Z31"))throw new AssertionError("ship cards");
+            hit(page,"确定",689,522);
+            if(ShipCards.read(screen,page.getJSONArray("lines"),sheet->{throw new AssertionError("dialog");})!=null)
+                throw new AssertionError("ship selection");
+        }finally{screen.recycle();}
+    }
+    private void checkFreeBath()throws Exception{
+        JSONObject pool=new JSONObject("{\"width\":1920,\"height\":1080,\"lines\":[]}");
+        hit(pool,"选择舰船",1674,52);hit(pool,"更换装饰",1782,260);
+        hit(pool,"1号浴场",80,198);hit(pool,"2号浴场",80,312);
+        hit(pool,"00:15:00",776,595);
+        JSONObject after=new JSONObject(pool.toString());
+        hit(after,"01:03:04",323,713);
+        if(Bath.eligible(Arrays.asList(pool),after).size()!=1)throw new AssertionError("new occupants");
+        hit(after,"确认",570,421);
+        if(Bath.targets(after).size()!=0)throw new AssertionError("bath popup");
+        JSONObject page=new JSONObject(pool.toString());
+        hit(page,"请按照箭头提示滑屏进行搓背",771,975);hit(page,"放弃",1724,982);
+        Bitmap b=Bitmap.createBitmap(1920,1080,Bitmap.Config.ARGB_8888);
+        try{
+            Canvas c=new Canvas(b);c.drawColor(Color.rgb(32,32,32));
+            Paint p=new Paint();p.setStrokeCap(Paint.Cap.ROUND);
+            final String key="RUDLLR";
+            for(int n=0;n<6;n++){
+                c.save();c.translate(1920f*(2+n)/9,665);
+                c.rotate(90*"RDLU".indexOf(key.charAt(n)));
+                for(int pass=0;pass<2;pass++){
+                    int v=pass==0?5:85;
+                    p.setColor(Color.rgb(v,v,v));p.setStrokeWidth(pass==0?29:14);
+                    c.drawLine(-44,0,44,0,p);c.drawLine(3,-42,44,0,p);c.drawLine(3,42,44,0,p);
+                }
+                c.restore();
+            }
+            if(Bath.directions(page,b)!=null)throw new AssertionError("unlit board");
+            p.setColor(Color.rgb(245,147,15));c.drawRect(326,805,1422,818,p);
+            if(!key.equals(Bath.directions(page,b)))throw new AssertionError("bath directions");
+            JSONObject list=new JSONObject("{\"width\":1920,\"height\":1080,\"lines\":[]}");
+            hit(list,"选择受损舰船",76,71);hit(list,"快速修理",724,158);
+            hit(list,"全部入浴",1226,150);hit(list,"全部修理",1532,148);
+            hit(list,"耗时:00:32:50",114,948);hit(list,"32/69",290,773);
+            p.setColor(Color.rgb(35,121,215));c.drawRect(1206,140,1458,212,p);
+            p.setColor(Color.rgb(29,101,173));c.drawRect(1760,51,1880,140,p);
+            p.setColor(Color.WHITE);p.setStrokeWidth(5);c.drawLine(1819,80,1851,112,p);c.drawLine(1819,112,1851,80,p);
+            if(Bath.panel(list,b)!=null)throw new AssertionError("unknown quick switch");
+            p.setColor(Color.rgb(194,194,196));c.drawRect(872,165,952,198,p);
+            if(!"normal".equals(Bath.panel(list,b))||Bath.dismiss(list,b)!=null)throw new AssertionError("no closing on injured ships");
+            list.getJSONArray("lines").remove(5);list.getJSONArray("lines").remove(4);
+            if(!"empty".equals(Bath.panel(list,b))||Bath.dismiss(list,b)==null)throw new AssertionError("empty close");
+        }finally{b.recycle();}
     }
     private void checkView(JSONObject frame)throws Exception{
         CompletableFuture<String> result=new CompletableFuture<>();
@@ -96,6 +175,8 @@ public final class Check extends Instrumentation {
                 if(output.getJSONArray("lines").length()<5||!output.toString().contains("潜艇"))throw new AssertionError("missing Chinese OCR");
                 checkView(output);
                 checkTour();
+                checkShipCards();
+                checkFreeBath();
                 CollectionsStep collect=new CollectionsStep(getTargetContext());
                 JSONObject grid=new JSONObject("{\"width\":1280,\"height\":720,\"lines\":[]}");
                 String[] labels={"每日签到","第一天","第二天","第三天","第四天","第五天","第六天","第七天","领取奖励"};
@@ -150,7 +231,7 @@ public final class Check extends Instrumentation {
                 try{v.execute(new Jobs.Job("decisive","决战修理舰船",new JSONObject(String.format(unit,"决战修理舰船"))));}
                 catch(IllegalStateException expected){denied=true;}
                 if(!denied||inputs[0]!=1)throw new AssertionError("unbudgeted repair");
-                answer.putString("checks","Real WebView OCR review, save, lowest core, positive and negative preflight, 3-4, rotation, synthetic input only, repair budget, PNG decode");
+                answer.putString("checks","Daily tour, new bath timers, free gestures, quick switch, real WebView OCR review, save, lowest core, positive and negative preflight, 3-4, rotation, synthetic input only, repair budget, PNG decode");
             }
             try(Vision v=new Vision(getTargetContext(),null)){
                 java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();

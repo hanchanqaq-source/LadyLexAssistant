@@ -66,9 +66,9 @@
       field('优先考虑',select('farm-goal',[['rate','每小时战利品最多'],['cost','每件消耗油弹最少']],cost?'cost':'rate','效率规则'))+
       (chosen?field('目标海域',select('farm-code',rank.rows.map(r=>[r.code,r.code+' · '+r.label+(r.open?'':' · 未通关')]),chosen.code,'打捞目标')):empty('还没有已核对的可打捞海域，请先登记进度。','Map'));
     if(chosen)body+=`<div class="assignment"><b>${chosen.code} · ${esc(chosen.label)} ${chosen.comparable?tag('实测 '+chosen.n+' 轮','green'):tag('样本不足','gold')}</b>
-      ${chosen.n?'<p>'+chosen.n+' 轮 · '+chosen.minutes+' 分钟 · '+chosen.perHour+' 个 / 小时 · '+(chosen.perDrop===null?'尚无掉落':'每个油弹合计 '+chosen.perDrop)+'</p>':''}
+      ${chosen.n?'<p>'+chosen.n+' 轮 · '+chosen.minutes+' 分钟（等修 '+chosen.wait+' 分） · '+chosen.perHour+' 个 / 小时 · '+(chosen.perDrop===null?'尚无掉落':'每个油弹合计 '+chosen.perDrop)+'</p>':''}
       ${chosen.tip?'<p>'+esc(chosen.tip)+'</p>':''}</div>`;
-    body+=note('按每张图至少 3 轮、合计 15 分钟且有掉落排序，零掉落轮次也计入耗时。油弹未记录时不作成本排名。');
+    body+=note('每张图至少 3 轮、出击合计 15 分钟且有掉落才参与排名。效率计入停队等修和零掉落轮次，油弹含修理用油。出击油弹没有记录时不排成本。');
     let foot=act('mapProgress','海域总览','','btn secondary');
     if(chosen&&!chosen.open){
       body+=note((current.code?'从 '+current.code+' 开始，':'先确认当前进度，')+'目标 '+chosen.code+'。请先核对带路并逐图推到目标，只有确认通关后才能进入轮换。','TriangleAlert','warm');

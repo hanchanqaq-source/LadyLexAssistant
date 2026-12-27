@@ -223,6 +223,12 @@ public final class Vision implements AutoCloseable {
         }catch(Throwable t){close();throw t;}
     }
     public JSONObject scan(Bitmap bitmap)throws Exception{
+        JSONObject answer=scanText(bitmap);
+        JSONArray cards=ShipCards.read(bitmap,answer.getJSONArray("lines"),b->scanText(b).getJSONArray("lines"));
+        if(cards!=null)answer.put("cards",cards);
+        return answer;
+    }
+    private JSONObject scanText(Bitmap bitmap)throws Exception{
         enabled=false;
         int w=bitmap.getWidth(),h=bitmap.getHeight();
         Pointer image=api.MaaImageBufferCreate(),info=api.MaaStringBufferCreate();
@@ -275,6 +281,7 @@ public final class Vision implements AutoCloseable {
         return status==3000&&input.live();
     }
     public void execute(Jobs.Job job)throws Exception{
+        check(!job.kind.equals("repair")&&!job.kind.equals("finish"),"入浴需独立核对快修开关");
         check(input!=null&&input.live()&&failure.isEmpty(),"已暂停");
         enabled=true;allowDecisive=job.kind.equals("decisive");
         try{check(run(job.entry,job.pipe),"未识别到预期页面，请检查游戏");}

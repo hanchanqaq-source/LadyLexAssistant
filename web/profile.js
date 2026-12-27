@@ -2,7 +2,7 @@
 (function(R,H){
   const {L,G,C,S,V,$,win,android,esc,ic,btn,act,tag,badge,note,empty,title,panel,fmt,duration,bar,select,field,num,val,fromNum,check,on,action,toast,save,close,modal,go,navButton,refresh}=UI;
   const icons={stocks:'Layers',cores:'Shield',maps:'Map',expedition:'Ship',ships:'Ship',gear:'SlidersHorizontal',repair:'Bath',daily:'ListChecks',events:'CalendarDays',shop:'Gift',decisive:'Flag'};
-  const hints={stocks:'点母港资源栏读完整数字。快修看「生活区 → 浴场 → 选择舰船」上方的工具数，灰色开关不代表库存。',cores:'在「出征 → 战役」读一页，或从侧栏进入「改造 → 改造 → 核心列表」，上下各读一页。不要点分解。',maps:'逐章打开海域，保留关卡号、通关或压制字样、进度百分比。',expedition:'打开远征解锁页和第 5 至 8 队编成，核对旗舰等级与舰种。',ships:'打开船坞，显示舰名与等级，每次翻一页。相同名字和等级只登记一次，锁图标请在档案中核对。',gear:'切到未装备列表，拍到完整装备名和闲置数量。装备中的物品另记在舰船上。',repair:'在浴场点「选择舰船」读快修库存。修理时间请保留舰名和剩余时长。',daily:'打开每日、周常任务和演习页，拍到任务名及进度。',events:'打开限时任务，保留标题、当前进度、目标和截止日期。',shop:'打开兑换商店，保留商品名、货币名与单价。',decisive:'打开舰队决战，保留 E1 至 E6 的关卡号和磁盘数量。'};
+  const hints={stocks:'点母港资源栏读完整数字。快修看「生活区 → 浴场 → 选择舰船」上方的工具数，灰色开关不代表库存。',cores:'在「出征 → 战役」读一页，或从侧栏进入「改造 → 改造 → 核心列表」，上下各读一页。不要点分解。',maps:'逐章打开海域，保留关卡号、通关或压制字样、进度百分比。',expedition:'打开远征解锁页和第 5 至 8 队编成，核对旗舰等级与舰种。',ships:'船坞 → 编队 → 点一艘船，打开七列「选择舰船」。保持普通模式、全部舰船和横屏，等列表停稳再读。金锁保留，灰锁和不清楚的锁标需核对。',gear:'切到未装备列表，拍到完整装备名和闲置数量。装备中的物品另记在舰船上。',repair:'在浴场点「选择舰船」读快修库存。修理时间请保留舰名和剩余时长。',daily:'打开每日、周常任务和演习页，拍到任务名及进度。',events:'打开限时任务，保留标题、当前进度、目标和截止日期。',shop:'打开兑换商店，保留商品名、货币名与单价。',decisive:'打开舰队决战，保留 E1 至 E6 的关卡号和磁盘数量。'};
   const states={empty:'未识别',partial:'部分记录',ready:'已核对',stale:'需更新'};
   const labels={empty:'',partial:'blue',ready:'green',stale:'gold'};
   const sections=UI.sections={};
@@ -154,7 +154,7 @@
       (!v.lock||v.lock==='unknown'||d.lock==='unknown'||v.lock===d.lock));
     if(!matches.length)return '';
     const exact=matches.filter(x=>x.level===d.level);
-    const picked=exact.length===1?exact[0].i:d.lock==='main'&&matches.length===1?matches[0].i:'';
+    const picked=r.fromGrid&&d.lock!=='main'?'':exact.length===1?exact[0].i:d.lock==='main'&&matches.length===1?matches[0].i:'';
     const opts=[['','请核对同名舰'],...matches.map(x=>[x.i,'更新第 '+(x.i+1)+' 条 · Lv.'+x.level+(x.lock==='main'?' · 主力':x.trainCopy?' · 临时培养':'')])];
     if(d.lock!=='main')opts.push([-1,'新增一艘同名舰']);
     return select('read-ship-'+r.i,opts,picked,'匹配 '+d.name);
@@ -171,7 +171,7 @@
     V.readings=rows;
     const uncertain=rows.filter(row=>!row.checked).length;
     const info=uncertain?'有 '+uncertain+' 条需要核对。相互冲突的读数仅可选择一条。':'请和游戏核对数值。重复页面按当前数量更新，未勾选的项目保持原状。';
-    const shipTip=rows.some(x=>x.kind==='ship')?note('同名同等级会合并。仅识别锁定文字，未锁定的舰船也会受保护。相同副本请在舰船档案里区分。'):'';
+    const shipTip=rows.some(x=>x.kind==='ship')?note('七列选船页按卡片区分金锁、灰锁。仅建议勾选可信的金锁舰。灰锁不等于可分解。同名副本请核对序号，重叠截图中的副本可能合并。'):'';
     const batch=Array.isArray(raw)&&raw.length>1;
     const details=r=>[batch?'第 '+r.pages.join('、')+' 页':'',r.conflict?'读数冲突':'',r.unchanged?'与上次相同':r.previous!=null?'上次 '+r.previous:'',r.hint,r.score<.84?'需要核对':''].filter(Boolean).join(' · ');
     modal('核对识别结果','<p>读到 '+rows.length+' 项 · 尚未保存</p>'+rounded+note(info,uncertain?'TriangleAlert':'Info',uncertain?'warm':'')+shipTip+

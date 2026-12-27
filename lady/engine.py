@@ -241,13 +241,24 @@ def screen_lines(hits):
     return result[:210]
 
 
-def scan_frame(tasker,image):
+def _read_lines(tasker,image):
     from maa.pipeline import JOCR
     height,width=image.shape[:2]
     job=tasker.post_recognition('OCR',JOCR(roi=(0,0,width,height),threshold=.53),image).wait()
     result=job.get()
     hits=[hit for node in result.nodes if node.recognition for hit in node.recognition.all_results] if result else []
-    return dict(width=width,height=height,lines=screen_lines(hits))
+    return screen_lines(hits)
+
+
+def scan_frame(tasker,image):
+    from . import cards
+    height,width=image.shape[:2]
+    lines=_read_lines(tasker,image)
+    frame=dict(width=width,height=height,lines=lines)
+    grid=cards.read(image,lines,lambda strip:_read_lines(tasker,strip))
+    if grid is not None:
+        frame['cards']=grid
+    return frame
 
 
 def guarded_io(tasker,guard):
@@ -333,6 +344,17 @@ def check_rotation(rotation,guard,report,clock=time.time,pause=time.sleep):
         raise Abort('已过活动截止时间，本轮不再出征')
 
 
+def split_finish(job):
+    """Native repair owns the bath. Never repeat it through a generic finish job."""
+    if job.options.get('自动入浴')!='Yes':
+        return False,job
+    if job.options.get('自动领取任务奖励')!='Yes':
+        return True,None
+    from .plan import compile_plan
+    claim,=compile_plan({'items':[{'kind':'claim'}],'exitGame':False})
+    return True,claim
+
+
 def execute(jobs,report,exit_game=False,fast_budget=0,rotation=None,collect_items=(),session_minutes=45):
     guard=Guard(report=lambda node:report('node',node),session_minutes=session_minutes)
     if type(fast_budget) is not int or not 0<=fast_budget<=12:
@@ -349,6 +371,15 @@ def execute(jobs,report,exit_game=False,fast_budget=0,rotation=None,collect_item
             if i and not check_port(tasker,guard):
                 raise Abort('轮换前未确认回港，已停止')
             check_rotation(rotation,guard,report)
+        take_bath,job=split_finish(job)
+        if take_bath:
+            from . import repair
+            read,send=guarded_io(tasker,guard)
+            report('step','自然入浴与免费搓澡')
+            repair.run(read,send,lambda line:report('node',line))
+            report('done','浴场检查')
+            if job is None:
+                continue
         report('step',job.label)
         guard.active=True
         try:
