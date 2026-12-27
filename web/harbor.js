@@ -1,0 +1,196 @@
+'use strict';
+// Decisions use only reviewed local records. No ability to send a gesture or start a task.
+window.Harbor=(function(C,G){
+  const cores=Object.keys(G.cores);
+  const materials=['燃料','弹药','钢材','铝材'];
+  const resources=['自动','综合',...materials,'快修','快建','建造图纸','开发图纸'];
+  const classes=['未指定','驱逐','轻巡','重巡','战巡','战列','航母','轻母','装母','潜艇','航战','重炮','补给','导驱','导巡','防驱','导战','其他'];
+  const mapCodes=C.maps.map(x=>x.code);
+  const areas={stocks:'资源与道具',cores:'改造核心',maps:'海域进度',expedition:'远征',ships:'舰船',gear:'装备仓库',repair:'入浴修理',daily:'日常与周常',events:'限时任务',shop:'兑换商店',decisive:'舰队决战'};
+  const daily={sign:false,mail:false,friend:false,develop:false,enhance:false,cook:false,shop:false};
+  const dailyNames={sign:'签到',mail:'领取邮件',friend:'好友演习',develop:'开发装备',enhance:'定向强化',cook:'食堂料理',shop:'资源与商店'};
+  const metric={sign:'sign',friend:'friend',develop:'d_develop',enhance:'d_enhance',cook:'d_cook',shop:'shop'};
+  const create=()=>({
+    cores:Array(5).fill(null),targets:Array(5).fill(0),enabled:Array(5).fill(true),mode:'lowest',coreDate:'',
+    chapter:1,teams:1,leaders:Array(4).fill(null),comps:Array(4).fill(''),stocks:Array(4).fill(null),
+    resource:'自动',interval:60,horizon:240,assigned:[],notes:{},repairs:[],fast:null,reserve:0,cap:1,depart:0,
+    ships:[],gear:{},currentMap:'',boss:{},suppressed:[],daily:{...daily},checks:{},train:'',shipGoal:'首通',
+    seen:{},verified:{},expected:{},observed:{},quotes:{},items:{},special:[],stage:'',disks:null,limits:{}
+  });
+  const int=(v,lo=0,hi=9999999)=>Number.isInteger(v)&&v>=lo&&v<=hi;
+  const str=(x,n=64)=>typeof x==='string'&&x.length<=n;
+  const bool=x=>typeof x==='boolean';
+  const obj=v=>v&&typeof v==='object'&&!Array.isArray(v);
+  const own=(o,key)=>Object.prototype.hasOwnProperty.call(o,key);
+  const arr=(a,n,test)=>Array.isArray(a)&&a.length===n&&a.every(test);
+  const time=x=>int(x,0,8e12);
+  const known=v=>v===null||int(v);
+  const route=id=>C.expeditions.find(r=>r[0]===id);
+  function read(input){
+    if(input===undefined)return create();
+    const p=create(),ok=v=>{if(!v)throw Error('港区数据格式无效，请检查备份')};
+    ok(obj(input));
+    for(const k of Object.keys(p))if(own(input,k))p[k]=input[k];
+    ok(arr(p.cores,5,known)&&arr(p.targets,5,x=>int(x))&&arr(p.enabled,5,bool)&&['lowest','target','manual'].includes(p.mode));
+    ok(str(p.coreDate,30)&&int(p.chapter,1,10)&&int(p.teams,1,4)&&arr(p.leaders,4,x=>x===null||int(x,1,130)));
+    ok(arr(p.comps,4,x=>str(x,55))&&arr(p.stocks,4,known)&&resources.includes(p.resource));
+    ok(int(p.interval,0,2880)&&int(p.horizon,15,2880)&&known(p.fast)&&int(p.reserve)&&int(p.cap,0,12)&&time(p.depart));
+    ok(Array.isArray(p.assigned)&&p.assigned.length<=4&&p.assigned.every(x=>obj(x)&&int(x.team,5,8)&&route(x.id)));
+    ok(obj(p.notes)&&Object.entries(p.notes).every(([id,n])=>route(id)&&str(n,250)));
+    ok(Array.isArray(p.repairs)&&p.repairs.length<=12&&p.repairs.every(x=>obj(x)&&str(x.name,40)&&time(x.at)&&int(x.minutes,1,43200)&&bool(x.needed)&&['todo','done','skip','actual'].includes(x.scrub)));
+    ok(Array.isArray(p.ships)&&p.ships.length<=1200&&p.ships.every(x=>obj(x)&&str(x.name,50)&&x.name&&classes.includes(x.type)&&int(x.level,1,130)&&bool(x.busy)));
+    ok(p.ships.every(x=>(x.lock===undefined||['main','copy','unknown'].includes(x.lock))&&
+      (x.refit===undefined||['unknown','yes','no','none'].includes(x.refit))&&
+      (x.skill===undefined||x.skill===null||int(x.skill,0,3))&&(x.skillMax===undefined||int(x.skillMax,0,3))&&
+      (x.full===undefined||bool(x.full))&&(x.verifiedGear===undefined||bool(x.verifiedGear))&&
+      (x.slots===undefined||int(x.slots,1,5))&&(x.trainCopy===undefined||bool(x.trainCopy))&&
+      (x.equipped===undefined||(Array.isArray(x.equipped)&&x.equipped.length<=5&&x.equipped.every(g=>g===''||own(C.gear,g))))));
+    for(const name of ['seen','verified'])ok(obj(p[name])&&Object.entries(p[name]).every(([k,n])=>own(areas,k)&&time(n)));
+    ok(obj(p.observed)&&Object.keys(p.observed).length<6000&&Object.entries(p.observed).every(([k,t])=>str(k,150)&&time(t)));
+    ok(obj(p.expected)&&Object.entries(p.expected).every(([k,v])=>['ships','gear'].includes(k)&&int(v,0,99999)));
+    ok(obj(p.quotes)&&Object.keys(p.quotes).length<=1200&&Object.entries(p.quotes).every(([k,v])=>/^(战利品|功勋|战备券)\|[^|]{1,80}$/.test(k)&&obj(v)&&int(v.price,1,999999)&&time(v.at)));
+    ok(obj(p.items)&&Object.entries(p.items).every(([k,n])=>['快建','建造图纸','开发图纸'].includes(k)&&int(n)));
+    ok(Array.isArray(p.special)&&p.special.length<=100&&p.special.every(x=>str(x,100)));
+    ok((p.stage===''||/^E[1-6]$/.test(p.stage))&&known(p.disks)&&obj(p.limits)&&Object.entries(p.limits).every(([k,n])=>['battle','exercise'].includes(k)&&int(n,0,99)));
+    ok(obj(p.gear)&&Object.entries(p.gear).every(([k,n])=>own(C.gear,k)&&int(n,0,9999)));
+    ok((p.currentMap===''||mapCodes.includes(p.currentMap))&&obj(p.boss)&&Object.entries(p.boss).every(([k,n])=>mapCodes.includes(k)&&int(n,0,100)));
+    ok(Array.isArray(p.suppressed)&&p.suppressed.length<=44&&p.suppressed.every(v=>mapCodes.includes(v)));
+    ok(obj(p.daily)&&Object.keys(daily).every(k=>bool(p.daily[k]))&&Object.keys(p.daily).every(k=>own(daily,k)));
+    ok(obj(p.checks)&&Object.entries(p.checks).every(([k,v])=>own(daily,k)&&obj(v)&&str(v.day,10)&&['done','pending','unknown'].includes(v.state)));
+    ok(str(p.train,50)&&['首通','压制'].includes(p.shipGoal));
+    return p;
+  }
+  function stateOf(s,key,now=Date.now()){
+    const L=window.Lex,c=s.port.checks[key];
+    if(metric[key]&&L.done(s,metric[key],now))return 'done';
+    return c?.day===L.clock(now).day?c.state:'unknown';
+  }
+  function mark(s,key,state,now=Date.now()){
+    if(!own(daily,key)||!['done','pending','unknown'].includes(state))throw Error('未识别的日常状态');
+    const L=window.Lex,id=metric[key];
+    if(id&&state==='done')L.set(s,id,L.task(s,id,now).max,now);
+    if(id&&state!=='done'&&L.done(s,id,now))L.set(s,id,0,now);
+    s.port.checks[key]={day:L.clock(now).day,state};
+  }
+  function coreRank(p){
+    return cores.map((core,i)=>({i,core,n:p.cores[i],gap:p.targets[i]-p.cores[i]}))
+      .filter(r=>p.enabled[r.i]&&r.n!==null&&(p.mode!=='target'||r.gap>0))
+      .sort((a,b)=>(p.mode==='target'?b.gap-a.gap:0)||a.n-b.n||a.i-b.i);
+  }
+  function parseComp(value){
+    const counts={},raw=String(value).replace(/[\s+、,，]+/g,'');
+    if(!raw)return null;
+    const rest=raw.replace(/(\d+)(驱逐|轻巡|重巡|战巡|战列|航母|轻母|装母|潜艇|航战|重炮|补给|导驱|导巡|防驱|导战|其他)/g,(_,n,k)=>{
+      counts[k]=(counts[k]||0)+Number(n);return '';
+    });
+    if(rest||Object.values(counts).some(n=>n<1)||Object.values(counts).reduce((a,b)=>a+b,0)>6)throw Error('舰种按「1轻巡2驱逐」填写，每队至多 6 艘');
+    return counts;
+  }
+  function canRun(p,r,index){
+    if(index<0||index>=p.teams||r.chapter>p.chapter||r.minutes>p.horizon)return false;
+    if(p.leaders[index]!==null&&p.leaders[index]<r.level)return false;
+    const comp=parseComp(p.comps[index]);
+    return !comp||Object.entries(parseComp(r.team)||{}).every(([k,n])=>(comp[k]||0)>=n);
+  }
+  function weights(p){
+    if(p.resource==='自动'&&p.stocks.every(v=>v!==null)){
+      const top=Math.max(...p.stocks);
+      if(top>Math.min(...p.stocks))return p.stocks.map(v=>(top-v)/top);
+    }
+    return materials.map(m=>Number(['自动','综合',m].includes(p.resource)));
+  }
+  function routes(p){
+    const w=weights(p),want=resources.indexOf(p.resource)>=6;
+    return C.expeditions.map(([id,name,minutes,team,level,...values])=>{
+      const chapter=+id.split('-')[0], [item,bonus]=C.expeditionItems[id]||['',0];
+      const effective=p.interval?Math.ceil(minutes/p.interval)*p.interval:minutes;
+      const amount=want?(p.resource===item?bonus:0):values.reduce((v,n,i)=>v+n*w[i],0);
+      const score=amount*60/effective;
+      return {id,name,minutes,team,level,chapter,values,item,bonus,score,rate:Math.round(100*score)/100,wait:effective-minutes};
+    }).filter(r=>r.chapter<=p.chapter&&r.minutes<=p.horizon&&r.score>0)
+      .sort((a,b)=>b.score-a.score||a.wait-b.wait||b.minutes-a.minutes);
+  }
+  // One pass over unique routes, with a bit per occupied expedition fleet.
+  function assign(p){
+    let states=new Map([[0,{score:0,rows:[]}]]);
+    for(const r of routes(p)){
+      const next=new Map(states);
+      for(const [mask,best] of states)for(let i=0;i<p.teams;i++){
+        if((mask&(1<<i))||!canRun(p,r,i))continue;
+        const m=mask|(1<<i),v=best.score+r.score;
+        if(!next.has(m)||next.get(m).score<v)next.set(m,{score:v,rows:[...best.rows,{...r,teamNumber:i+5}]});
+      }
+      states=next;
+    }
+    return [...states.values()].sort((a,b)=>b.score-a.score)[0].rows.sort((a,b)=>a.teamNumber-b.teamNumber);
+  }
+  function baths(p,now=Date.now()){
+    const rows=p.repairs.map((r,i)=>{
+      const elapsed=Math.max(0,Math.floor((now-r.at)/60000));
+      const normal=Math.max(0,r.minutes-elapsed);
+      const shorter=Math.max(0,Math.ceil(r.minutes*9/10)-elapsed);
+      const estimate=['todo','done'].includes(r.scrub)?shorter:normal;
+      const remaining=r.scrub==='done'?shorter:normal;
+      const soon=r.needed&&p.depart>=now&&p.depart>0&&remaining>0&&
+        r.at+Math.ceil(r.minutes*(r.scrub==='done'?9:10)/10)*60000>p.depart;
+      return {...r,i,remaining,estimate,soon,recommend:false};
+    });
+    let budget=Math.max(0,Math.min(p.cap,(p.fast??0)-p.reserve));
+    for(const row of rows.filter(r=>r.soon&&r.scrub!=='todo').sort((a,b)=>b.remaining-a.remaining)){
+      if(budget>0){row.recommend=true;budget--}
+    }
+    return rows;
+  }
+  function progress(s){
+    const cleared=new Set(s.cleared.filter(id=>mapCodes.includes(id)));
+    const next=C.maps.find(m=>m.code===s.port.currentMap&&!cleared.has(m.code))||C.maps.find(m=>!cleared.has(m.code));
+    return {count:cleared.size,all:C.maps.length,next};
+  }
+  function lineup(p,code){
+    const m=C.maps.find(v=>v.code===code);
+    if(!m)throw Error('请选择已收录的海域');
+    const warnings=[],ships=[],stock={...p.gear};
+    const pool=p.ships.filter(s=>!s.busy&&s.type!=='未指定').slice().sort((a,b)=>b.level-a.level);
+    const take=(types,n)=>{
+      for(let i=0;i<n&&ships.length<6;i++){
+        const j=pool.findIndex(s=>types.includes(s.type)&&!ships.some(v=>v.name===s.name));
+        if(j<0)return n-i;
+        ships.push({...pool.splice(j,1)[0],gear:[]});
+      }
+      return 0;
+    };
+    if(p.shipGoal==='压制'&&m.suppress&&m.suppress!=='无'){
+      let parsed=false;
+      for(const q of m.suppress.matchAll(/(驱逐|轻巡|重巡|战列|战巡|轻母|航母|潜艇|装母)≥(\d+)/g)){
+        parsed=true;
+        const missing=take([q[1]],+q[2]);
+        if(missing)warnings.push('压制缺少 '+missing+' 艘'+q[1]);
+      }
+      if(!parsed)warnings.push('请单独核对压制条件「'+m.suppress+'」');
+    }
+    const subs=Object.values(m.enemies).some(r=>r['潜艇']);
+    if(subs&&!ships.some(x=>['驱逐','轻巡','轻母'].includes(x.type))&&take(['驱逐','轻巡','轻母'],1))warnings.push('部分节点有潜艇，缺少反潜舰');
+    take(['航母','装母','轻母'],Math.max(0,2-ships.filter(s=>['航母','装母','轻母'].includes(s.type)).length));
+    take(['战列','战巡'],2);
+    take(['轻巡','驱逐','重巡'],1);
+    take(['战列','战巡','航母','轻母','装母','重巡','轻巡','驱逐'],6-ships.length);
+    let short=0;
+    for(const s of ships){
+      const cv=['航母','装母','轻母'].includes(s.type),asw=['轻巡','驱逐','轻母'].includes(s.type);
+      const gun=['战巡','战列'].includes(s.type)?'大型主炮':s.type==='重巡'?'中型主炮（重）':s.type==='轻巡'?'中型主炮（轻）':'小型主炮';
+      const roles=cv?[['常规战斗机','对空'],['常规轰炸机','轰炸'],['攻击机','鱼雷']]:
+        asw&&subs?[['声纳','对潜'],['反潜装备','对潜'],[gun,'火力']]:[[gun,'火力'],[gun,'火力'],['通用雷达','命中']];
+      for(const [type,stat] of roles){
+        const best=Object.keys(stock).filter(k=>stock[k]>0&&C.gear[k]?.[0]===type)
+          .sort((a,b)=>(+C.gear[b][1][stat]||0)-(+C.gear[a][1][stat]||0))[0];
+        if(best){stock[best]--;s.gear.push(best)}else short++;
+      }
+    }
+    if(ships.length<6)warnings.push('可用的常规舰不足六艘，缺 '+(6-ships.length)+' 艘');
+    if(short)warnings.push('库存中缺少 '+short+' 个建议装备位，已留空');
+    if(code.startsWith('10-'))warnings.push('第十章仅供手动出征');
+    warnings.push('这是按舰种、等级与库存排的草案。请查看路线图，核对带路、舰速、索敌、装备适配与实际空槽。');
+    return {ships,warnings};
+  }
+  return {cores,materials,resources,classes,dailyNames,areas,create,read,stateOf,mark,coreRank,parseComp,canRun,weights,routes,assign,baths,progress,lineup};
+})(window.CATALOG,window.GUIDE);

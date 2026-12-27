@@ -46,14 +46,14 @@
   renderers.today=()=>{
     const c=L.clock(),d=L.summary(S,G.daily),w=L.summary(S,G.weekly);
     const hello=c.hour<5?'夜深了':c.hour<11?'早上好':c.hour<14?'中午好':c.hour<18?'下午好':'晚上好';
-    const launch=win&&V.device.state==='front'?act('check','识别母港','ScanLine','btn hero-main'):win||android?act('open','打开游戏','Play','btn hero-main'):act('record','登记进度','Plus','btn hero-main');
+    const launch=act('profile','识别港区','ScanLine','btn hero-main');
     const groups=L.list.filter(k=>!['map','decisive'].includes(k)||S.selected.includes(k));
     return `<div class="hero">
       <div class="herodata">
         <div class="date">${ic('CalendarDays',16)} ${c.month} 月 ${c.dom} 日 <span></span> 星期${c.weekday}</div>
         <h1>${hello}，提督</h1>
         <div class="hero-progress"><button data-progress="daily">日常 <b>${d.done}</b> / ${d.all} ${ic('ChevronRight',15)}</button><span></span><button data-progress="weekly">周常 <b>${w.done}</b> / ${w.all} ${ic('ChevronRight',15)}</button></div>
-        <div class="hero-actions">${launch}${win||android?act('record','登记进度','Plus','btn glass'):navButton('ops','events','限时活动','Flag','btn glass')}</div>
+        <div class="hero-actions">${launch}${win||android?act('open','打开游戏','Play','btn glass'):act('record','登记进度','Plus','btn glass')}</div>
       </div>
       <div class="signature">CV–2 &nbsp; / &nbsp; LEXINGTON</div>
     </div>
@@ -63,7 +63,7 @@
         <div class="row spread jobbottom">${btn('data-go="maps/atlas"','添加推图','Plus','link')}${btn('data-go="ops/decisive"','添加决战','Plus','link')}<span class="fill"></span>${act('clearSelection','清空选择','','link subdued')}</div>`,'jobs')}
         ${panel(title('手动检查',navButton('home','quests','全部任务')),`<div class="quickchecks">${['sign','d_cook','d_develop','d_enhance','friend','shop'].map(id=>brief(L.task(S,id))).join('')}</div>`)}
       </div>
-      <aside>${schedule()}${seasonal()}${panel(title('执行记录',act('log','查看','ChevronRight','link')),`<p class="muted">${esc(V.last||S.runs[0]||'尚未执行任务')}</p>`)}</aside>
+      <aside>${UI.profileCard()}${schedule()}${seasonal()}${panel(title('执行记录',act('log','查看','ChevronRight','link')),`<p class="muted">${esc(V.last||S.runs[0]||'尚未执行任务')}</p>`)}</aside>
     </div>`;
   };
   on('change','[data-pick]',el=>{

@@ -14,13 +14,15 @@
     if(V.busy&&cmd!=='stop')return toast('上一项操作正在进行');
     if(cmd!=='stop'){
       V.busy=cmd;
-      if(cmd!=='status')addLog({check:'只读检查母港',run:'准备执行任务',open:'正在打开游戏',exit:'请求退出游戏'}[cmd]||'检查设备');
+      if(cmd!=='status')addLog({check:'只读检查母港',scan:'正在识别当前游戏画面',run:'准备执行任务',open:'正在打开游戏',exit:'请求退出游戏'}[cmd]||'检查设备');
     }
     win.postMessage({cmd,...body});dock();
   }
   function receive({data}){
     const {type,text}=data;
-    if(type==='device'){
+    if(type==='recognition'){
+      if(V.busy==='scan')UI.showScan(text);
+    }else if(type==='device'){
       V.device=text;
       if(V.device.state!=='front')V.ready=false;
       header();if($('deviceStatus'))$('deviceStatus').textContent=text.text;
@@ -43,6 +45,7 @@
     }
   }
   if(win)win.addEventListener('message',receive);
+  action('scanDesktop',()=>{if(!V.busy){close();request('scan')}else toast('上一项操作正在进行')});
   function copy(text){
     if(android&&text.length>250000)return textDialog(text);
     if(android){android.copy(text);toast('已复制到剪贴板');return}
@@ -141,7 +144,7 @@
       <p>不接受风险时，可仅使用离线资料和手动记录，不启用执行功能。请勿公开个人账号、登录凭证和未脱敏的截图。</p>${link('用户协议','游戏用户协议')}`,act('close','关闭','','btn secondary'));
   });
   action('settings',()=>{
-    modal('设置与资料',`<div class="callout"><img class="appmark" src="assets/emblem.svg" alt=""><div><b>太太 · 战舰少女R 助手</b><small>1.0.0　${win?'Windows':android?'Android':'离线版'} · 本地数据 ${C.updated}</small></div></div>
+    modal('设置与资料',`<div class="callout"><img class="appmark" src="assets/emblem.svg" alt=""><div><b>太太 · 战舰少女R 助手</b><small>1.1.0　${win?'Windows':UI.linked?'Android 联动':android?'Android':'离线版'} · 本地数据 ${C.updated}</small></div></div>
       <p>个人开发，仅供个人使用。使用前请阅读风险说明。</p>
       <div class="stack">${act('disclaimer','个人使用与免责声明','ShieldAlert','btn secondary')}${act('device','设备与游戏',win?'Monitor':'Smartphone','btn secondary')}${act('log','执行记录','History','btn secondary')}</div>
       <h3>我的数据</h3><p>保存在当前设备。电脑与手机可通过备份文字迁移，不需要账号。导入不会触发执行。</p>

@@ -150,7 +150,7 @@ internal sealed class LadyWindow : Form {
             if(cmd=="quit"){Close();return;}
             if(cmd=="stop"){StopWorker();return;}
             if(cmd=="copy"){Clipboard.SetText((string)data["text"]);return;}
-            if(cmd!="status" && cmd!="open" && cmd!="check" && cmd!="exit" && cmd!="run" && cmd!="preview")return;
+            if(cmd!="status" && cmd!="open" && cmd!="check" && cmd!="scan" && cmd!="exit" && cmd!="run" && cmd!="preview")return;
             if(child!=null || raw.Length>8192)return;
             if(Program.Verify) {
                 if(cmd!="status" || checkedApp)return;
@@ -192,7 +192,7 @@ internal sealed class LadyWindow : Form {
                 while(true){
                     string line=await process.StandardOutput.ReadLineAsync();
                     if(line==null)break;
-                    if(dead||stopped||line.Length>4096||!line.StartsWith("{"))continue;
+                    if(dead||stopped||line.Length>65536||!line.StartsWith("{"))continue;
                     try{
                         var obj=codec.Deserialize<Dictionary<string,object>>(line);
                         var type=obj["type"] as string;

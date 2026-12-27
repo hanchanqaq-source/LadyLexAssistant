@@ -1,0 +1,24 @@
+.port-overview,.port-actions,.read-line{display:flex;align-items:center;gap:10px}
+.port-overview{background:#f0f6fc;padding:13px 15px;border-radius:12px;justify-content:space-between}
+.port-overview small,.port-list small,.read-line small{display:block}
+.port-actions{flex-wrap:wrap;margin:14px 0}
+.port-actions .btn{flex:1 1 auto;justify-content:center}
+.port-intro p{margin:7px 0}
+.port-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 20px;margin:0 0 16px}
+.port-list .menurow{gap:9px}
+.port-list .tag{white-space:nowrap}
+.port-list b{display:block;font-size:14px}
+.port-list small,.read-line small{font-size:12px}
+.port-list .badge{width:32px;height:34px}
+.read-line{padding:12px 0;border-bottom:1px solid var(--line);line-height:1.6;overflow-wrap:anywhere}
+.read-line strong{color:#165da6;font-size:14px;max-width:49%;text-align:right}
+.read-line small{line-height:1.45}
+.read-line .fill{min-width:0}
+.sheet-foot .link{min-height:32px}
+.btn:disabled{cursor:default;opacity:.58}
+@media(max-width:710px){
+  .port-list{grid-template-columns:minmax(0,1fr)}
+  .port-actions .btn{font-size:13px;padding:9px 11px}
+  .read-line{font-size:13px}
+  .read-line strong{font-size:13px}
+}

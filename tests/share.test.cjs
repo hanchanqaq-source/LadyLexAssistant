@@ -2,7 +2,7 @@ const {test}=require('node:test')
 const assert=require('node:assert/strict')
 const zlib=require('node:zlib')
 global.window=global
-for(const f of ['catalog','guide','model','bridge-data','share'])require('../web/'+f+'.js')
+for(const f of ['catalog','guide','harbor','model','bridge-data','share'])require('../web/'+f+'.js')
 function decode(link){
   assert.match(link,/^MRA:\/\/tab-sharing\/v1\//)
   const tail=link.split('/')

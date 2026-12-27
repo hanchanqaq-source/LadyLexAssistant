@@ -12,7 +12,8 @@ from lxml import html
 ROOT = Path(__file__).resolve().parents[1]
 CACHE = ROOT / '.cache/wiki'
 CHAPTERS = '母港周边哨戒 扶桑海域攻略 星洲海峡突破 西行航线开辟 地中海死斗 北海风暴 比斯开湾战役 新大陆海域鏖战 南狭长海域 极地水域'.split()
-PAGES = CHAPTERS + ['装备', '战利品与功勋', '远征', '舰队决战——沉默战士']
+SUBS = ['U-47','U-505','U-81','U-96','U-2540','U-1206','U-1405','U-459','U-3008']
+PAGES = CHAPTERS + ['装备', '战利品与功勋', '远征', '舰队决战——沉默战士','舰娘图鉴'] + SUBS
 SOURCES = {n: 'https://www.zjsnrwiki.com/wiki/' + quote(n) for n in PAGES}
 FIELDS = '火力 装甲 命中 回避 对空 对潜 鱼雷 轰炸 索敌 幸运 射程'.split()
 SHIP_TYPES = '装母 轻母 航母 航战 战列 战巡 重巡 轻巡 驱逐 潜艇 潜水 雷巡 补给 导巡 导驱 防驱 导战 防巡 防战 重炮 机场 要塞'.split()
@@ -176,11 +177,47 @@ def expeditions():
     return out
 
 
+def expedition_items():
+    names={'Speed_repair':'快修','Speed_build':'快建','Blueprint-w':'建造图纸','Blueprint-e':'开发图纸'}
+    items={}
+    for tr in read('远征').xpath('.//table')[0].xpath('./tbody/tr')[1:]:
+        if len(tr)<12 or not re.fullmatch(r'\d+-\d+',text(tr[0])):continue
+        icon=tr[11].xpath('.//img/@alt')
+        if icon:items[text(tr[0])]=[names[icon[0]],int(text(tr[11]))]
+    return items
+
+
+def ship_names():
+    types=dict(ap='补给',av='装母',bb='战列',bbg='导战',bbv='航战',bc='战巡',bm='重炮',ca='重巡',
+               cg='导巡',cl='轻巡',cv='航母',cvl='轻母',dd='驱逐',ddg='导驱',ddgaa='防驱',ss='潜艇')
+    names={}
+    for t in read('舰娘图鉴').xpath('.//table[not(.//table)]'):
+        pics=t.xpath('.//img/@src')
+        titles=t.xpath('.//a/@title')
+        if not pics or not titles or 'No. ' not in text(t):continue
+        # The first card is the base hull. After retrofit its class may change.
+        names.setdefault(titles[0],types.get(Path(pics[-1]).stem,'其他'))
+    if len(names)<600:raise ValueError('Check ship index layout')
+    return names
+
+
+def retrofit_costs():
+    out={}
+    for name in SUBS:
+        base,changed=read(name).xpath('.//table[@class="shipAttrTable"]')[:2]
+        fields=re.search(r'Lv\.\s*(\d+)\s*/\s*潜艇核心\*(\d+)油：(\d+) 弹：(\d+) 钢：(\d+) 铝：(\d+)',text(base))
+        if not fields or 'G7eT10线导鱼雷' not in text(changed):
+            raise ValueError('Recheck retrofit conditions: '+name)
+        out[name]=list(map(int,fields.groups()))
+    return out
+
+
 def build():
     battle = read('舰队决战——沉默战士')
     chests = next(rows(t)[1:] for t in battle.xpath('.//table') if '随机舰娘箱列表' in text(t)[:23])
     data = dict(updated=date.today().isoformat(), chapters=CHAPTERS, fields=FIELDS,
                 maps=parse_maps(), shop=shop(), gear=gear(), expeditions=expeditions(), chests=chests,
+                expeditionItems=expedition_items(),shipNames=ship_names(),refits=retrofit_costs(),
                 sources=SOURCES, credit='舰R百科贡献者 · 数据摘取及重组 · CC BY-NC-SA 4.0',
                 license='https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh-hans')
     if len(data['maps']) < 43 or len(data['gear']) < 600 or len(data['shop']) < 300:

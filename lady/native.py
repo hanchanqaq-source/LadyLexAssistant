@@ -3,7 +3,7 @@ import time
 from . import device
 from .plan import compile_plan
 
-SCHEMA = {'status':set(),'open':set(),'check':set(),'exit':{'confirmed'},
+SCHEMA = {'status':set(),'open':set(),'check':set(),'scan':set(),'exit':{'confirmed'},
           'preview':{'plan'},'run':{'plan','confirmed'}}
 
 
@@ -58,7 +58,9 @@ def dispatch(data,emit):
     if status['state']!='front':
         raise ValueError(status['text']+'，请先打开游戏')
     from . import engine
-    if cmd=='check':
+    if cmd=='scan':
+        emit('recognition',engine.scan())
+    elif cmd=='check':
         guard=engine.Guard()
         ok=engine.check_port(engine.connect(guard),guard)
         if not ok:

@@ -3,6 +3,7 @@ const assert=require('node:assert/strict')
 global.window=global
 require('../web/catalog.js')
 require('../web/guide.js')
+require('../web/harbor.js')
 require('../web/model.js')
 const L=global.Lex
 const evening='2026-12-27T21:24:00+08:00'

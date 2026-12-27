@@ -1,5 +1,6 @@
 """Isolated MAA adapter. Screens live in RAM. Only taps and swipes are implemented."""
 import struct
+import re
 import subprocess
 import time
 
@@ -215,6 +216,38 @@ def check_port(tasker,guard):
     name='结束开始唤醒'
     safe = {name:dict(action='DoNothing',timeout=2600,next=[],on_error=[],post_wait_freezes=0)}
     return wait_for(tasker,tasker.post_task(name,safe),guard)
+
+
+def screen_lines(hits):
+    result=[]
+    for hit in hits:
+        line=''.join(hit.text.split())
+        if re.search('登录|登入|验证码|账号|密码|隐私政策|用户协议|充值确认|支付密码|实名验证',line):
+            raise Abort('账号、协议或支付界面不做识别，请回到游戏内的资料页')
+        if not line or hit.score<.53 or len(line)>86 or re.search(r'UID|用户ID|提督名|手机号|[0-9]{10,}|@',line,re.I):
+            continue
+        result.append(dict(text=line,score=round(hit.score,3),box=[int(x) for x in hit.box]))
+    return result[:210]
+
+
+def scan_frame(tasker,image):
+    from maa.pipeline import JOCR
+    height,width=image.shape[:2]
+    job=tasker.post_recognition('OCR',JOCR(roi=(0,0,width,height),threshold=.53),image).wait()
+    result=job.get()
+    hits=[hit for node in result.nodes if node.recognition for hit in node.recognition.all_results] if result else []
+    return dict(width=width,height=height,lines=screen_lines(hits))
+
+
+def scan():
+    guard=Guard()
+    tasker=connect(guard)
+    guard.check()
+    frame=grab()
+    guard.check()
+    result=scan_frame(tasker,frame)
+    guard.check()
+    return result
 
 
 def connect(guard):

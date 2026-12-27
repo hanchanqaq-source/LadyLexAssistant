@@ -108,6 +108,20 @@ class EngineTest(unittest.TestCase):
         self.assertTrue(check_port(tasker,guard))
         self.assertFalse(guard.active)
         self.assertEqual(events,[])
+        from lady.engine import scan_frame
+        result=scan_frame(tasker,img)
+        self.assertTrue(any('出征' in r['text'] for r in result['lines']))
+        self.assertEqual(result['width'],1280)
+        self.assertEqual(events,[])
+
+    def test_recognizer_does_not_forward_sensitive_screen_or_low_confidence(self):
+        from lady.engine import screen_lines
+        from types import SimpleNamespace
+        def hit(text,score=.99):return SimpleNamespace(text=text,score=score,box=[2,8,30,16])
+        self.assertEqual(screen_lines([hit('远征'),hit('模糊',.22)])[0]['text'],'远征')
+        self.assertEqual(len(screen_lines([hit('远征'),hit('模糊',.22)])),1)
+        for phrase in ['账号登录','短信验证码','请输入密码','充值确认','用户协议与隐私政策']:
+            with self.assertRaises(ValueError):screen_lines([hit('远征'),hit(phrase)])
 
     def test_capacity_event_is_delivered_by_real_engine(self):
         events=[]

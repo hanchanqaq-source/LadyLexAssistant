@@ -132,7 +132,7 @@ window.Lex = (function(C,G){
     return {counts:{},random:{},selected:['expedition','exercise','claim'],exitGame:false,config:JSON.parse(JSON.stringify(defaults)),
       bank:{战利品:0,功勋:0,战备券:0},owned:{},wish:{},favorites:[],trained:[],training:[],
       sessions:[],fleets:Array.from({length:4},()=>Array.from({length:6},()=>({ship:'',gear:''}))),
-      fleetIndex:0,mapNotes:{},pinned:[],goal:'制空',runs:[],missionNotes:[],cleared:[]};
+      fleetIndex:0,mapNotes:{},pinned:[],goal:'制空',runs:[],missionNotes:[],cleared:[],port:window.Harbor.create()};
   }
   function ensure(condition){if(!condition)throw Error('数据无效，请核对格式、次数或关卡')}
   const integer=(x,min,max)=>Number.isInteger(x)&&x>=min&&x<=max;
@@ -168,7 +168,8 @@ window.Lex = (function(C,G){
     const o=JSON.parse(raw,(k,v)=>{ensure(!['__proto__','prototype','constructor'].includes(k));return v});
     ensure(o?.version===1 && o.data && typeof o.data==='object'&&!Array.isArray(o.data));
     const s=create(),v=o.data;
-    ensure(Object.keys(s).every(k=>own(v,k)));
+    ensure(Object.keys(s).every(k=>k==='port'||own(v,k)));
+    s.port=window.Harbor.read(v.port);
     for (const k of list)validateConfig(k,v.config[k]);
     s.config=Object.fromEntries(list.map(k=>[k,v.config[k]]));
     ensure(Array.isArray(v.selected)&&v.selected.every(k=>list.includes(k)));
