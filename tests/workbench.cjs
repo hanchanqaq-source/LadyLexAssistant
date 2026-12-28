@@ -128,10 +128,18 @@ const executablePath=process.env.LEX_BROWSER||['C:/Program Files (x86)/Microsoft
       S.fleets[k][i].ship=name
     }
     S.port.ships.push({name:'替补航母',type:'航母',lock:'main',busy:false,level:92,slots:2,equipped:['烈风','天河']})
+    S.port.ships.push({name:'另一艘航母',type:'航母',lock:'main',busy:false,level:94,slots:2,equipped:['海毒牙','天河']})
     UI.refresh()
   })
   await action('resumeMap');await action('seeRelief')
-  await check('轮换名单')
+  for(const [width,height] of [[320,700],[640,320],[1280,720]]){
+    await page.setViewportSize({width,height})
+    await check('轮换名单 '+width)
+  }
+  assert.match(await page.locator('#standby-gear-1').textContent(),/海毒牙.*天河/)
+  assert.equal(await page.locator('#standby-1').inputValue(),'另一艘航母')
+  await page.locator('#standby-1').selectOption('替补航母')
+  assert.match(await page.locator('#standby-gear-1').textContent(),/烈风.*天河/)
   await click('[data-relief="1"]')
   await check('确认换舰')
   await action('applyChanges')

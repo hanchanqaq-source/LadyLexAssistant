@@ -254,6 +254,11 @@ mark{color:#064c9d;border-radius:4px;background:#e6f2ff;padding:1px 4px}
 .menurow:last-child,.shiprow:last-child,.reviewrow:last-child,.quest:last-child,.timeline:last-child{border-bottom:0}
 .menurow small,.reviewrow small,.timeline small{margin-top:3px}
 .menurow>.ico,.mapbtn>.ico{color:#8196b0}
+.relief-row select{display:block;width:100%;max-width:26em;margin:6px 0}
+@media(max-width:439px){
+  .relief-row{align-items:stretch;flex-direction:column;gap:9px}
+  .relief-row>.fill{flex:auto}
+}
 button.menurow:hover,.mapbtn:hover{color:var(--blue)}
 .mapbtn{font-size:0.9286rem;line-height:1.5;border-radius:9px;padding:11px 12px;gap:8px;border:none}
 .mapbtn b{min-width:38px;font-size:1rem;font-variant-numeric:tabular-nums}

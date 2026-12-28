@@ -65,14 +65,15 @@ window.Sortie=(function(C,G,L,H){
     }).sort((a,b)=>Number(b.ready)-Number(a.ready)||b.seen-a.seen||b.total-a.total||a.team-b.team);
   }
   // Plan a small, reversible change in fleet three. Never move a member of the other fleets.
-  function assemble(s,code,now=Date.now()){return changes(s,code,null,now)}
-  function cover(s,code,slot,now=Date.now()){
-    if(!Number.isInteger(slot)||slot<0||slot>5)return null;
-    return changes(s,code,slot,now);
+  function assemble(s,code,now=Date.now()){return changes(s,code,null,now)?.[0]||null}
+  function cover(s,code,slot,now=Date.now()){return reliefs(s,code,slot,now)[0]||null}
+  function reliefs(s,code,slot,now=Date.now()){
+    if(!Number.isInteger(slot)||slot<0||slot>5)return [];
+    return changes(s,code,slot,now)||[];
   }
   function changes(s,code,slot,now){
     const p=s.port,F=window.Fitting,gate=p.mapLocks[code];
-    if(!(slot===null?['2-6','7-4'].includes(code):code==='2-5')||s.cleared.includes(code)||gate&&!s.cleared.includes(gate)||
+    if(!(['2-6','7-4'].includes(code)||slot!==null&&code==='2-5')||s.cleared.includes(code)||gate&&!s.cleared.includes(gate)||
        p.fleetSource?.length!==4||!p.fleetSource.every(v=>v==='observed'))return null;
     const {active,unique}=H.availability(p,now),excluded=new Set(),before=[],roster=[];
     for(let team=0;team<4;team++)for(let j=0;j<6;j++){
@@ -84,26 +85,34 @@ window.Sortie=(function(C,G,L,H){
     const allowed=v=>active(v)&&unique(v)&&v.lock==='main'&&v.level>=Math.min(75,Number(code[0])*9+12)&&
       v.slots>=2&&v.slots<=4&&F.status(v).filled;
     const pool=p.ships.filter(v=>allowed(v)&&!excluded.has(L.norm(v.name)));
-    const roles=slot!==null?before.map(r=>r.type):['战巡','航母','战列','航母','驱逐','战列'];
+    const roles=code==='2-5'?before.map(r=>r.type):['战巡','航母','战列','航母','驱逐','战列'];
+    if(slot!==null&&roles.some((type,j)=>type!==before[j].type))return null;
+    let alternatives=[];
     for(const [j,type] of roles.entries()){
       const meets=v=>{
         if(!v||F.typeOf(v)!==type||!allowed(v))return false;
         const gear=v.equipped.map(n=>C.gear[n]?.[0]);
         if(type==='航母')return gear.includes('常规战斗机')&&gear.some(k=>['常规轰炸机','攻击机'].includes(k));
-        if(type==='驱逐')return (slot!==null||gear.some(k=>['声纳','反潜装备'].includes(k)))&&gear.some(k=>['通用鱼雷','小型主炮','反潜装备'].includes(k));
+        if(type==='驱逐')return (code==='2-5'||gear.some(k=>['声纳','反潜装备'].includes(k)))&&gear.some(k=>['通用鱼雷','小型主炮','反潜装备'].includes(k));
         if(type==='重巡'||type==='轻巡')return gear.some(k=>k==='中型主炮（重）'||k==='中型主炮（轻）');
         return (type==='战列'||type==='战巡')&&gear.includes('大型主炮');
       };
       const current=F.resolve(s,2,j);
       if(slot!==null&&slot!==j&&!meets(current))return null;
-      const next=slot!==j&&meets(current)?current:pool.filter(meets).sort((a,b)=>
-        Number(b.name==='胡德')-Number(a.name==='胡德')||b.level-a.level)[0];
+      const keep=slot!==j&&meets(current);
+      const options=keep?[current]:pool.filter(meets).sort((a,b)=>
+        Number(b.name==='胡德')-Number(a.name==='胡德')||b.level-a.level);
+      if(slot===j)alternatives=options;
+      const next=options[0];
       if(!next)return null;
       if(next!==current)pool.splice(pool.indexOf(next),1);
       roster.push({name:next.name,type,level:next.level,gear:next.equipped.slice()});
     }
     if(roster.every((r,j)=>r.name===before[j].name))return null;
-    return {code,fleet:3,before,roster};
+    const plan={code,fleet:3,before,roster};
+    if(slot===null)return [plan];
+    return alternatives.map(v=>({...plan,roster:roster.map((r,j)=>j===slot?
+      {name:v.name,type:r.type,level:v.level,gear:v.equipped.slice()}:r)}));
   }
   function repairChoice(p,{atPort,ships,minutes,substitute,spent,allowFast,stock}){
     const stop={action:'stop',remaining:0};
@@ -179,5 +188,5 @@ window.Sortie=(function(C,G,L,H){
     if(s.port.sessionMinutes!==45)plan.sessionMinutes=s.port.sessionMinutes;
     return plan;
   }
-  return {eligible,front,route,crews,assemble,cover,repairChoice,rank,today,readiness,windowEnd,rotation};
+  return {eligible,front,route,crews,assemble,cover,reliefs,repairChoice,rank,today,readiness,windowEnd,rotation};
 })(window.CATALOG,window.GUIDE,window.Lex,window.Harbor);

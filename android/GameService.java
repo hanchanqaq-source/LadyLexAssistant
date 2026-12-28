@@ -317,7 +317,16 @@ public final class GameService extends AccessibilityService implements Main.Link
                 if(x!=a||y!=b)path.lineTo(a,b);
                 GestureDescription gesture=new GestureDescription.Builder()
                     .addStroke(new GestureDescription.StrokeDescription(path,0,ms<=0?60:Math.max(50,ms))).build();
-                if(window()<0||!running||current!=this||!panelReady||!area.equals(bounds)||now()-lastFrame>6000)return false;
+                // Updating the status text can change the width of the stop panel
+                // during the window query. Settle it before dispatch, never replay a gesture.
+                if(window()<0||!running||current!=this||!panelReady)return false;
+                if(!area.equals(bounds)){
+                    area=bounds;
+                    if(area==null||area.contains(x,y)||area.contains(a,b)||!RunSafety.waitFor(this::live,85))return false;
+                    wm.getDefaultDisplay().getRealSize(size);
+                    if(size.x!=screenW||size.y!=screenH||window()<0)return false;
+                }
+                if(!running||current!=this||!panelReady||!area.equals(bounds)||now()-lastFrame>6000)return false;
                 if(!dispatchGesture(gesture,new GestureResultCallback(){
                     @Override public void onCompleted(GestureDescription g){done.complete(true);}
                     @Override public void onCancelled(GestureDescription g){done.complete(false);}

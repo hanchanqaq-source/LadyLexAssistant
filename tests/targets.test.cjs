@@ -59,6 +59,20 @@ test('the third fleet can be prepared without taking a ship from the other three
   assert.equal(swap.roster[1].name,'替补航母')
   assert.equal(swap.roster.filter((q,j)=>q.name!==swap.before[j].name).length,1)
   assert.equal(T.cover(spare,'2-5',7,t),null)
+  const substitute=spare.port.ships.at(-1)
+  for(const [name,level,busy,lock] of [['替补二',82,false,'main'],['修理中',100,true,'main'],['副本',105,false,'copy']]){
+    spare.port.ships.push({...substitute,name,level,busy,lock})
+  }
+  assert.deepEqual(Array.from(T.reliefs(spare,'2-5',1,t),p=>p.roster[1].name),['替补航母','替补二'])
+  assert.equal(T.reliefs(spare,'2-6',1,t).length,0,'route needs a different flagship')
+  spare.port.ships.splice(-3)
+  const oldSet=JSON.parse(old)
+  oldSet.fleets[2].forEach((slot,i)=>slot.ship=a.roster[i].name)
+  oldSet.port.ships.push({...substitute})
+  assert.equal(T.cover(oldSet,'2-6',1,t).roster[1].name,'替补航母')
+  assert.equal(T.cover(oldSet,'7-4',1,t).roster[1].name,'替补航母')
+  oldSet.port.ships.find(r=>r.name==='替补丁').equipped=['通用鱼雷','通用鱼雷']
+  assert.equal(T.cover(oldSet,'7-4',1,t),null,'protect anti-submarine role')
   spare.port.ships.at(-1).equipped=['烈风','烈风']
   assert.equal(T.cover(spare,'2-5',1,t),null)
   spare.port.ships.at(-1).lock='copy'

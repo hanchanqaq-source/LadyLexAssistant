@@ -129,12 +129,37 @@ public final class Check extends Instrumentation {
         banner.recycle();
         hit(reward,"解除锁定",1230,809);
         if(SeaBattle.arrival(new DailyPage(reward),true)!=null)throw new AssertionError("reward lock prompt");
+        JSONObject dry=new JSONObject("{width:1920,height:1080,lines:[]}");
+        hit(dry,"舰队中有舰船燃料耗尽",930,397);hit(dry,"舰队无法继续前进",1198,518);hit(dry,"回港",1362,637);
+        if(!SeaBattle.exhausted(new DailyPage(dry),5)||SeaBattle.exhausted(new DailyPage(dry),0)||
+            !SeaBattle.may("drop","forced")||!SeaBattle.may("exp","forced")||SeaBattle.may("fight","forced"))
+            throw new AssertionError("exhausted return only");
+        if(SeaBattle.may("return","forced")||!SeaBattle.finishReturn("return",6,5,true,"forced")||
+           SeaBattle.finishReturn("return",1,5,true,"forced")||SeaBattle.finishReturn("return",6,5,false,"forced")||
+           SeaBattle.finishReturn("return",6,5,true,"scout")||SeaBattle.finishReturn("return",6,4,true,"forced"))
+            throw new AssertionError("only a resumed forced port page can be reconfirmed");
+        JSONObject dark=new JSONObject(dry.toString());
+        dark.getJSONArray("lines").remove(0);
+        if(SeaBattle.exhausted(new DailyPage(dark),5)||!SeaBattle.dryMatch(new DailyPage(dark),5,1)||
+           SeaBattle.dryMatch(new DailyPage(dark),5,2)||SeaBattle.dryMatch(new DailyPage(dark),4,7))
+            throw new AssertionError("dim warning needs exact local title");
+        hit(dry,"前进",614,642);
+        if(SeaBattle.dryMatch(new DailyPage(dry),5,7))throw new AssertionError("ambiguous local evidence");
+        if(SeaBattle.exhausted(new DailyPage(dry),5))throw new AssertionError("action on ambiguous return");
+        dry.getJSONArray("lines").getJSONObject(3).put("text","购买燃料");
+        if(SeaBattle.exhausted(new DailyPage(dry),5))throw new AssertionError("fuel purchase");
         JSONObject contact=new JSONObject("{width:1920,height:1080,lines:[]}");
         hit(contact,"敌方-复纵",88,63);hit(contact,"2-5|深海前哨核心地区",838,33);
         hit(contact,"开始战斗",1636,972);hit(contact,"撤退",1356,970);
         for(int i=0;i<6;i++)hit(contact,"轻巡",74+568*(i%2),308+178*(i/2));
         if(!SeaBattle.encounter(new DailyPage(contact),"2-5")||SeaBattle.encounter(new DailyPage(contact),"2-4"))
             throw new AssertionError("normal sea contact");
+        if(SeaBattle.seesSub(new DailyPage(contact),"2-5"))throw new AssertionError("false sub");
+        hit(contact,"潜艇",1181,144);
+        if(SeaBattle.seesSub(new DailyPage(contact),"2-5"))throw new AssertionError("off-grid sub");
+        contact.getJSONArray("lines").getJSONObject(contact.getJSONArray("lines").length()-2).put("text","潜艇");
+        if(!SeaBattle.seesSub(new DailyPage(contact),"2-5")||SeaBattle.seesSub(new DailyPage(contact),"2-4"))
+            throw new AssertionError("enemy sub on wrong sea");
         hit(contact,"大破进击",852,664);
         if(SeaBattle.encounter(new DailyPage(contact),"2-5"))throw new AssertionError("unsafe encounter");
         JSONObject m=new JSONObject("{width:1920,height:1080,lines:[]}");
@@ -197,6 +222,15 @@ public final class Check extends Instrumentation {
         cleanVictory.getJSONArray("lines").remove(3);
         hit(cleanVictory,"胜利！",1168,605);
         if(BattleReport.read(new DailyPage(cleanVictory),life,route)!=63)throw new AssertionError("verified victory, no MVP badge");
+        JSONObject tactical=new JSONObject(cleanVictory.toString());
+        tactical.getJSONArray("lines").getJSONObject(tactical.getJSONArray("lines").length()-1)
+          .put("text","战术性胜利！").put("box",new JSONArray(new int[]{1006,607,271,58}));
+        hit(tactical,"B",1172,283);
+        if(!BattleReport.summary(new DailyPage(tactical),route)||BattleReport.read(new DailyPage(tactical),life,route)!=63)
+            throw new AssertionError("tactical B result");
+        tactical.getJSONArray("lines").getJSONObject(tactical.getJSONArray("lines").length()-2).put("text","战术性败北");
+        if(!BattleReport.summary(new DailyPage(tactical),route)||BattleReport.read(new DailyPage(tactical),life,route)!=0)
+            throw new AssertionError("tactical loss can only close");
         JSONObject defeated=new JSONObject(cleanVictory.toString());
         defeated.getJSONArray("lines").getJSONObject(defeated.getJSONArray("lines").length()-1).put("text","败北");
         if(BattleReport.read(new DailyPage(defeated),life,route)!=0)throw new AssertionError("no defeat advance");

@@ -21,8 +21,8 @@ final class SeaBattle {
         case "fight": return screen.equals("night")||screen.equals("report");
         case "night": return screen.equals("report");
         case "report": return screen.equals("exp");
-        case "exp": return screen.equals("drop")||screen.equals("choice")||screen.equals("port");
-        case "drop": return screen.equals("choice")||screen.equals("port");
+        case "exp": return screen.equals("drop")||screen.equals("choice")||screen.equals("port")||screen.equals("forced");
+        case "drop": return screen.equals("choice")||screen.equals("port")||screen.equals("forced");
         case "return": return screen.equals("port");
         default:return false;
         }
@@ -33,8 +33,14 @@ final class SeaBattle {
     private final Inspection inspector;
     private String state="";
     private int count;
-    private boolean returnOnly;
+    private boolean returnOnly,resumedReturn;
+    // Reopening an unfinished trip grants one check of the same single-purpose
+    // port dialog. No replay in this session, even if Android cancels a gesture.
+    static boolean finishReturn(String saved,int why,int fights,boolean resumed,String page){
+        return resumed&&saved.equals("return")&&why==6&&fights==5&&page.equals("forced");
+    }
     private int reason;
+    private boolean antisub;
     static String tripLog(int fights,int why){
         String detail;
         switch(why){
@@ -43,6 +49,7 @@ final class SeaBattle {
         case 3: detail="耐久未核实，回港";break;
         case 4: detail="中断后保守回港";break;
         case 5: detail="战报未完整确认，回港";break;
+        case 6: detail="燃料耗尽，已回港";break;
         default: detail="";
         }
         return (fights>0?" · 战斗 "+fights+" 场":"")+(detail.isEmpty()?"":" · "+detail);
@@ -67,6 +74,7 @@ final class SeaBattle {
     private void save(String next)throws Exception{
         if(!memory.edit().putString("code",plan.code).putInt("fleet",plan.fleet).putString("roster",plan.roster.toString())
             .putLong("start",started).putInt("count",count).putString("max",new JSONArray(max).toString())
+            .putBoolean("antisub","scout".equals(next)&&antisub)
             .putInt("returnReason",reason).putString("state",next).commit())throw new IllegalStateException("未能安全保存出征进度，已停");
         state=next;
     }
@@ -75,6 +83,8 @@ final class SeaBattle {
         state=memory.getString("state","");
         returnOnly=state.matches("fight|night|report|exp|drop|return");
         if(returnOnly)reason=state.equals("return")?memory.getInt("returnReason",4):4;
+        resumedReturn=state.equals("return")&&reason==6;
+        antisub=state.equals("scout")&&memory.getBoolean("antisub",false);
         if(!plan.code.equals(memory.getString("code",""))||plan.fleet!=memory.getInt("fleet",0)||
            !plan.roster.toString().equals(memory.getString("roster","")))throw new IllegalStateException("请先核对上次出征的海域及编队");
         started=memory.getLong("start",0);
@@ -90,6 +100,16 @@ final class SeaBattle {
         int u=Math.round(x*p.page.getInt("width")/1920f),v=Math.round(y*p.page.getInt("height")/1080f);
         if(!device.live()||!device.move(u,v,u,v,0)||!RunSafety.waitFor(device::live,delay))
             throw new IllegalStateException("前台有变化，未重复战斗操作");
+    }
+    static boolean seesSub(DailyPage p,String code){
+        if(!encounter(p,code))return false;
+        for(Inspection.Line r:p.rows)if(r.score>=.9&&r.text.matches("潜艇|炮潜")&&
+           (Math.abs(r.x-74)<55||Math.abs(r.x-642)<55)&&r.y>=274&&r.y<797)return true;
+        return false;
+    }
+    private boolean escort()throws Exception{
+        for(int n=0;n<6;n++)if(plan.roster.getJSONObject(n).getString("type").matches("驱逐|轻巡|轻母"))return true;
+        return false;
     }
     static boolean encounter(DailyPage p,String code){
         boolean title=false,enemy=false;
@@ -142,6 +162,32 @@ final class SeaBattle {
         }
         return (stars||shape)&&dialogue&&kind!=null&&(hull!=null||shape)?kind+"/"+(shape?"badge":hull):null;
     }
+    static boolean exhausted(DailyPage p,int fights){
+        return dryMatch(p,fights,0);
+    }
+    private static int dryLabels(DailyPage p){
+        return (p.only("舰队中有舰船燃料耗尽",859,343,1010,440)!=null?1:0)|
+            (p.only("舰队无法继续前进",1107,478,1265,561)!=null?2:0)|
+            (p.only("回港",1308,601,1418,685)!=null?4:0);
+    }
+    static boolean dryMatch(DailyPage p,int fights,int local){
+        // The normal chart and fleet title disappear on this single-button page.
+        return fights==5&&p.plain()&&p.rows.size()<=7&&p.count("回港")<=1&&p.count("前进")==0&&
+            !p.has("补给|继续战斗|损管|道具|是否|使用|撤退|追击|回母港|选择|修理|出击|战斗结果|点击继续")&&
+            dryLabels(p)!=0&&(dryLabels(p)|local)==7;
+    }
+    private boolean forced(DailyPage p,Bitmap b,boolean log)throws Exception{
+        if(count!=5||(!state.matches("exp|drop")&&!resumedReturn)||!p.plain()||p.rows.size()>7)return false;
+        int mask=dryLabels(p),extra=0;
+        if(mask!=0&&mask!=7){
+            Vision reader=inspector.reportReader();
+            if((mask&1)==0&&"舰队中有舰船燃料耗尽".equals(reader.strip(b,920,391,1876,499,.91)))extra|=1;
+            if((mask&2)==0&&"舰队无法继续前进".equals(reader.strip(b,1195,508,1606,576,.91)))extra|=2;
+            if((mask&4)==0&&"回港".equals(reader.strip(b,1353,629,1460,691,.94)))extra|=4;
+        }
+        if(log)android.util.Log.i("LadyLexStatus","sea return labels="+mask+"/"+extra+" lines="+p.rows.size());
+        return dryMatch(p,count,extra);
+    }
     static boolean decision(DailyPage p,String code){
         int title=0,label=0;
         for(Inspection.Line r:p.rows)if(r.score>.84){
@@ -189,15 +235,16 @@ final class SeaBattle {
         long end=SystemClock.elapsedRealtime()+30000;
         int uncertain=0;
         int priorY=0,lastMask=0,firstMask=0,finalMask=0;
-        boolean earlierPermit=false;
+        boolean earlierPermit=false,priorSub=false;
         // Authorization to advance belongs only to this uninterrupted fight, never a resumed dialog.
         while(device.live()&&SystemClock.elapsedRealtime()<end){
             DailyPage p;
             int mask=0,result;
-            boolean badge,green;
+            boolean badge,green,dry;
             Bitmap b=device.frame();
             try{
                 p=new DailyPage(inspector.readFrame(b));
+                dry=forced(p,b,uncertain==1);
                 result=Arena.outcome(p);
                 if(p.has("战斗结果")&&danger(p)){returnOnly=true;reason=1;}
                 if(result==0&&state.matches("fight|night")&&BattleReport.summary(p,plan)){
@@ -219,15 +266,16 @@ final class SeaBattle {
             }
             if(System.currentTimeMillis()<started||System.currentTimeMillis()-started>45*60000L)
                 throw new IllegalStateException("战斗已超过核验时限，停止出击");
-            int y=Arena.formation(p,"单纵阵");
+            String formation=antisub?"单横阵":"单纵阵";
+            int y=Arena.formation(p,formation);
             boolean permit=!returnOnly&&BattleReport.permit(p,plan.code,count,firstMask,finalMask);
             String drop=badge?arrival(p,true):null;
             if(uncertain==1&&state.equals("exp"))android.util.Log.i("LadyLexStatus","sea reward shape="+badge+
                 " group="+p.has("舰|潜艇")+" symbol="+p.has("★")+" lines="+p.rows.size());
-            String screen=drop!=null?"drop":encounter(p,plan.code)?"scout":y>0?"formation":
+            String screen=dry?"forced":drop!=null?"drop":encounter(p,plan.code)?"scout":y>0?"formation":
                 Arena.decline(p)?"night":result==1?"report":result==2?"exp":decision(p,plan.code)?"choice":"";
             if(!screen.isEmpty()){
-                if(!may(state,screen))throw new IllegalStateException("同一步骤未确认完成，没有再次点击");
+                if(!may(state,screen)&&!finishReturn(state,reason,count,resumedReturn,screen))throw new IllegalStateException("同一步骤未确认完成，没有再次点击");
                 if(result>0&&!ownTitle(p))throw new IllegalStateException("战斗编队不明，停止核对");
                 if(y>0&&!flagship(p,plan.code,plan.roster.getJSONObject(0).getString("name"))){
                     if(++uncertain>5)throw new IllegalStateException("未核对到本海域与旗舰，未选阵");
@@ -240,13 +288,16 @@ final class SeaBattle {
                 if(result==1&&(mask!=lastMask||mask!=63)&&++uncertain<5){
                     lastMask=mask;waitFor(440);continue;
                 }
-                if(last.equals(screen)&&(y<=0||Math.abs(priorY-y)<=6)&&Objects.equals(drop,previousDrop)){
+                boolean submarine=screen.equals("scout")&&seesSub(p,plan.code);
+                if(last.equals(screen)&&(y<=0||Math.abs(priorY-y)<=6)&&Objects.equals(drop,previousDrop)&&
+                   (!screen.equals("scout")||priorSub==submarine)){
                     android.util.Log.i("LadyLexStatus","sea verified="+screen+" battles="+count);
                     if(screen.equals("scout")){
-                        device.stage("核对敌方");
+                        antisub=submarine&&escort();
+                        device.stage(antisub?"敌方有潜艇":"核对敌方");
                         guarded(p,"scout",1694,995,1450);
                     }else if(screen.equals("formation")){
-                        device.stage("选择单纵阵");
+                        device.stage("选择"+formation);
                         count++;guarded(p,"fight",1740,y+24,2400);
                     }else if(screen.equals("night")){
                         device.stage("不追击");
@@ -262,6 +313,10 @@ final class SeaBattle {
                     }else if(screen.equals("drop")){
                         device.stage("收起舰船展示");
                         guarded(p,"drop",1642,59,2550);
+                    }else if(screen.equals("forced")){
+                        device.stage("燃料耗尽回港");
+                        reason=6;resumedReturn=false;
+                        guarded(p,"return",1406,662,2700);
                     }else if(screen.equals("choice")){
                         if(earlierPermit&&permit){
                             device.stage("全队核实前进");
@@ -278,7 +333,7 @@ final class SeaBattle {
                     end=SystemClock.elapsedRealtime()+((state.equals("fight")||state.equals("night"))?150000:34000);
                     continue;
                 }
-                last=screen;priorY=y;previousDrop=drop;earlierPermit=permit;lastMask=mask;waitFor(420);continue;
+                last=screen;priorY=y;previousDrop=drop;priorSub=submarine;earlierPermit=permit;lastMask=mask;waitFor(420);continue;
             }
             if(uncertain==1||!p.safe())android.util.Log.i("LadyLexStatus","sea pending="+state+" controls="+
                 p.count("开始战斗")+"/"+p.count("撤退")+"/"+p.count("选择阵型")+"/"+p.count("战斗结果")+

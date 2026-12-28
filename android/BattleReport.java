@@ -43,7 +43,7 @@ final class BattleReport {
     static boolean victory(DailyPage p,Passage plan)throws Exception{
         if(!summary(p,plan)||p.has("败北|失败|小破|中破|大破|重伤|损管|撤退|严重|危险"))return false;
         for(Inspection.Line r:p.rows)
-            if(r.text.matches("(?:胜利|完胜|战术胜利)[！!。]?")&&r.x>864&&r.x<1522&&r.y>473&&r.y<769&&r.score>=.9)
+            if(r.text.matches("(?:胜利|完胜|战术性?胜利)[！!。]?")&&r.x>864&&r.x<1522&&r.y>473&&r.y<769&&r.score>=.9)
                 return true;
         return false;
     }
@@ -54,7 +54,7 @@ final class BattleReport {
         int controls=0,members=0,outcome=0;
         for(Inspection.Line r:p.rows){
             if(r.text.matches("点击继续[.。…·]*")&&r.x>1570&&r.x<1820&&r.y>898&&r.y<1035&&r.score>=.78)controls++;
-            if(r.text.matches("(?:胜利|完胜|战术胜利|败北|失败|战术败北)[！!。]?")&&r.x>864&&r.x<1522&&r.y>473&&r.y<769&&r.score>=.8)outcome++;
+            if(r.text.matches("(?:完胜|(?:战术性?)?(?:胜利|败北|失败))[！!。]?")&&r.x>864&&r.x<1522&&r.y>473&&r.y<769&&r.score>=.8)outcome++;
         }
         for(int i=0;i<6;i++)if(member(p,plan.roster.getJSONObject(i),i,null,null)==7)members++;
         return members>=5&&controls==1&&outcome==1;

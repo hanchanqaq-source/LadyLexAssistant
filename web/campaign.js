@@ -80,7 +80,7 @@
       (blocked?note('尚未解锁。请先通过 '+blocked+'，不会直接出征。','Lock','warm'):'')+
       (manual?note('第十章只提供配置建议，请在游戏中手动确认路线。','Map','warm'):'')+
       (teams.length?`<h3>现有编队</h3><div class="yard-order">${teams.map(c=>tag(c.team+' 队 · '+(c.ready?'可检查':c.issues[0]),c.ready?'green':'')).join('')}</div>`:'')+
-      (first==='2-5'&&!blocked&&UI.connected()&&!ongoing()&&S.port.fleetSource[2]==='observed'?
+      (['2-5','2-6','7-4'].includes(first)&&!blocked&&UI.connected()&&!ongoing()&&S.port.fleetSource[2]==='observed'&&(!swap||first==='2-5')?
         act('seeRelief','第三队单舰轮换','RefreshCw','btn secondary'):'')+
       (swap?note('第三队可换入 '+swap.roster.filter((v,j)=>v.name!==swap.before[j].name).length+' 艘。不会抽调其他三队。请先查看更换清单。','Ship'):'')+
       (draft?`<h3>首通推荐 · ${preview.length} 艘</h3>
@@ -128,18 +128,32 @@
     keepRoute();
     const code=T.route(S,V.routeMode,V.routePick).first;
     const offers=Array.from({length:6},(_,n)=>{
-      const plan=T.cover(S,code,n);
-      if(!plan)return '';
-      const a=plan.before[n],b=plan.roster[n];
-      return `<div class="menurow"><span class="fill"><b>${n+1} 号 · ${esc(a.name)} → ${esc(b.name)} Lv.${b.level}</b><small>${esc(b.gear.join(' / '))}</small></span>${btn('data-relief="'+n+'"','换下'+a.name,'Ship','btn secondary')}</div>`;
+      const plans=T.reliefs(S,code,n);
+      if(!plans.length)return '';
+      const a=plans[0].before[n],b=plans[0].roster[n];
+      const picker=plans.length>1?select('standby-'+n,plans.map(({roster},i)=>{
+        const v=roster[n];
+        return [v.name,(i?'':'推荐 · ')+v.name+' Lv.'+v.level];
+      }),b.name,'第 '+(n+1)+' 位替补'):'';
+      return `<div class="menurow relief-row"><div class="fill"><b>${n+1} 号 · ${esc(a.name)}${picker?'':' → '+esc(b.name)+' Lv.'+b.level}</b>
+        ${picker}<small id="standby-gear-${n}">${esc(b.gear.join(' / '))}</small></div>${btn('data-relief="'+n+'" data-first="'+esc(b.name)+'"','换下'+a.name,'Ship','btn secondary')}</div>`;
     }).join('');
     modal('第三队单舰轮换',note('只列出其他舰队没有在用、档案装备齐全的同舰种主力。先选休息的舰船，再核对名单。')+
       (offers||note('暂时没有符合要求的替补，请先识别四队和装备。')),act('backSheet','返回','','btn secondary'),true);
   });
+  function selectedRelief(n,name){
+    const code=T.route(S,V.routeMode,V.routePick).first;
+    return T.reliefs(S,code,n).find(p=>p.roster[n].name===name);
+  }
+  on('change','select[id^="standby-"]',el=>{
+    if($('sheet-title')?.textContent!=='第三队单舰轮换')return;
+    const n=Number(el.id.slice(8)),slot=selectedRelief(n,el.value)?.roster[n];
+    $('standby-gear-'+n).textContent=slot?slot.gear.join(' / '):'状态有变化，请重新核对';
+  });
   on('click','[data-relief]',el=>{
     if(!UI.connected()||ongoing()||V.busy||$('sheet-title')?.textContent!=='第三队单舰轮换')return;
-    const code=T.route(S,V.routeMode,V.routePick).first;
-    showChanges(T.cover(S,code,+el.dataset.relief));
+    const n=+el.dataset.relief;
+    showChanges(selectedRelief(n,$('standby-'+n)?.value||el.dataset.first));
   });
   action('seeChanges',()=>{
     if(!UI.connected()||ongoing()||V.busy)return;
@@ -160,7 +174,9 @@
   }
   action('applyChanges',()=>{
     if(!UI.connected()||V.busy||ongoing()||!V.regroup||$('sheet-title')?.textContent!=='调整第三队')return;
-    const plan=V.regroup.code==='2-5'?T.cover(S,'2-5',V.regroup.roster.findIndex((m,i)=>m.name!==V.regroup.before[i].name)):T.assemble(S,V.regroup.code);
+    const slot=V.regroup.roster.findIndex((m,i)=>m.name!==V.regroup.before[i].name);
+    const chosen=slot>=0&&selectedRelief(slot,V.regroup.roster[slot].name);
+    const plan=chosen||T.assemble(S,V.regroup.code);
     if(!plan||JSON.stringify(plan)!==JSON.stringify(V.regroup))return toast('编队有变化，请重新核对');
     const req={type:'regroup',confirmed:true,plan,...($('change-mirror').checked?{mirror:true}:{})};
     if(android.startLocal(JSON.stringify(req)))close();else toast('未更换，请确认游戏联动状态');
