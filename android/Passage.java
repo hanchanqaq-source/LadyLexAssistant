@@ -169,6 +169,29 @@ final class Passage {
         return new Passage(new JSONObject().put("code",memory.getString("code","")).put("fleet",memory.getInt("fleet",0))
             .put("roster",new JSONArray(memory.getString("roster","[]"))));
     }
+    private void record(JSONArray pages)throws Exception{
+        if(pages.length()>0)pages.remove(0);
+        pages.put(new JSONObject().put("kind","sea").put("code",code).put("cleared",true));
+    }
+    private String finishTrip(SeaBattle trip,JSONArray pages)throws Exception{
+        trip.run();
+        device.stage("核对通关");
+        Chart result=Chart.parse(new DailyPage(inspector.sync()));
+        // Returning from a normal battle often goes directly to the selected sea.
+        // Re-read its mark in place before leaving, even if the map was previously unmarked.
+        if(result!=null&&result.code.equals(code)){
+            Chart again=chart();
+            if(!result.same(again))throw new IllegalStateException("海域通关标记有变化，未更新");
+            result=again;
+        }else{
+            inspector.awaitHome(vision,device);
+            result=find();
+        }
+        if(result.cleared&&result.code.equals(code))record(pages);
+        inspector.step("returnChart");
+        inspector.atHome();
+        return code+(result.cleared?"已核实通关，回到母港":"已结束，尚未通关");
+    }
     String run(Context ctx,Vision v,Vision.Device d,Inspection inspection,JSONArray pages,String kind)throws Exception{
         vision=v;device=d;inspector=inspection;
         inspector.bind(v,d);
@@ -176,11 +199,12 @@ final class Passage {
         SeaBattle trip=new SeaBattle(memory,this,d,inspection);
         if(kind.equals("resumeSea")){
             if(!trip.load())throw new IllegalStateException("没有待核对的战斗");
-            return trip.run();
+            return finishTrip(trip,pages);
         }
         boolean launch=kind.equals("advance");
         if(memory.contains("state"))throw new IllegalStateException("先核对上一次战斗，未再次出征");
         KitEvidence kit=new KitEvidence(ctx);
+        if(launch)Provision.probe(this,v,d);
         inspector.awaitHome(v,d);
         inspector.enterLineup(v,d);
         JSONObject team=new FleetRead(v,d).inspectTeam(fleet,this,kit);
@@ -196,6 +220,7 @@ final class Passage {
         if(target.cleared||target.locked){
             inspector.step("returnChart");inspector.atHome();
             String result=target.cleared?"已通关，跳过":"尚未解锁";
+            if(target.cleared)record(pages);
             team.put("review",result);
             return code+result;
         }
@@ -210,7 +235,7 @@ final class Passage {
             pages.remove(0);
             device.stage("出征"+code);
             tap(prep,1698,992,2350);
-            return trip.run();
+            return finishTrip(trip,pages);
         }
         inspector.sync();inspector.step("returnPrep");
         chart();inspector.step("returnChart");inspector.atHome();

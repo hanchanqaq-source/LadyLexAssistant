@@ -83,6 +83,43 @@ public final class Check extends Instrumentation {
             SeaBattle.may("exp","scout")||SeaBattle.may("return","formation")||
             SeaBattle.may("formation","formation")||SeaBattle.may("sailing","advance")||
             SeaBattle.may("fight","fight")||SeaBattle.may("scout","scout"))throw new AssertionError("transition guard");
+        JSONObject question=new JSONObject("{width:1920,height:1080,lines:[]}");
+        hit(question,"2-5|深海前哨核心地区",838,35);hit(question,"舰队补给:",554,442);
+        hit(question,"前进",618,675);hit(question,"回港",1216,678);
+        hit(question,"弹药",736,516);hit(question,"燃料",740,579);
+        hit(question,"80.0%",1170,520);hit(question,"80.0%",1168,583);
+        if(!SeaBattle.decision(new DailyPage(question),"2-5")||SeaBattle.decision(new DailyPage(question),"2-6")||
+            SeaBattle.healthy(null,new int[]{40,40,50,50,50,50}))throw new AssertionError("supply is not HP");
+        hit(question,"使用道具",720,650);
+        if(SeaBattle.decision(new DailyPage(question),"2-5"))throw new AssertionError("blocked choice");
+        JSONObject reward=new JSONObject("{width:1920,height:1080,lines:[]}");
+        hit(reward,"测试舰",1384,217);hit(reward,"驱逐舰",1552,200);
+        hit(reward,"★★★★",1585,155);
+        if(SeaBattle.arrival(new DailyPage(reward))!=null)throw new AssertionError("incomplete reward");
+        hit(reward,"舰船出现时显示文本的区域。",395,853);
+        if(SeaBattle.arrival(new DailyPage(reward))==null)throw new AssertionError("new arrival");
+        Bitmap banner=Bitmap.createBitmap(1920,1080,Bitmap.Config.ARGB_8888);
+        banner.eraseColor(Color.rgb(21,33,55));
+        if(SeaBattle.rewardShape(banner))throw new AssertionError("no stars");
+        Canvas paintBanner=new Canvas(banner);
+        Paint ink=new Paint();ink.setColor(Color.rgb(235,192,95));
+        for(int k=0;k<2;k++)paintBanner.drawRect(1501+57*k,317-25*k,1531+57*k,347-25*k,ink);
+        ink.setColor(Color.rgb(38,96,172));
+        paintBanner.drawRect(460,1011,1520,1038,ink);
+        if(!SeaBattle.rewardShape(banner))throw new AssertionError("diagonal reward and text border");
+        reward.getJSONArray("lines").remove(2);
+        if(SeaBattle.arrival(new DailyPage(reward),true)==null)throw new AssertionError("star OCR not needed");
+        banner.recycle();
+        hit(reward,"解除锁定",1230,809);
+        if(SeaBattle.arrival(new DailyPage(reward),true)!=null)throw new AssertionError("reward lock prompt");
+        JSONObject contact=new JSONObject("{width:1920,height:1080,lines:[]}");
+        hit(contact,"敌方-复纵",88,63);hit(contact,"2-5|深海前哨核心地区",838,33);
+        hit(contact,"开始战斗",1636,972);hit(contact,"撤退",1356,970);
+        for(int i=0;i<6;i++)hit(contact,"轻巡",74+568*(i%2),308+178*(i/2));
+        if(!SeaBattle.encounter(new DailyPage(contact),"2-5")||SeaBattle.encounter(new DailyPage(contact),"2-4"))
+            throw new AssertionError("normal sea contact");
+        hit(contact,"大破进击",852,664);
+        if(SeaBattle.encounter(new DailyPage(contact),"2-5"))throw new AssertionError("unsafe encounter");
         JSONObject m=new JSONObject("{width:1920,height:1080,lines:[]}");
         for(int i=0;i<5;i++)hit(m,new String[]{"出征","演习","远征","战役","决战"}[i],302+248*i,21);
         hit(m,"第一章",124,446);hit(m,"第二章",86,565);hit(m,"第三章",124,700);
@@ -117,7 +154,111 @@ public final class Check extends Instrumentation {
             team.getJSONArray("ships").put(actual.put("outfit",new JSONArray().put(g).put(g)));
         }
         Passage route=new Passage(plan);
+        JSONObject battleResult=new JSONObject("{width:1920,height:1080,lines:[]}");
+        hit(battleResult,"战斗结果",844,67);hit(battleResult,"第二舰队",314,83);
+        hit(battleResult,"点击继续..",1644,954);hit(battleResult,"MVP",138,524);
+        Bitmap life=Bitmap.createBitmap(1920,1080,Bitmap.Config.ARGB_8888);
+        life.eraseColor(Color.rgb(15,17,20));
+        Canvas field=new Canvas(life);
+        Paint layer=new Paint();
+        int green=Color.rgb(51,172,76);
+        for(int j=0;j<6;j++){
+            hit(battleResult,"测试"+j,156,164+150*j);hit(battleResult,"Lv.84",540,168+150*j);
+            hit(battleResult,"航母",574,236+150*j);
+            layer.setColor(green);field.drawRect(117,279+150*j,660,290+150*j,layer);
+        }
+        DailyPage confirmedReport=new DailyPage(battleResult);
+        if(BattleReport.read(confirmedReport,life,route)!=63)throw new AssertionError("six health bands");
+        for(int j=0;j<6;j++){
+            for(int damage:new int[]{Color.BLACK,Color.RED,Color.YELLOW,Color.BLUE}){
+                layer.setColor(damage);field.drawRect(388,279+150*j,660,290+150*j,layer);
+                if(BattleReport.read(confirmedReport,life,route)!=(63^(1<<j)))throw new AssertionError("damaged or unreadable slot");
+            }
+            layer.setColor(green);field.drawRect(117,279+150*j,660,290+150*j,layer);
+        }
+        JSONObject hurt=new JSONObject(battleResult.toString());
+        hit(hurt,"中破",146,381);hit(hurt,"胜利！",1168,605);
+        hurt.getJSONArray("lines").remove(3);
+        if(BattleReport.read(new DailyPage(hurt),life,route)!=0||!BattleReport.summary(new DailyPage(hurt),route))
+            throw new AssertionError("never authorize advancement from damage");
+        hit(hurt,"使用道具",779,598);
+        if(BattleReport.summary(new DailyPage(hurt),route))throw new AssertionError("unexpected prompt on result");
+        JSONObject falseName=new JSONObject(battleResult.toString());
+        falseName.getJSONArray("lines").getJSONObject(10).put("text","其他船");
+        if(BattleReport.read(new DailyPage(falseName),life,route)!=59)throw new AssertionError("wrong third member");
+        falseName.getJSONArray("lines").remove(10);
+        if(BattleReport.read(new DailyPage(falseName),life,route)!=59)throw new AssertionError("missing third member");
+        life.eraseColor(green);
+        if(BattleReport.read(confirmedReport,life,route)!=0)throw new AssertionError("solid background");
+        life.recycle();
+        question.getJSONArray("lines").remove(8);
+        DailyPage onward=new DailyPage(question);
+        if(!BattleReport.permit(onward,"2-5",1,63,63)||BattleReport.permit(onward,"2-5",2,63,63)||
+            BattleReport.permit(onward,"2-5",1,63,31)||BattleReport.permit(onward,"2-5",1,31,63)||
+            BattleReport.permit(onward,"2-6",1,63,63))throw new AssertionError("advance guard");
+        hit(question,"大破",112,332);
+        if(BattleReport.permit(new DailyPage(question),"2-5",1,63,63))throw new AssertionError("no damage advance");
         if(!route.matches(slots)||!route.checkTeam(team).isEmpty())throw new AssertionError("verified ready");
+        JSONObject rearrange=new JSONObject(plan.toString()).put("code","2-6").put("fleet",3);
+        String[] classes={"战巡","航母","战列","航母","驱逐","战列"};
+        JSONArray original=new JSONArray();
+        for(int j=0;j<6;j++){
+            JSONObject r=rearrange.getJSONArray("roster").getJSONObject(j);
+            r.put("type",classes[j]);
+            original.put(new JSONObject(r.toString()).put("name",j==1?"旧舰":r.getString("name")));
+            original.getJSONObject(j).remove("gear");
+        }
+        rearrange.put("before",original);
+        JSONObject choices=new JSONObject("{width:1920,height:1080,lines:[]}");
+        hit(choices,"选择舰船点击右侧星标可切换显示全部舰船和标记的舰船",132,35);
+        hit(choices,"船坞容量",1534,35);hit(choices,"排列顺序",1678,526);
+        hit(choices,"快速编队",1670,311);hit(choices,"显示切换",1676,140);
+        hit(choices,"全部舰船",1636,198);hit(choices,"详情关",1674,426);
+        hit(choices,"类型",1712,669);hit(choices,"全部",1712,720);
+        if(Regroup.grid(new DailyPage(choices)))throw new AssertionError("unverified order");
+        hit(choices,"等级↓",1692,575);
+        if(!Regroup.grid(new DailyPage(choices))||!"全部".equals(Regroup.typeFilter(new DailyPage(choices))))
+            throw new AssertionError("descending level grid");
+        hit(choices,"解除",584,685);
+        if(Regroup.grid(new DailyPage(choices)))throw new AssertionError("ship dialog over grid");
+        Regroup change=new Regroup(rearrange);
+        JSONObject standby=new JSONObject("{lock:'main',name:{text:'测试1',score:.98},level:{text:'LV.84',score:.97},type:{text:'航母(E国)',score:.95}}");
+        JSONObject expectedRelief=change.target.roster.getJSONObject(1);
+        if(!Regroup.reference(standby,expectedRelief))throw new AssertionError("known replacement");
+        for(String lockState:new String[]{"copy","unknown",""}){
+            if(Regroup.reference(standby.put("lock",lockState),expectedRelief))throw new AssertionError("not main");
+        }
+        standby.put("lock","main").put("activity","远征中");
+        if(Regroup.reference(standby,expectedRelief))throw new AssertionError("occupied replacement");
+        standby.remove("activity");
+        standby.getJSONObject("level").put("text","LV.83");
+        if(Regroup.reference(standby,expectedRelief))throw new AssertionError("wrong level");
+        standby.getJSONObject("level").put("text","LV.84");
+        standby.getJSONObject("type").put("score",.73);
+        if(Regroup.reference(standby,expectedRelief))throw new AssertionError("uncertain hull");
+        JSONObject rowLabels=new JSONObject("{width:1920,height:1080,lines:[]}");
+        hit(rowLabels,"航母(E国)",508,442);hit(rowLabels,"LV.84★★★★★★",508,476);hit(rowLabels,"测试1",576,526);
+        if(!Regroup.confirmCard(new DailyPage(rowLabels),standby,expectedRelief,2))throw new AssertionError("separate row read");
+        if(Regroup.confirmCard(new DailyPage(rowLabels),standby,expectedRelief,1))throw new AssertionError("adjacent row");
+        standby.getJSONObject("level").put("text","LV.83");
+        if(Regroup.confirmCard(new DailyPage(rowLabels),standby,expectedRelief,2))throw new AssertionError("conflicting level");
+        standby.getJSONObject("level").put("text","LV.84");
+        hit(rowLabels,"LV.82",511,476);
+        if(Regroup.confirmCard(new DailyPage(rowLabels),standby,expectedRelief,2))throw new AssertionError("doubled level");
+        JSONObject seenGroup=new JSONObject().put("team",3).put("ships",new JSONArray(original.toString()));
+        for(int i=0;i<6;i++)seenGroup.getJSONArray("ships").getJSONObject(i).put("position",i);
+        if(change.next(seenGroup)!=1)throw new AssertionError("single fleet replacement");
+        seenGroup.getJSONArray("ships").getJSONObject(1).put("name","测试1");
+        if(change.next(seenGroup)!=-1)throw new AssertionError("idempotent fleet");
+        try{change.next(seenGroup.put("team",2));throw new AssertionError("changed fleet");}catch(IllegalStateException ok){}
+        try{new Regroup(rearrange.put("fleet",1));throw new AssertionError("protected fleet");}catch(IllegalArgumentException ok){}
+        new Regroup(rearrange.put("fleet",3).put("code","2-5"));
+        try{new Regroup(rearrange.put("code","1-2"));throw new AssertionError("unsupported route");}catch(IllegalArgumentException ok){}
+        JSONObject doubleChange=new JSONObject(rearrange.toString()).put("code","2-5");
+        doubleChange.getJSONArray("before").getJSONObject(3).put("name","备用");
+        try{new Regroup(doubleChange);throw new AssertionError("only one relief");}catch(IllegalArgumentException ok){}
+        rearrange.put("code","7-4").getJSONArray("before").getJSONObject(0).put("name","测试1");
+        try{new Regroup(rearrange);throw new AssertionError("cross-slot move");}catch(IllegalArgumentException ok){}
         slots.set(1,"85");
         if(route.matches(slots))throw new AssertionError("level mismatch");
         JSONObject last=team.getJSONArray("ships").getJSONObject(5);
@@ -578,10 +719,19 @@ public final class Check extends Instrumentation {
         if(Arena.formation(new DailyPage(choose),"梯形阵")!=683)throw new AssertionError("selected formation");
         hit(choose,"降低被锁定舰船的回避。",1142,813);
         if(Arena.formation(new DailyPage(choose),"梯形阵")!=683)throw new AssertionError("description vs lock screen");
-        for(String description:new String[]{"幅降低被锁定舰船的回避。","大幅降低被锁定舰船的回避。","降低被锁定舰船的回避"}){
+        for(String description:new String[]{"幅降低被锁定舰船的回避。","大幅降低被锁定舰船的回避。","降低被锁定舰船的回避",
+                "护卫舰将锁定正面的舰","锁定正面的舰船，大幅降低被锁定舰船的回避","，大幅降低被锁定舰船的回避。"}){
             choose.getJSONArray("lines").getJSONObject(6).put("text",description);
             if(Arena.formation(new DailyPage(choose),"梯形阵")!=683)throw new AssertionError("truncated prefix");
         }
+        JSONObject badSlot=new JSONObject(choose.toString());
+        badSlot.getJSONArray("lines").getJSONObject(6).put("box",new JSONArray(new int[]{433,87,220,32}));
+        if(Arena.formation(new DailyPage(badSlot),"单纵阵")!=-1)throw new AssertionError("misplaced lock text");
+        JSONObject select=new JSONObject(choose.toString());
+        hit(select,"2-5|深海前哨核心地区",838,37);hit(select,"测试舰",140,541);
+        hit(select,"请制定作战方案，司令官。",128,593);
+        if(!SeaBattle.flagship(new DailyPage(select),"2-5","测试舰")||SeaBattle.flagship(new DailyPage(select),"2-5","改舰")||
+            SeaBattle.flagship(new DailyPage(select),"2-6","测试舰"))throw new AssertionError("flagship identity");
         JSONObject danger=new JSONObject(choose.toString());
         hit(danger,"解除锁定",1142,811);
         if(Arena.formation(new DailyPage(danger),"梯形阵")!=-1)throw new AssertionError("real locks remain forbidden");
@@ -754,8 +904,15 @@ public final class Check extends Instrumentation {
         hit(pool,"选择舰船",1674,52);hit(pool,"更换装饰",1782,260);
         hit(pool,"1号浴场",80,198);hit(pool,"2号浴场",80,312);
         hit(pool,"00:15:00",776,595);
+        JSONObject failure=new JSONObject(pool.toString());hit(failure,"搓背失败！",784,617);
+        if(!new Point(960,634).equals(Bath.recover(failure,null)))throw new AssertionError("close failed scrub only");
+        hit(failure,"立即修理",710,517);
+        if(Bath.recover(failure,null)!=null)throw new AssertionError("never dismiss spend");
+        JSONObject textOnly=new JSONObject(pool.toString());hit(textOnly,"搓背失败！",90,617);
+        if(Bath.recover(textOnly,null)!=null)throw new AssertionError("misplaced message");
         JSONObject after=new JSONObject(pool.toString());
         hit(after,"01:03:04.",323,713);
+        if(Bath.earliest(after)!=15)throw new AssertionError("earliest bath timer");
         if(Bath.eligible(Arrays.asList(pool),after).size()!=1)throw new AssertionError("new occupants");
         JSONObject same=new JSONObject(pool.toString());
         hit(same,"1:03:03",323,712);
@@ -763,6 +920,7 @@ public final class Check extends Instrumentation {
         hit(same,"01:05:01.2",710,712);
         if(Bath.targets(same).size()!=2)throw new AssertionError("fractional timer");
         hit(after,"确认",570,421);
+        if(Bath.earliest(after)!=0)throw new AssertionError("blocked bath timer");
         if(Bath.targets(after).size()!=0)throw new AssertionError("bath popup");
         JSONObject page=new JSONObject(pool.toString());
         hit(page,"请按照箭头提示滑屏进行搓背",771,975);hit(page,"放弃",1724,982);

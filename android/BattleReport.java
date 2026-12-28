@@ -1,0 +1,117 @@
+package io.ladylex.assistant;
+
+import android.graphics.Bitmap;
+import java.util.Locale;
+import org.json.JSONObject;
+
+/** Positive evidence from the own-fleet result cards. Never infer HP from fuel or ammunition. */
+final class BattleReport {
+    private BattleReport(){}
+    private static boolean levelMatch(String text,int level){
+        if(text==null)return false;
+        String value=Chart.normalize(text).toUpperCase(Locale.ROOT).replace(".","");
+        return value.equals("LV"+level)||level<120&&value.equals("LV"+(level+1));
+    }
+    private static int member(DailyPage page,JSONObject ship,int slot,Bitmap image,Vision reader)throws Exception{
+        String name=Passage.normalize(ship.getString("name")),type=ship.getString("type");
+        int level=ship.getInt("level"),names=0,types=0,levels=0;
+        for(Inspection.Line r:page.rows){
+            double y=r.y-slot*150;
+            if(r.x>=117&&r.x<331&&y>132&&y<202){
+                if(r.score>=.83&&name.equals(Passage.normalize(r.text)))names++;
+                else if(r.score>.91)names=-10;
+            }else if(r.x>=482&&r.x<608&&y>132&&y<205){
+                if(r.score>=.82&&levelMatch(r.text,level))levels++;
+                else if(r.score>.91)levels=-10;
+            }else if(r.x>504&&r.x<626&&y>204&&y<267){
+                if(r.score>=.82&&r.text.equals(type))types++;
+                else if(r.score>.91)types=-10;
+            }
+        }
+        if(reader!=null){
+            int dy=slot*150;
+            if(names==0){
+                String text=reader.strip(image,149,dy+151,497,dy+210,.89);
+                if(text!=null&&name.equals(Passage.normalize(text)))names=1;
+            }
+            if(levels==0&&levelMatch(reader.strip(image,523,dy+155,646,dy+203,.88),level))levels=1;
+            if(types==0&&type.equals(reader.strip(image,533,dy+220,653,dy+272,.89)))types=1;
+        }
+        return (names==1?1:0)|(levels==1?2:0)|(types==1?4:0);
+    }
+    // Closing a positively identified result is safe even if the MVP badge is obscured.
+    // This route is never allowed to authorize the next battle.
+    static boolean summary(DailyPage p,Passage plan)throws Exception{
+        if(!p.plain()||!p.at("战斗结果",844,67)||p.count("战斗结果")!=1||
+           p.only("第"+"零一二三四".charAt(plan.fleet)+"舰队",175,41,455,135)==null||
+           p.has("演习|是否|继续战斗|追击|夜战|修理|获得道具|损管|出征准备|升级剩余经验|使用|前进|回港"))return false;
+        int controls=0,members=0,outcome=0;
+        for(Inspection.Line r:p.rows){
+            if(r.text.matches("点击继续[.。…·]*")&&r.x>1570&&r.x<1820&&r.y>898&&r.y<1035&&r.score>=.78)controls++;
+            if(r.text.matches("(?:胜利|完胜|战术胜利|败北|失败|战术败北)[！!。]?")&&r.x>864&&r.x<1522&&r.y>473&&r.y<769&&r.score>=.8)outcome++;
+        }
+        for(int i=0;i<6;i++)if(member(p,plan.roster.getJSONObject(i),i,null,null)==7)members++;
+        return members>=5&&controls==1&&outcome==1;
+    }
+    private static boolean green(int argb){
+        int red=argb>>16&255,green=argb>>8&255,blue=argb&255;
+        return red<112&&green>129&&green>red+60&&green>blue+46&&blue<128;
+    }
+    private static boolean band(Bitmap frame,int index){
+        // The first slice can lie under the movable stop button. Verify the middle
+        // through 69% of the calibrated width, plus a non-green border under it.
+        int w=frame.getWidth(),h=frame.getHeight(),bottom=284+150*index;
+        for(int section=0;section<7;section++){
+            int hits=0,edge=0;
+            for(int k=0;k<12;k++){
+                int x=Math.round((242+36*section+3*k)*w/1920f);
+                for(int j=-2;j<=2;j+=2){
+                    int y=Math.round((bottom+j)*h/1080f);
+                    if(green(frame.getPixel(x,y)))hits++;
+                }
+                if(green(frame.getPixel(x,Math.round((bottom+12)*h/1080f))))edge++;
+            }
+            if(hits<32||edge>1)return false;
+        }
+        return true;
+    }
+    static boolean allBands(Bitmap frame){
+        if(frame==null||frame.getHeight()<640||Math.abs((double)frame.getWidth()/frame.getHeight()-16.0/9)>.018)return false;
+        for(int i=0;i<6;i++)if(!band(frame,i))return false;
+        return true;
+    }
+    static int read(DailyPage p,Bitmap frame,Passage plan)throws Exception{return read(p,frame,plan,null);}
+    static int read(DailyPage p,Bitmap frame,Passage plan,Vision reader)throws Exception{
+        if(frame==null||frame.getHeight()<640||Math.abs((double)frame.getWidth()/frame.getHeight()-16.0/9)>.018||
+           frame.getWidth()!=p.page.getInt("width")||frame.getHeight()!=p.page.getInt("height")||Arena.outcome(p)!=1||
+           !p.at("战斗结果",844,67)||p.only("第"+"零一二三四".charAt(plan.fleet)+"舰队",175,41,455,135)==null||
+           p.has("大破|中破|重伤|损管|沉没|严重|撤离|无法作战|危险"))return 0;
+        int mask=0;
+        for(int i=0;i<6;i++){
+            int flags=member(p,plan.roster.getJSONObject(i),i,frame,reader)|(band(frame,i)?8:0);
+            if(flags==15)mask|=1<<i;
+            else if(reader!=null)android.util.Log.i("LadyLexStatus","sea slot="+(i+1)+" checks="+flags);
+        }
+        return mask;
+    }
+    // Both ordinary gauges drop by a fifth per daytime fight on this route.
+    // Reject extra costs, stale dialogs and discrepancies instead of assuming a reserve.
+    static boolean enough(DailyPage p,int battles){
+        if(battles<1||battles>4)return false;
+        int supplies=100-20*battles;
+        boolean ammo=false,fuel=false;
+        for(Inspection.Line r:p.rows){
+            String t=Chart.normalize(r.text);
+            if(!t.contains("%"))continue;
+            if(r.score<.88||r.x<1090||r.x>1295||!t.matches(supplies+"(?:\\.0)?%"))return false;
+            if(Math.abs(520-r.y)<24&&!ammo)ammo=true;
+            else if(Math.abs(583-r.y)<24&&!fuel)fuel=true;
+            else return false;
+        }
+        return ammo&&fuel;
+    }
+    static boolean permit(DailyPage p,String map,int battles,int earlier,int later){
+        return earlier==63&&later==63&&SeaBattle.decision(p,map)&&enough(p,battles)&&
+            !p.has("大破|中破|受损|小破|重伤|严重|危险|撤离|无法作战|休整|损管|警告|修理");
+    }
+}

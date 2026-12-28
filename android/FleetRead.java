@@ -236,6 +236,11 @@ final class FleetRead {
             }finally{if(thumb!=crop)thumb.recycle();}
         }finally{crop.recycle();}
     }
+    JSONObject readMember(Bitmap frame,List<Inspection.Line> rows,int pos)throws Exception{
+        JSONObject ship=member(rows,pos);
+        if(ship==null)ship=recover(frame,rows,pos,false);
+        return ship==null?focused(frame,pos):ship;
+    }
     private JSONObject take(int target,boolean photos)throws Exception{
         if(!device.live())throw new IllegalStateException("离开游戏，停止识别舰队");
         Bitmap b=device.frame();
@@ -251,9 +256,7 @@ final class FleetRead {
             }
             JSONArray ships=new JSONArray();
             for(int i=0;i<6;i++){
-                JSONObject ship=member(rows,i);
-                if(ship==null)ship=recover(b,rows,i,false);
-                if(ship==null)ship=focused(b,i);
+                JSONObject ship=readMember(b,rows,i);
                 if(ship==null)android.util.Log.i("LadyLexStatus","formation missing "+(i+1));
                 if(ship!=null){
                     if(photos)ship.put("photo",portrait(b,i));
@@ -316,6 +319,10 @@ final class FleetRead {
         }
     }
     JSONObject inspectTeam(int fleet,Passage plan,KitEvidence catalog)throws Exception{
+        return inspectTeam(fleet,plan,catalog,null);
+    }
+    JSONObject inspectedThird()throws Exception{return pair(2);}
+    JSONObject inspectTeam(int fleet,Passage plan,KitEvidence catalog,Regroup changes)throws Exception{
         expected=plan;evidence=catalog;
         if(fleet<1||fleet>4)throw new IllegalArgumentException();
         device.stage("核对第"+fleet+"队");
@@ -323,6 +330,17 @@ final class FleetRead {
         if(team.getInt("team")!=fleet){
             tap(X[fleet-1],158);
             team=pair(fleet-1);
+        }
+        if(changes!=null){
+            if(fleet!=3||changes.target!=plan)throw new IllegalArgumentException("只支持核实第三队");
+            changes.next(team);
+            for(int other:new int[]{0,1,3}){
+                device.stage("保护第"+(other+1)+"队");
+                tap(X[other],158);
+                changes.exclude(pair(other));
+            }
+            tap(X[2],158);
+            team=changes.apply(pair(2),this,vision,device);
         }
         tap(837,46);
         selectOnTab(828,fleet-1);

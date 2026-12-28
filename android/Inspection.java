@@ -159,6 +159,8 @@ final class Inspection {
             Math.round(61*p.getInt("width")/1920f),Math.round(56*p.getInt("height")/1080f)}:null;
         if(name.equals("returnVoyage"))return Voyages.list(new DailyPage(p))?new int[]{
             Math.round(61*p.getInt("width")/1920f),Math.round(56*p.getInt("height")/1080f)}:null;
+        if(name.equals("returnFleetGrid"))return Regroup.grid(new DailyPage(p))?new int[]{
+            Math.round(61*p.getInt("width")/1920f),Math.round(56*p.getInt("height")/1080f)}:null;
         if(name.equals("returnShipCard"))return Outfit.matches(p,null)?new int[]{
             Math.round(67*p.getInt("width")/1920f),Math.round(68*p.getInt("height")/1080f)}:null;
         if(name.equals("returnDock"))return FleetRead.header(p)?new int[]{
@@ -222,7 +224,7 @@ final class Inspection {
         return objective&&found.size()==labels.length;
     }
     private String navigation(JSONObject page)throws Exception{
-        for(String step:new String[]{"backFromQuest","backFromBattle","closeResources","closeMenu","backFromYard","returnFormula","returnDock","returnShipCard","returnVoyage","returnArena","returnPrep","returnChart","leaveSupply"})
+        for(String step:new String[]{"backFromQuest","backFromBattle","closeResources","closeMenu","backFromYard","returnFormula","returnDock","returnShipCard","returnFleetGrid","returnVoyage","returnArena","returnPrep","returnChart","leaveSupply"})
             if(action(step,page)!=null)return step;
         return null;
     }
@@ -346,14 +348,16 @@ final class Inspection {
     JSONObject fresh()throws Exception{
         if(!device.live())throw new IllegalStateException("游戏已离开前台");
         Bitmap b=device.frame();
-        try{
-            if(w==0){w=b.getWidth();h=b.getHeight();}
-            if(w!=b.getWidth()||h!=b.getHeight())throw new IllegalStateException("屏幕大小改变，已停止检查");
-            JSONObject result=vision.scan(b);
-            refineYard(vision,result,b);
-            if(!device.live())throw new IllegalStateException("游戏已离开前台");
-            return result;
-        }finally{b.recycle();}
+        try{return readFrame(b);}finally{b.recycle();}
+    }
+    Vision reportReader(){return vision;}
+    JSONObject readFrame(Bitmap b)throws Exception{
+        if(w==0){w=b.getWidth();h=b.getHeight();}
+        if(w!=b.getWidth()||h!=b.getHeight())throw new IllegalStateException("屏幕大小改变，已停止检查");
+        JSONObject result=vision.scan(b);
+        refineYard(vision,result,b);
+        if(!device.live())throw new IllegalStateException("游戏已离开前台");
+        return result;
     }
     private String[] quantities(JSONObject p,String kind)throws Exception{
         String[] counts=new String[3];

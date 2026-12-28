@@ -49,7 +49,29 @@ final class Provision {
         return value;
     }
     static int[] cost(DailyPage p,Passage plan)throws Exception{
-        if(!shown(p))return null;
+        return cost(p,plan,null,null);
+    }
+    private static void log(String info){android.util.Log.i("LadyLexStatus","passage "+info);}
+    private static int isolated(DailyPage p,Vision vision,Bitmap b,int line)throws Exception{
+        int y=new int[]{314,410,504}[line];
+        int wide=quote(p,y,line==2);
+        if(vision==null)return wide;
+        // The preceding label overlaps a crop starting above y. The vertical
+        // separator begins at 1643. Both crops include only the white price.
+        JSONObject number=vision.digits(b,1544,y-2,1636,y+47,false);
+        String read=number==null?vision.strip(b,1565,y+1,1632,y+39,.90):number.getString("text");
+        if(read==null||!read.matches("0|[1-9][0-9]{0,2}")){
+            if(wide<0)log("quote unreadable field="+line);
+            return wide;
+        }
+        int value=Integer.parseInt(read);
+        if(wide>=0&&wide!=value){
+            log("quote conflict field="+line);return -1;
+        }
+        return value;
+    }
+    private static int[] cost(DailyPage p,Passage plan,Vision vision,Bitmap b)throws Exception{
+        if(!shown(p)){log("missing supply controls");return null;}
         int fuel=0,ammo=0;
         for(int i=0;i<6;i++){
             int x=96+223*i;
@@ -58,37 +80,56 @@ final class Provision {
                 String name=Passage.normalize(plan.roster.getJSONObject(i).getString("name"));
                 for(Inspection.Line r:p.rows)if(r.x>=x-14&&r.x<=x+163&&Math.abs(r.y-599)<14&&r.score>.83&&
                     Passage.normalize(r.text).equals(name))matched++;
-                if(matched!=1)return null;
+                if(matched!=1){
+                    if(vision==null||matched!=0)return null;
+                    String alt=vision.strip(b,x-1,601,x+196,634,.88);
+                    if(alt==null||!name.equals(Passage.normalize(alt))){log("name slot="+(i+1));return null;}
+                }
             }
             int f=need(p,x,731),a=need(p,x,668);
-            if(a<0||f<0)return null;
+            if(a<0||f<0){log("shortage slot="+(i+1)+" fuel="+(f>=0)+" ammo="+(a>=0));return null;}
             ammo+=a;fuel+=f;
         }
-        int aluminium=quote(p,504,true);
-        return fuel<=600&&ammo<=750&&aluminium>=0&&aluminium<=250&&fuel+ammo+aluminium>0&&
-            quote(p,314,false)==fuel&&quote(p,410,false)==ammo?new int[]{fuel,ammo,aluminium}:null;
+        int aluminium=isolated(p,vision,b,2),f=isolated(p,vision,b,0),a=isolated(p,vision,b,1);
+        if(fuel>600||ammo>750||aluminium<0||aluminium>250||fuel+ammo+aluminium==0||f!=fuel||a!=ammo){
+            log("quote check fuel="+(f==fuel)+" ammo="+(a==ammo)+" planes="+(aluminium>=0&&aluminium<=250));
+            return null;
+        }
+        return new int[]{fuel,ammo,aluminium};
+    }
+    static void probe(Passage plan,Vision vision,Vision.Device d)throws Exception{
+        for(int n=0;n<3;n++){
+            Bitmap b=d.frame();
+            try{
+                DailyPage p=new DailyPage(vision.startup(b));
+                if(p.page.optBoolean("blank")||p.rows.size()<3)continue;
+                if(!shown(p)||Vision.activeFleet(b)!=plan.fleet)return;
+                boolean ok=cost(p,plan,vision,b)!=null;
+                log("return check valid="+ok);
+                if(ok)return;
+                if(n>=1)throw new IllegalStateException("补给明细仍待核对，未重新出发");
+            }finally{b.recycle();}
+        }
     }
     static void replenish(Passage plan,Vision vision,Vision.Device d,Inspection nav)throws Exception{
         int[] before=null;
         for(int n=0;n<2;n++){
             Bitmap b=d.frame();
-            DailyPage p;
+            int[] due;
             try{
                 if(Vision.activeFleet(b)!=plan.fleet)throw new IllegalStateException("补给队号不符");
-                p=new DailyPage(vision.scan(b));
+                due=cost(new DailyPage(vision.scan(b)),plan,vision,b);
             }finally{b.recycle();}
-            int[] due=cost(p,plan);
             if(due==null||n>0&&!Arrays.equals(before,due))throw new IllegalStateException("舰名、油弹缺口或报价未核对，未补给");
             before=due;
         }
         d.stage("补给本队");
         android.util.Log.i("LadyLexStatus","passage stock fuel="+before[0]+" ammo="+before[1]+" aircraft="+before[2]);
-        nav.sync(); // recover navigation dimensions, verify the quote on the last frame as well
         Bitmap b=d.frame();
         DailyPage last;
         try{
             last=new DailyPage(vision.scan(b));
-            if(Vision.activeFleet(b)!=plan.fleet||!Arrays.equals(before,cost(last,plan)))throw new IllegalStateException("补给报价变化，未补给");
+            if(Vision.activeFleet(b)!=plan.fleet||!Arrays.equals(before,cost(last,plan,vision,b)))throw new IllegalStateException("补给报价变化，未补给");
         }finally{b.recycle();}
         int x=Math.round(1635*last.page.getInt("width")/1920f),y=Math.round(732*last.page.getInt("height")/1080f);
         if(!d.live()||!d.move(x,y,x,y,0)||!RunSafety.waitFor(d::live,2530))throw new IllegalStateException("补给中断，未重复提交");

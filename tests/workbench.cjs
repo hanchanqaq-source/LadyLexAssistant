@@ -117,7 +117,52 @@ const executablePath=process.env.LEX_BROWSER||['C:/Program Files (x86)/Microsoft
   assert.equal(armed.mirror,undefined)
   assert.equal(armed.plan.fleet,3)
   assert.equal(armed.plan.fastBudget,undefined)
-  await page.evaluate(()=>{LadyAndroid.pendingSea=()=>'2-5 · 第 3 队';UI.refresh()})
+  await action('seaRest');await action('startRest')
+  assert.deepEqual(await page.evaluate(()=>launches.pop()),{type:'seaRest',confirmed:true,plan:{}})
+  await page.evaluate(()=>{
+    const {S}=UI
+    S.port.fleetSource.fill('observed')
+    for(const k of [0,1,3])for(let i=0;i<6;i++){
+      const name='其他队'+k+'号'+i
+      S.port.ships.push({name,type:'航母',lock:'main',busy:false,level:81,slots:2,equipped:['烈风','天河']})
+      S.fleets[k][i].ship=name
+    }
+    S.port.ships.push({name:'替补航母',type:'航母',lock:'main',busy:false,level:92,slots:2,equipped:['烈风','天河']})
+    UI.refresh()
+  })
+  await action('resumeMap');await action('seeRelief')
+  await check('轮换名单')
+  await click('[data-relief="1"]')
+  await check('确认换舰')
+  await action('applyChanges')
+  const change=await page.evaluate(()=>launches.pop())
+  assert.equal(change.type,'regroup')
+  assert.equal(change.plan.fleet,3)
+  assert.equal(change.plan.before[1].name,'测试舰1')
+  assert.equal(change.plan.roster[1].name,'替补航母')
+  assert.equal(change.plan.roster.filter((v,i)=>v.name!==change.plan.before[i].name).length,1)
+  await page.evaluate(plan=>{
+    window.onLadyFleet([{team:3,kind:'team',regroup:true,preflight:plan.code,
+      review:'第三队换舰完成，实装已核实',ships:plan.roster.map((m,position)=>({...m,position}))}])
+  },change.plan)
+  assert.equal(await page.locator('#replaceTeam').isChecked(),true)
+  assert.match(await page.locator('#sheet').textContent(),/取消.*游戏.*保留/)
+  assert.equal(await page.evaluate(()=>UI.S.fleets[2][1].ship),'测试舰1')
+  await action('saveFaces')
+  assert.equal(await page.evaluate(()=>UI.S.fleets[2][1].ship),'替补航母')
+  assert.equal(await page.evaluate(()=>UI.S.fleets[0][0].ship),'其他队0号0')
+  assert.match(await page.locator('#toast').textContent(),/第三队.*已同步/)
+  await page.evaluate(()=>{
+    UI.S.fleets[2][1].ship='测试舰1'
+    UI.go('maps','atlas')
+  })
+  await page.evaluate(()=>{
+    const {S}=UI
+    S.port.ships.splice(6)
+    for(const k of [0,1,3])for(let i=0;i<6;i++)S.fleets[k][i].ship=''
+    LadyAndroid.pendingSea=()=>'2-5 · 第 3 队';UI.refresh()
+  })
+  assert.equal(await page.locator('[data-action="seaRest"]').count(),0)
   await action('resumeSea');await action('continueSea')
   assert.deepEqual(await page.evaluate(()=>launches.pop()),{type:'resumeSea',confirmed:true,plan:{}})
   await page.evaluate(()=>{
@@ -143,6 +188,18 @@ const executablePath=process.env.LEX_BROWSER||['C:/Program Files (x86)/Microsoft
   assert.deepEqual(await page.evaluate(()=>UI.S.port.kitPlans.map(r=>r.name)),['赤城'])
   assert.equal(await page.locator('[data-action="reserveFirst"]').count(),0)
   assert.equal(await page.evaluate(()=>launches.length),0)
+  await page.evaluate(()=>{
+    UI.close()
+    UI.S.port.mapLocks={'2-6':'2-5','7-5':'7-4'}
+    UI.S.port.currentMap='7-4'
+    window.onLadySea([{kind:'sea',code:'2-5',cleared:false}])
+    window.onLadySea([{kind:'sea',code:'2-5',cleared:1}])
+    window.onLadySea([{kind:'sea',code:'3-5',cleared:true}])
+    if(UI.S.cleared.length!==0)throw Error('unconfirmed clearance')
+    for(let i=0;i<2;i++)window.onLadySea([{kind:'sea',code:'2-5',cleared:true}])
+    if(UI.S.cleared.join(',')!=='2-5'||UI.S.port.mapLocks['2-6']||UI.S.port.mapLocks['7-5']!=='7-4'||
+       UI.S.port.currentMap!=='7-4')throw Error('clearance update disturbed other routes')
+  })
   assert.deepEqual(errors,[])
   console.log('24 responsive views, 96 dialogs, session separation, exercise filters and daily collection passed')
  }finally{await browser.close()}

@@ -39,7 +39,7 @@ final class ShipCards {
         if(gray.all>=72&&gray.all<=204&&gold.all<6&&gray.valid())return "copy";
         return "unknown";
     }
-    private static List<Integer> ends(Bitmap src){
+    static List<Integer> ends(Bitmap src){
         List<Integer> result=new ArrayList<>();
         int count=0,w=src.getWidth(),h=src.getHeight();
         int[] line=new int[w];

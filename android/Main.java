@@ -128,6 +128,7 @@ public final class Main extends Activity {
         try{
             JSONObject first=batch.optJSONObject(0);
             String method=first!=null&&"team".equals(first.optString("kind"))?"onLadyFleet":"onLadyScan";
+            if(first!=null&&batch.length()==1&&"sea".equals(first.optString("kind")))method="onLadySea";
             String value=batch.toString();
             if(value==null||value.length()>3*1024*1024)return null;
             return "window."+method+"(JSON.parse("+JSONObject.quote(value)+"))";
@@ -482,10 +483,10 @@ public final class Main extends Activity {
                     if(request.length()!=(mirror?4:3)||!Boolean.TRUE.equals(request.get("confirmed")))throw new IllegalArgumentException();
                     String type=request.getString("type");
                     JSONObject plan=request.getJSONObject("plan");
-                    if(!(("scan".equals(type)||"tour".equals(type)||"supplies".equals(type)||"shelf".equals(type)||"portCheck".equals(type)||"fleetRead".equals(type))&&plan.length()==0)&&!"run".equals(type)&&!"daily".equals(type)&&!"waitVoyage".equals(type)&&!"passage".equals(type)&&!"advance".equals(type)&&!"resumeSea".equals(type))throw new IllegalArgumentException();
+                    if(!(("scan".equals(type)||"tour".equals(type)||"supplies".equals(type)||"shelf".equals(type)||"portCheck".equals(type)||"fleetRead".equals(type)||"seaRest".equals(type))&&plan.length()==0)&&!"run".equals(type)&&!"daily".equals(type)&&!"waitVoyage".equals(type)&&!"passage".equals(type)&&!"advance".equals(type)&&!"resumeSea".equals(type)&&!"regroup".equals(type))throw new IllegalArgumentException();
                     Pending job=new Pending(target,type,plan);
                     if(!mirror){job.launch(null);return;}
-                    if(!"portCheck".equals(type)&&!"daily".equals(type)&&!"fleetRead".equals(type)&&!"waitVoyage".equals(type)&&!"passage".equals(type)&&!"advance".equals(type)&&!"resumeSea".equals(type))throw new IllegalArgumentException();
+                    if(!"portCheck".equals(type)&&!"daily".equals(type)&&!"fleetRead".equals(type)&&!"waitVoyage".equals(type)&&!"passage".equals(type)&&!"advance".equals(type)&&!"resumeSea".equals(type)&&!"regroup".equals(type)&&!"seaRest".equals(type))throw new IllegalArgumentException();
                     pending=job;
                     startActivityForResult(getSystemService(android.media.projection.MediaProjectionManager.class)
                         .createScreenCaptureIntent(),SCREEN);

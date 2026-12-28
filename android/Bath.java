@@ -178,7 +178,8 @@ final class Bath {
     }
     static Point recover(JSONObject p,Bitmap b)throws Exception{
         if(idleRoom(parse(p,false)))return new Point(91,72);
-        return dismiss(p,b);
+        if(result(p)!=null)return new Point(960,634);
+        return b==null?null:dismiss(p,b);
     }
     static String panel(JSONObject p,Bitmap b)throws Exception{
         if(!sameSize(p,b))return null;
@@ -321,8 +322,8 @@ final class Bath {
         if(!room(rows))return null;
         boolean success=false,credit=false,miss=false;
         for(Row r:rows)if(r.score>=.82){
-            if(r.text.contains("搓背成功")&&r.y>555&&r.y<706)success=true;
-            if(r.text.contains("搓背失败")&&r.y>555&&r.y<706)miss=true;
+            if(r.x>590&&r.x<1000&&r.y>555&&r.y<706&&r.text.matches("搓背成功[!！。]?"))success=true;
+            if(r.x>590&&r.x<1000&&r.y>555&&r.y<706&&r.text.matches("搓背失败[!！。]?"))miss=true;
             if(r.text.replace('％','%').contains("修理时间减少10%")&&r.y>683&&r.y<792)credit=true;
         }
         return success&&credit&&!miss?"ok":miss&&!success&&!credit?"miss":null;
@@ -399,11 +400,21 @@ final class Bath {
                 if(SystemClock.elapsedRealtime()-start>7850)throw new IllegalStateException("搓背时间不足，请核对计时");
                 int k=KEYS.indexOf(order.charAt(i));
                 int x=k==0?160:k==2?-160:0,y=k==1?160:k==3?-160:0;
-                move(960-x,527-y,960+x,527+y,94);
+                move(960-x,527-y,960+x,527+y,125);
+                if(i<5&&!RunSafety.waitFor(device::live,141))throw new IllegalStateException("搓背已停止");
             }
-            SystemClock.sleep(1250);fresh();
-            String outcome=result(page);fresh();
-            if(outcome==null||!outcome.equals(result(page)))throw new IllegalStateException("未核实搓背结果，请检查游戏画面");
+            String outcome=null;
+            boolean verified=false;
+            long deadline=SystemClock.elapsedRealtime()+10800;
+            while(device.live()&&SystemClock.elapsedRealtime()<deadline){
+                if(!RunSafety.waitFor(device::live,370))break;
+                fresh();
+                String current=result(page);
+                if(current!=null&&current.equals(outcome)){verified=true;break;}
+                outcome=current;
+                if(parse(page,false).isEmpty())break;
+            }
+            if(!verified)throw new IllegalStateException("未核实搓背结果，请检查游戏画面");
             device.stage("ok".equals(outcome)?"减时10%":"搓背未成功");
             tap(960,634);SystemClock.sleep(1350);fresh();
         }
@@ -473,6 +484,26 @@ final class Bath {
             if(inspection.action("quests",page)==null)throw new IllegalStateException("请核对是否回到母港");
         }finally{if(image!=null)image.recycle();}
     }
+    private int waitMinutes;
+    String rest()throws Exception{
+        boolean arranged=run();
+        return (arranged?"已安排自然入浴":"没有待入浴舰船")+
+                (waitMinutes>0?"，最早约"+waitMinutes+"分钟结束":"")+"，未使用快修";
+    }
+    static int earliest(JSONObject image)throws Exception{
+        List<Row> rows=parse(image,false);
+        if(!idleRoom(rows))return 0;
+        int best=0;
+        for(Row r:rows){
+            Matcher timer=TIMER.matcher(r.text);
+            if(!timer.find()||r.score<.88||r.right<=238||r.right>=1170||r.y<=564||r.y>=756)continue;
+            int hour=Integer.parseInt(timer.group(1)),min=Integer.parseInt(timer.group(2)),sec=Integer.parseInt(timer.group(3));
+            if(min>=60||sec>=60)continue;
+            int total=hour*60+min+(sec>0?1:0);
+            if(total>0&&(best==0||total<best))best=total;
+        }
+        return best;
+    }
     boolean run()throws Exception{
         try{
             device.stage("检查入浴");
@@ -496,6 +527,11 @@ final class Bath {
                 }
                 play(eligible(prior,page));
             }else throw new IllegalStateException("无法核实快修开关或受损名单，未提交修理");
+            int first=earliest(page);
+            if(first>0){
+                fresh();int again=earliest(page);
+                if(again>0&&again<=first&&first-again<=1)waitMinutes=first;
+            }
             step("leaveRoom");
             if(lineup(page))step("leaveDock");
             if(inspection.action("quests",page)==null)throw new IllegalStateException("请核对是否回到母港");

@@ -174,15 +174,20 @@ final class Arena {
             p.only("开始战斗",1530,896,1860,1056)!=null;
     }
     static int formation(DailyPage p,String selected){
-        // Only the exact explanation under the echelon layout contains the word "locked".
-        Inspection.Line info=null;
+        // This single blue legend scrolls and can wrap into two separate OCR fragments.
+        // A fragment must be a verbatim portion of the legend in its expected rectangle.
+        final String legend="护卫舰将锁定正面的舰船,大幅降低被锁定舰船的回避。";
+        Inspection.Line info=null,wrap=null;
         for(Inspection.Line r:p.rows){
-            if(r.x<1085||r.x>1240||r.y<778||r.y>841||r.score<.82||
-               !r.text.matches("(?:大?幅)?降低被锁定舰船的回避[。.]*"))continue;
-            if(info!=null)return -1;
-            info=r;
+            if(r.x<1085||r.x>1614||r.y<778||r.y>841||r.score<.82||!r.text.contains("锁定"))continue;
+            String t=Chart.normalize(r.text).replace('.','。');
+            if(t.length()<5||!legend.contains(t))return -1;
+            if(info==null)info=r;
+            else if(wrap==null&&Math.abs(info.x-r.x)>150&&
+                (r.x>info.x?t.startsWith("护卫"):info.text.startsWith("护卫")))wrap=r;
+            else return -1;
         }
-        if(!p.safeExcept(info)||p.count("选择阵型")!=1||
+        if(!p.safeExcept(info,wrap)||p.count("选择阵型")!=1||
            p.has("是否|确认|确定|警告|取消|追击|大破|中破|损管|战斗结果|开始战斗"))return -1;
         int y=-1,found=0;
         Set<String> names=new HashSet<>();

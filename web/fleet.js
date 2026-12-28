@@ -55,7 +55,7 @@
       ${btn('data-member="'+i+'"',m?'配装':'核对','ChevronRight','link member-more','查看第 '+(i+1)+' 位配装')}
     </article>`;
   }
-  UI.onRelease('核对舰队识别',()=>{V.fleetRead=null});
+  UI.onRelease('核对舰队识别',()=>{V.fleetRead=null;V.swapped=false});
   window.onLadyFleet=pages=>{
     const cards=[];
     const inspection=pages.length===1&&L.mapBy(pages[0].preflight)?pages[0]:null;
@@ -68,6 +68,7 @@
     }
     if(!cards.length)return toast('没有可靠的舰队读数，原编队未改动');
     V.fleetRead=cards;
+    V.swapped=inspection?.regroup===true&&inspection.team===3;
     const views=cards.sort((a,b)=>a.team-b.team||a.index-b.index).map(({team,index,i,raw,gear})=>{
       const ship=S.port.ships[i],correct=ship&&L.norm(S.fleets[team][index].ship)===L.norm(ship.name);
       return `<div class="fleet-match">${photo(raw,raw.photo)}<div class="fill">
@@ -79,9 +80,9 @@
     const n=cards.filter(c=>c.i>=0).length;
     const detected=cards.reduce((t,{raw})=>t+(raw.outfit?.[0]?.filter((s,i)=>s?.on&&raw.outfit[1]?.[i]?.on).length||0),0);
     const slots=cards.reduce((a,c)=>a+(c.gear?.filter(Boolean).length||0),0);
-    modal('核对舰队识别',(inspection?note(inspection.preflight+' · '+(inspection.review||'出击前检查已中止')+'。未出征。'):'')+`<p>读到 ${seen.size} 队，共 ${cards.length} 个位置，${n} 艘可唯一关联。识别到 ${detected} 件实装，其中 ${slots} 件已确认。保留未核实的原记录，资料一致时补齐槽序。</p>
+    modal('核对舰队识别',(inspection?note(inspection.preflight+' · '+(inspection.review||'出击前检查已中止')+'。未出征。'+(V.swapped?'取消保存后，游戏里仍会保留这次换舰。':'')):'')+`<p>读到 ${seen.size} 队，共 ${cards.length} 个位置，${n} 艘可唯一关联。识别到 ${detected} 件实装，其中 ${slots} 件已确认。保留未核实的原记录，资料一致时补齐槽序。</p>
       ${check('id="storePhotos"',true,'保存匹配的本机头像，不含整屏，不随备份导出','consent')}
-      ${check('id="replaceTeam"',false,'也更新完整匹配的六人编队，会覆盖对应队伍草案')}
+      ${check('id="replaceTeam"',!!inspection?.regroup&&n===6&&S.port.fleetSource[2]==='observed','也更新完整匹配的六人编队，会覆盖对应队伍草案')}
       <div class="match-grid">${views}</div>`,act('close','取消','','btn secondary')+
          (n?act('saveFaces','保存识别','Check','btn primary'):''),true);
   };
@@ -112,8 +113,10 @@
       });
       S.port.fleetSource[k]='observed';teams++;
     }
-    V.fleetRead=null;save();go('fleet','lineup');
-    toast('已保存 '+saved+' 个头像，更新 '+teams+' 队 · 游戏未改动');
+    const swapped=V.swapped;
+    V.fleetRead=null;V.swapped=false;save();go('fleet','lineup');
+    toast(swapped?(teams?'第三队已同步到本机':'换舰已生效，本机编队未覆盖')+' · 已保存 '+saved+' 个头像':
+      '已保存 '+saved+' 个头像，更新 '+teams+' 队 · 游戏未改动');
   });
   action('forgetFaces',()=>{
     modal('清理本机头像',note('只删除头像缓存，不改舰船、队伍、配装或游戏。'),

@@ -19,12 +19,61 @@ test('sortie selects equipped locked members, keeps unknown readings separate an
   assert.equal(T.crews(s,'2-5',t+3600001)[0].ready,false)
   const v=s.port.ships[0]
   v.busy=true;assert.equal(read().some(c=>c.ready),false);v.busy=false
+  s.port.repairs=[{name:v.name,at:t,minutes:20,needed:true,substitute:false,scrub:'actual'}]
+  assert.equal(read().some(c=>c.ready),false)
+  s.port.repairs=[]
   v.lock='copy';assert.equal(read().some(c=>c.ready),false);v.lock='main'
   v.sighting.gear[1]='海毒牙';assert.equal(read().some(c=>c.ready),false)
   v.sighting.gear[1]=null
   assert.equal(T.crews(s,'2-6',t).some(c=>c.ready),false)
   s.cleared.push('2-5')
   assert.equal(read().some(c=>c.ready),false)
+})
+test('the third fleet can be prepared without taking a ship from the other three',()=>{
+  const s=L.create(),p=s.port
+  p.ships=[]
+  p.fleetSource.fill('observed')
+  const give=(name,type,level=90,gear)=>{
+    gear=gear||({战列:['德国双联406毫米炮','德国双联406毫米炮'],战巡:['德国双联406毫米炮','德国双联406毫米炮'],驱逐:['通用鱼雷','改良型声纳'],航母:['烈风','天河']})[type]
+    p.ships.push({name,type,level,slots:gear.length,equipped:gear,lock:'main',refit:'none',busy:false})
+  }
+  for(let j=0;j<4;j++)for(let i=0;i<6;i++){
+    const n='示例'+j+'号'+i
+    s.fleets[j][i].ship=n
+    give(n,j===0&&i===0?'战巡':j===2&&[1,3].includes(i)?'航母':'重巡',96,['烈风','天河'])
+  }
+  give('替补甲','战巡')
+  give('替补乙','战列')
+  give('替补丙','战列')
+  give('替补丁','驱逐',85,['改良型声纳','刺猬弹深弹投射器'])
+  const old=JSON.stringify(s)
+  const a=T.assemble(s,'2-6',t)
+  assert.equal(a.fleet,3)
+  assert.deepEqual(a.roster.map(v=>v.name),['替补甲','示例2号1','替补乙','示例2号3','替补丁','替补丙'])
+  assert.equal(JSON.stringify(s),old)
+  const spare=L.create()
+  Object.assign(spare,JSON.parse(old))
+  for(const v of spare.port.ships)if(v.type==='重巡')v.equipped=['英国双联8英寸炮','英国双联8英寸炮']
+  spare.port.ships.push({name:'替补航母',type:'航母',level:90,slots:2,equipped:['烈风','天河'],lock:'main',refit:'none',busy:false})
+  const swap=T.cover(spare,'2-5',1,t)
+  assert.equal(swap.roster[1].name,'替补航母')
+  assert.equal(swap.roster.filter((q,j)=>q.name!==swap.before[j].name).length,1)
+  assert.equal(T.cover(spare,'2-5',7,t),null)
+  spare.port.ships.at(-1).equipped=['烈风','烈风']
+  assert.equal(T.cover(spare,'2-5',1,t),null)
+  spare.port.ships.at(-1).lock='copy'
+  assert.equal(T.cover(spare,'2-5',1,t),null)
+  p.ships.at(-1).busy=true
+  assert.equal(T.assemble(s,'7-4',t),null)
+  p.ships.at(-1).busy=false
+  p.ships.at(-1).lock='copy'
+  assert.equal(T.assemble(s,'2-6',t),null)
+  p.ships.at(-1).lock='main'
+  p.mapLocks['2-6']='2-5'
+  assert.equal(T.assemble(s,'2-6',t),null)
+  s.cleared.push('2-5')
+  p.fleetSource[0]='manual'
+  assert.equal(T.assemble(s,'2-6',t),null)
 })
 test('construction sources are normal hulls with a known clock, never a blind complement of the roster',()=>{
   assert.ok(Object.keys(C.buildable).length>=190)
