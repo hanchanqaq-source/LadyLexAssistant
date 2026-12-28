@@ -32,6 +32,12 @@ test('sortie selects equipped locked members, keeps unknown readings separate an
   assert.equal(read()[0].team,3)
   assert.equal(read()[0].ready,true)
   assert.equal(read()[0].seen,18)
+  assert.equal(read()[0].matched,0)
+  for(let i=0;i<6;i++)Fitting.observeMounts(s.port,s.port.ships[i],2,i,['烈风',null,'F4U-7','F4U-7'],t,true)
+  assert.equal(read()[0].matched,6,'count only additional slots covered by a complete loadout check')
+  assert.equal(read()[0].seen,18)
+  Fitting.observeMounts(s.port,s.port.ships[0],2,0,['烈风',null,'F4U-7','F4U-7'],t)
+  assert.equal(read()[0].matched,5,'a new unverified scan replaces prior evidence')
   assert.equal(read()[0].expected,24)
   assert.equal(T.crews(s,'2-5',t+3600001)[0].ready,false)
   const v=s.port.ships[0]

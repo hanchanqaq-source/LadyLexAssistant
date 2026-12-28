@@ -45,7 +45,7 @@
     const type=m?F.typeOf(m):C.shipNames[v.ship]||'';
     const repeated=v.ship&&S.port.sharedMounts.some(q=>q.ship===v.ship);
     const actual=m&&F.lastMounts(m,S.fleetIndex,i);
-    const summary=actual?.some(Boolean)?actual.slice(0,m.slots||4).map((v,j)=>esc(v||(m.equipped?.[j]?'上次 · '+m.equipped[j]:'待核对'))).join(' · '):kit.length?kit.map(esc).join(' · '):v.gear?'草案 · '+esc(v.gear):repeated?'同名舰共用记录，待核对实装':v.ship?'实装未核实':'还没有识别到舰船';
+    const summary=actual&&(actual.some(Boolean)||m.sighting.matched)?actual.slice(0,m.slots||4).map(v=>esc(v||(m.sighting.matched?'组合匹配':'待核对'))).join(' · '):kit.length?kit.map(esc).join(' · '):v.gear?'草案 · '+esc(v.gear):repeated?'同名舰共用记录，待核对实装':v.ship?'实装未核实':'还没有识别到舰船';
     return `<article class="member-row ${i===0?'lead':''}">
       <div class="portrait-box">${photo(m||{name:v.ship,type})}<span>${i?'0'+(i+1):'旗舰'}</span></div>
       <div class="member-info"><div class="row wraprow">${who} ${m?tag('Lv.'+m.level,'blue'):''}
@@ -72,6 +72,10 @@
     const detected=cards.reduce((t,{raw})=>t+(raw.outfit?.[0]?.filter((s,i)=>s?.on&&raw.outfit[1]?.[i]?.on).length||0),0);
     const slots=cards.reduce((a,c)=>a+(c.gear?.filter(Boolean).length||0),0);
     const verified=cards.length===6&&detected>=12&&detected===inspection?.verifiedLoadout&&slots<=detected;
+    if(verified&&cards.every(c=>c.i>=0)&&new Set(cards.map(c=>c.i)).size===6&&cards.every(c=>
+       c.raw.outfit[0].filter((s,i)=>s?.on&&c.raw.outfit[1][i]?.on).length===S.port.ships[c.i].slots)){
+      for(const c of cards)c.matched=true;
+    }
     const readout=verified?detected+' 格均与档案匹配。'+slots+' 格确认了名称。'+
       (detected>slots?'另 '+(detected-slots)+' 格通过装备组合核对，保留原记录，不推断槽序。':''):
       '识别到 '+detected+' 件实装，其中 '+slots+' 件已确认。保留未核实的原记录，资料一致时补齐槽序。';
@@ -93,9 +97,9 @@
   action('saveFaces',()=>{
     if(!V.fleetRead||$('sheet-title')?.textContent!=='核对舰队识别'||!$('sheet')?.open)return;
     const data=V.fleetRead;let saved=0,teams=0;
-    for(const {team,index,i,gear} of data){
+    for(const {team,index,i,gear,matched} of data){
       const ship=S.port.ships[i];
-      if(ship&&gear)F.observeMounts(S.port,ship,team,index,gear);
+      if(ship&&gear)F.observeMounts(S.port,ship,team,index,gear,Date.now(),matched);
     }
     if($('storePhotos').checked){
       const next={...portraits};

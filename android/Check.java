@@ -43,6 +43,10 @@ public final class Check extends Instrumentation {
         if(!Provision.largeAirBill(new DailyPage(airBill),312,14)||
             Provision.largeAirBill(new DailyPage(airBill),312,6)||
             Provision.largeAirBill(new DailyPage(airBill),313,14))throw new AssertionError("aircraft quote evidence");
+        JSONObject duplicatePrice=new JSONObject(airBill.toString());
+        duplicatePrice.getJSONArray("lines").getJSONObject(3).put("text","??");
+        hit(duplicatePrice,"312|78000",1573,510);
+        if(Provision.largeAirBill(new DailyPage(duplicatePrice),312,14))throw new AssertionError("ambiguous quote");
         airBill.getJSONArray("lines").getJSONObject(3).put("text","312|61899");
         if(Provision.largeAirBill(new DailyPage(airBill),312,14))throw new AssertionError("aircraft reserve");
         airBill.getJSONArray("lines").getJSONObject(3).put("text","312|78000");
@@ -484,6 +488,12 @@ public final class Check extends Instrumentation {
             pos+=210;
         }
         if(v.digits(fields,500,107,640,172,true)!=null)throw new AssertionError("empty stock");
+        ink.setColor(Color.WHITE);ink.setTextSize(32);
+        form.drawText("315",1571,539,ink);
+        form.drawLine(1646,513,1644,542,ink);
+        ink.setColor(Color.CYAN);form.drawText("82142",1668,539,ink);
+        if(!Provision.priceProof(v,fields,315)||Provision.priceProof(v,fields,351))
+            throw new AssertionError("price separate from balance");
         JSONObject inventory=new JSONObject("{width:1920,height:1080,lines:[]}");
         int xx=300;
         for(String tab:new String[]{"建造","解装","开发","废弃"}){hit(inventory,tab,xx,20);xx+=248;}

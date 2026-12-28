@@ -121,7 +121,7 @@
     const pick=choices.length>1?field('出征队伍',select('course-team',choices.map(v=>[v.team,v.team+' 队']),c.team,'出征队伍')):'';
     modal('出击前检查',pick+`<h3>${esc(code+' '+L.mapBy(code).name)} · 第 ${c.team} 队</h3>
       <div class="yard-order">${c.roster.map(v=>tag(v.name+' Lv.'+v.level,'blue')).join('')}</div>
-      <p>档案 ${c.expected} 件装备，本次已核实 ${c.seen} 件名称。只检查会核对舰名、耐久、装备格和油弹，不开战。检查并出击会核实实装，按需用普通资源补给，限本关一次。不换装、不用快修。${code==='2-5'?'本关遇到可迂回点时优先迂回，最多 3 次。无论成功与否，每次消耗全队 10% 燃料。':''}</p>`+
+      <p>上次核对 ${c.expected} 格装备，${c.seen} 格确认名称${c.matched?'，'+c.matched+' 格组合匹配':''}${c.expected>c.seen+c.matched?'，'+(c.expected-c.seen-c.matched)+' 格待核对':''}。只检查会核对舰名、耐久、装备格和油弹，不开战。检查并出击会核实实装，按需用普通资源补给，限本关一次。不换装、不用快修。${code==='2-5'?'本关遇到可迂回点时优先迂回，最多 3 次。无论成功与否，每次消耗全队 10% 燃料。':''}</p>`+
       check('id="course-mirror"',false,'黑屏时用系统临时共享。离开游戏即停。','consent'),
       act('backSheet','返回','','btn secondary')+btn('data-verify-course="'+c.team+'"','只检查','ScanLine','btn secondary')+
       btn('data-verify-course="'+c.team+'" data-start-course="yes"','检查并出击','Ship','btn primary'));

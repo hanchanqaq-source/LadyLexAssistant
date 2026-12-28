@@ -73,19 +73,35 @@ final class Provision {
     // A larger aircraft bill needs a second reading of the itemized price, the balance
     // and a real deficit on the verified carriers. These are local spending limits.
     private static final String PLANES="(?:0|[1-9][0-9]{0,2})/[1-9][0-9]{0,2}";
+    // A merged price and balance may be read as one uninterrupted number.
+    // Re-read only the white price. Never reconstruct digits from the balance.
+    static boolean priceProof(Vision reader,Bitmap frame,int price)throws Exception{
+        if(price<=250||price>600)return false;
+        String expected=Integer.toString(price);
+        for(int[] box:new int[][]{{1561,506,1637,545},{1566,510,1632,546},{1568,512,1630,544}}){
+            String value=reader.strip(frame,box[0],box[1],box[2],box[3],.93);
+            if(value==null||!value.matches("[0-9]{1,3}"))continue;
+            if(!expected.equals(value))return false;
+            // Verify a complete, independently cropped three-digit string.
+            JSONObject sample=reader.digits(frame,1559,509,1636,548,false);
+            return sample!=null&&sample.optDouble("score")>=.93&&expected.equals(sample.optString("text"));
+        }
+        return false;
+    }
     private static boolean airSkip(String reason){log("air skipped "+reason);return false;}
     static boolean largeAirBill(DailyPage p,int price,int carriers)throws Exception{
         return largeAirBill(p,price,carriers,null,null);
     }
     private static boolean largeAirBill(DailyPage p,int price,int carriers,Vision reader,Bitmap frame)throws Exception{
         if(price<=250||price>600||carriers<=0||carriers>=64)return airSkip("limits");
-        int balance=-1,missing=0,quotes=0;
+        int balance=-1,missing=0,quotes=0,priceRows=0;
         String[] cells=new String[6];
         for(Inspection.Line r:p.rows){
             String text=Chart.normalize(r.text);
             if(Math.abs(r.y-504)<21&&r.x>=1514&&r.x<=1710){
                 if(r.x<1644){
-                    if(++quotes>1)return airSkip("duplicate quote");
+                    if(++priceRows>1)return airSkip("duplicate quote");
+                    quotes=1;
                     if(!text.matches(price+"(?:[!丨|/I](?:[1-9][0-9]{3,6})?)?")||r.score<.87){
                         if(r.score>=.87&&text.matches("[0-9]{1,3}(?:[!丨|/I][0-9]*)?"))return airSkip("quote mismatch");
                         quotes=0;continue;
@@ -102,7 +118,7 @@ final class Provision {
             cells[slot]=text;
         }
         if(reader!=null){
-            if(quotes==0&&String.valueOf(price).equals(reader.strip(frame,1561,506,1637,545,.93)))quotes=1;
+            if(quotes==0&&priceProof(reader,frame,price))quotes=1;
             if(balance<0){
                 String stock=reader.strip(frame,1663,506,1808,545,.92);
                 if(stock!=null&&stock.matches("[1-9][0-9]{3,6}"))balance=Integer.parseInt(stock);

@@ -184,6 +184,11 @@ const executablePath=process.env.LEX_BROWSER||['C:/Program Files (x86)/Microsoft
   assert.equal(await page.evaluate(()=>UI.S.fleets[2][1].ship),'替补航母')
   assert.equal(await page.evaluate(()=>UI.S.fleets[0][0].ship),'其他队0号0')
   assert.match(await page.locator('#toast').textContent(),/第三队.*已同步/)
+  assert.equal(await page.evaluate(()=>UI.S.port.ships.filter(v=>v.sighting?.matched).length),6)
+  await page.evaluate(()=>UI.go('maps','atlas'))
+  await action('resumeMap');await action('inspectCourse')
+  assert.match(await page.locator('#sheet').textContent(),/上次核对.*22 格.*16 格.*6 格.*组合匹配/)
+  await action('close')
   await page.evaluate(()=>{
     UI.S.fleets[2][1].ship='测试舰1'
     UI.go('maps','atlas')

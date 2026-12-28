@@ -99,6 +99,11 @@ test('confirmed observation survives reload, respects protected records and bloc
   assert.equal(F.fit(s,[1],'制空').rows[0].slots[0].name,'')
   assert.deepEqual(F.holders(p,'F2A水牛'),['企业（新识别）'])
   assert.deepEqual(F.lastMounts(L.restore(L.backup(s)).port.ships[0],0,0),['F2A水牛',null,null,null])
+  F.observeMounts(p,x,0,0,['F2A水牛',null,null,null],seen,true)
+  assert.equal(x.sighting.matched,undefined,'conflicting evidence is never labelled as a complete match')
+  x.sighting.matched='true'
+  assert.throws(()=>H.read(p))
+  delete x.sighting.matched
   assert.equal(F.lastMounts(x,1,0),null)
   p.observed['gear|F2A水牛']=seen+1
   assert.equal(F.fit(s,[1],'制空').rows[0].slots[0].name,'F2A水牛')

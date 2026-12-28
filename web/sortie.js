@@ -61,7 +61,7 @@ window.Sortie=(function(C,G,L,H){
     return [0,1,2,3].map(team=>{
       const slots=Array.from({length:6},(_,j)=>F.resolve(s,team,j));
       const names=new Set(),issues=[],roster=[];
-      let seen=0,expected=0,total=0,carriers=0,guns=0,fighters=0;
+      let seen=0,matched=0,expected=0,total=0,carriers=0,guns=0,fighters=0;
       if(!order.includes(code)||s.cleared.includes(code)||locked&&!s.cleared.includes(locked))issues.push('海域未开放或已通关');
       for(let j=0;j<6;j++){
         const v=slots[j],label=(j+1)+'号';
@@ -86,6 +86,7 @@ window.Sortie=(function(C,G,L,H){
           if(idx<0)issues.push(v.name+'实装与档案不同');
           else{pool.splice(idx,1);seen++}
         }
+        if(current&&v.sighting?.matched===true&&v.slots===eq.length)matched+=pool.length;
         expected+=v.slots||0;
         roster.push({name:v.name,type,level:v.level,gear:eq});
       }
@@ -93,7 +94,7 @@ window.Sortie=(function(C,G,L,H){
       if(code==='2-6'&&roster[0]?.type!=='战巡')issues.push('优先使用战巡旗舰');
       if(code==='7-4'&&(roster[0]?.type!=='战巡'||roster.filter(v=>v.type==='战列').length<2))issues.push('优先战巡旗舰和两艘战列');
       if(section>=8)issues.push('先核对本章带路条件');
-      return {team:team+1,ready:!issues.length&&roster.length===6,roster,seen,expected,total,issues:[...new Set(issues)]};
+      return {team:team+1,ready:!issues.length&&roster.length===6,roster,seen,matched,expected,total,issues:[...new Set(issues)]};
     }).sort((a,b)=>Number(b.ready)-Number(a.ready)||b.seen-a.seen||b.total-a.total||a.team-b.team);
   }
   // Plan a small, reversible change in fleet three. Never move a member of the other fleets.

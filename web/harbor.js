@@ -56,7 +56,7 @@ window.Harbor=(function(C,G){
       (x.equipped===undefined||(Array.isArray(x.equipped)&&x.equipped.length<=5&&x.equipped.every(g=>g===''||own(C.gear,g))))));
     for(const {sighting:x} of p.ships)if(x!==undefined){
       ok(obj(x)&&str(x.name,50)&&classes.includes(x.type)&&int(x.level,1,130)&&
-        ['main','copy','unknown'].includes(x.lock)&&int(x.team,0,3)&&int(x.pos,0,5)&&time(x.at)&&
+        (x.matched===undefined||bool(x.matched))&&['main','copy','unknown'].includes(x.lock)&&int(x.team,0,3)&&int(x.pos,0,5)&&time(x.at)&&
         arr(x.gear,4,n=>n===null||typeof n==='string'&&own(C.gear,n))&&
         Array.isArray(x.before)&&x.before.length<=5&&x.before.every(n=>n===''||typeof n==='string'&&own(C.gear,n)));
     }

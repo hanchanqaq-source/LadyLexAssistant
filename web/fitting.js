@@ -91,7 +91,7 @@ window.Fitting=(function(C,G,H,L,R){
        (ship.lock||'unknown')!==x.lock||JSON.stringify(ship.equipped||[])!==JSON.stringify(x.before))return null;
     return x.gear;
   }
-  function observeMounts(p,ship,team,pos,gear,at=Date.now()){
+  function observeMounts(p,ship,team,pos,gear,at=Date.now(),matched=false){
     if(!ship||!p.ships.includes(ship)||!Number.isInteger(team)||team<0||team>=4||
        !Number.isInteger(pos)||pos<0||pos>=6||!Number.isSafeInteger(at)||at<1||at>8e12||
        !Array.isArray(gear)||gear.length!==4||!gear.every(n=>n===null||ownedTitle(n)))
@@ -102,6 +102,13 @@ window.Fitting=(function(C,G,H,L,R){
        gear.slice(0,ship.slots).every(Boolean))ship.equipped=confirmed;
     ship.sighting={team,pos,at,gear:gear.slice(),before:(ship.equipped||[]).slice(),
       name:ship.name,level:ship.level,type:ship.type,lock:ship.lock||'unknown'};
+    // A full kit match does not recover the order of unnamed slots.
+    const left=original.slice();
+    if(matched===true&&original.length===ship.slots&&original.every(ownedTitle)&&confirmed.every(n=>{
+      const i=left.indexOf(n);
+      if(i<0)return false;
+      left.splice(i,1);return true;
+    }))ship.sighting.matched=true;
   }
   function recentGear(ship){
     const x=ship.sighting;
