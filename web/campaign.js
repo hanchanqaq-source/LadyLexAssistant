@@ -81,6 +81,7 @@
     const teams=m&&!blocked&&UI.linked?T.crews(S,first):[];
     const candidate=teams.find(c=>c.ready);
     const swap=m&&!blocked&&UI.connected()&&!ongoing()&&T.assemble(S,first);
+    const short=first==='2-6'&&!blocked&&UI.connected()&&!ongoing()&&T.shortNorth(S,first);
     const selected=candidate?.team||swap?.fleet||S.config.map.fleet;
     const body=segment('route-mode',{main:'从当前继续',gaps:'从头补漏',single:'只推一关'},mode)+
       (mode==='single'?field('选一关',select('route-id',list,V.routePick,'单选海域')):'')+
@@ -90,8 +91,10 @@
       (blocked?note('尚未解锁。请先通过 '+blocked+'，不会直接出征。','Lock','warm'):'')+
       (manual?note('第十章只提供配置建议，请在游戏中手动确认路线。','Map','warm'):'')+
       (teams.length?`<h3>现有编队</h3><div class="yard-order">${teams.map(c=>tag(c.team+' 队 · '+(c.ready?(c.injuries.length?'复查耐久':'可检查'):c.issues[0]),c.ready?(c.injuries.length?'gold':'green'):'')).join('')}</div>`:'')+
-      (['2-5','2-6','7-4','7-5'].includes(first)&&!blocked&&UI.connected()&&!ongoing()&&S.port.fleetSource[2]==='observed'&&(!swap||first==='2-5')?
+      (['2-5','2-6','7-4','7-5'].includes(first)&&!blocked&&UI.connected()&&!ongoing()&&S.port.fleetSource[2]==='observed'&&(!swap||first==='2-5'||first==='2-6'&&candidate?.team===3)?
         act('seeRelief','第三队单舰轮换','RefreshCw','btn secondary'):'')+
+      (short?act('northSwap','预览 2-6 短线','Route','btn secondary')+
+        note('只换旗舰为'+esc(short.roster[0].name)+'，保留其余五人。预计经 C 点消耗 90 钢，少打一场。可保留战巡走原路线。'):'')+
       (first==='2-5'&&UI.connected()&&!blocked&&!ongoing()&&T.surface(S,first)?
         act('surfaceSwap','双航母配战列','Ship','btn secondary')+note('保留两艘航母，换入一艘带穿甲弹的战列舰。适合舰载机补给较贵时，先看名单和实装。'):'')+
       (first==='2-5'&&UI.connected()&&!blocked&&!ongoing()&&T.lead(S,first)?
@@ -132,7 +135,7 @@
     modal('出击前检查',pick+`<h3>${esc(code+' '+L.mapBy(code).name)} · 第 ${c.team} 队</h3>
       <div class="yard-order">${c.roster.map(v=>tag(v.name+' Lv.'+v.level,'blue')).join('')}</div>
       ${c.injuries.length?note('上次耐久不足 · '+c.injuries.map(x=>x.position+' 号 '+x.name+' '+x.hp).join('、')+'。可先轮换或自然修理。再次检查会重读六舰，满耐久才会出击。','Wrench','warm'):''}
-      <p>上次核对 ${c.expected} 格装备，${c.seen} 格确认名称${c.matched?'，'+c.matched+' 格组合匹配':''}${c.expected>c.seen+c.matched?'，'+(c.expected-c.seen-c.matched)+' 格待核对':''}。只检查会核对舰名、耐久、装备格和油弹，不开战。检查并出击会核实实装，按需用普通资源补给，限本关一次。不换装、不用快修。${code==='2-5'?'本关遇到可迂回点时优先迂回，最多 3 次。无论成功与否，每次消耗全队 10% 燃料。':code==='2-6'?'本关仅在核对 G 点敌方舰种和迂回按钮后尝试 1 次迂回，计入全队 10% 燃料。':code==='7-5'?'本关在 J 或 O 点核对敌方舰种后，合计最多尝试 1 次迂回，消耗全队 10% 燃料。':''}</p>`+
+      <p>上次核对 ${c.expected} 格装备，${c.seen} 格确认名称${c.matched?'，'+c.matched+' 格组合匹配':''}${c.expected>c.seen+c.matched?'，'+(c.expected-c.seen-c.matched)+' 格待核对':''}。只检查会核对舰名、耐久、装备格和油弹，不开战。检查并出击会核实实装，按需用普通资源补给，限本关一次。不换装、不用快修。${code==='2-5'?'本关遇到可迂回点时优先迂回，最多 3 次。无论成功与否，每次消耗全队 10% 燃料。':code==='2-6'?'本关仅在核对 G 点敌方舰种和迂回按钮后尝试 1 次迂回，计入全队 10% 燃料。'+(T.northGroup(c.roster)?'短线预计经 C 点消耗 90 钢。':''):code==='7-5'?'本关在 J 或 O 点核对敌方舰种后，合计最多尝试 1 次迂回，消耗全队 10% 燃料。':''}</p>`+
       (c.roster.some(m=>['航母','轻母','装母'].includes(m.type))?
         check('id="course-air"',false,'仅本次出击，补充舰载机超过 250 铝时，上限从库存的 0.5% 提到 1%（最多 600 铝）。','consent'):'')+
       check('id="course-mirror"',false,'黑屏时用系统临时共享。离开游戏即停。','consent'),
@@ -175,6 +178,11 @@
     const n=+el.dataset.relief;
     showChanges(selectedRelief(n,$('standby-'+n)?.value||el.dataset.first));
   });
+  action('northSwap',()=>{
+    if(!UI.connected()||ongoing()||V.busy)return;
+    keepRoute();
+    showChanges(T.shortNorth(S,T.route(S,V.routeMode,V.routePick).first));
+  });
   action('leadSwap',()=>{
     if(!UI.connected()||ongoing()||V.busy)return;
     keepRoute();
@@ -208,7 +216,8 @@
     const mixed=slot>0&&V.regroup.code==='2-5'&&V.regroup.before[slot].type==='航母'&&V.regroup.roster[slot].type==='战列';
     const lead=slot===0&&V.regroup.code==='2-5'&&V.regroup.before[0].type==='重巡'&&V.regroup.roster[0].type==='战巡';
     const code=T.route(S,V.routeMode,V.routePick).first;
-    const chosen=lead?T.lead(S,code):mixed?T.surface(S,code):slot>=0&&selectedRelief(slot,V.regroup.roster[slot].name);
+    const north=slot===0&&code==='2-6'&&V.regroup.before[0].type==='战巡'&&T.northGroup(V.regroup.roster);
+    const chosen=north?T.shortNorth(S,code):lead?T.lead(S,code):mixed?T.surface(S,code):slot>=0&&selectedRelief(slot,V.regroup.roster[slot].name);
     const plan=chosen||T.assemble(S,V.regroup.code);
     if(!plan||JSON.stringify(plan)!==JSON.stringify(V.regroup))return toast('编队有变化，请重新核对');
     const req={type:'regroup',confirmed:true,plan,...($('change-mirror').checked?{mirror:true}:{})};

@@ -161,6 +161,43 @@ const executablePath=process.env.LEX_BROWSER||['C:/Program Files (x86)/Microsoft
   })
   await page.evaluate(()=>{
     const p=UI.S.port
+    window.beforeNorth=JSON.stringify(p.ships)
+    p.currentMap='2-6'
+    for(const [i,type]of ['战巡','航母','战列','航母','驱逐','战列'].entries()){
+      const v=p.ships[i]
+      v.type=type
+      if(type!=='航母')v.equipped=type==='驱逐'?['改良型声纳','刺猬弹深弹投射器','改良型声纳','改良型声纳']:Array(4).fill('德国双联406毫米炮')
+      Fitting.observeMounts(p,v,2,i,v.equipped,Date.now(),true)
+    }
+    p.ships.push({name:'候选重巡',type:'重巡',lock:'main',busy:false,level:98,slots:4,
+      equipped:Array(4).fill('英国双联8英寸炮')})
+    UI.refresh()
+  })
+  await page.setViewportSize({width:320,height:700})
+  await action('resumeMap');await check('北方地区短线')
+  assert.match(await page.locator('#sheet').innerText(),/90 钢/)
+  await action('northSwap')
+  assert.match(await page.locator('#sheet').innerText(),/测试舰0 → 候选重巡/)
+  await action('applyChanges')
+  const shortcut=await page.evaluate(()=>launches.pop())
+  assert.equal(shortcut.type,'regroup')
+  assert.equal(shortcut.plan.roster[0].name,'候选重巡')
+  await page.evaluate(()=>{
+    UI.S.fleets[2][0].ship='候选重巡'
+    const p=UI.S.port,v=p.ships.at(-1)
+    Fitting.observeMounts(p,v,2,0,v.equipped,Date.now(),true)
+    UI.refresh()
+  })
+  await action('resumeMap');await action('inspectCourse')
+  assert.match(await page.locator('#sheet').innerText(),/C 点.*90 钢/)
+  await action('close')
+  await page.evaluate(()=>{
+    UI.S.fleets[2][0].ship='测试舰0'
+    UI.S.port.currentMap='2-5';UI.S.port.ships=JSON.parse(window.beforeNorth)
+    UI.refresh()
+  })
+  await page.evaluate(()=>{
+    const p=UI.S.port
     window.originalShips=JSON.stringify(p.ships)
     for(const i of [0,4,5])Object.assign(p.ships[i],{type:'重巡',equipped:Array(4).fill('英国双联8英寸炮')})
     p.ships[2].equipped[1]='天河'

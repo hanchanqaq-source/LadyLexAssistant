@@ -199,6 +199,34 @@ test('the third fleet can be prepared without taking a ship from the other three
   }
   const ready=code=>T.crews(oldSet,code,t).find(c=>c.team===3)
   for(const code of ['2-6','7-4','7-5'])assert.equal(ready(code).ready,true)
+  {
+    const north=structuredClone(oldSet)
+    assert.equal(T.shortNorth(north,'2-6',t),null)
+    const v={name:'短线旗舰',level:101,type:'重巡',lock:'main',refit:'none',busy:false,slots:4,
+      equipped:['英国双联8英寸炮','英国双联8英寸炮','英国双联8英寸炮','91式穿甲弹']}
+    north.port.ships.push(v)
+    assert.equal(T.shortNorth(north,'7-4',t),null)
+    for(const key of ['busy','lock','level','equipped']){
+      const save=v[key]
+      v[key]=({busy:true,lock:'copy',level:74,equipped:['英国双联8英寸炮','91式穿甲弹','91式穿甲弹','91式穿甲弹']})[key]
+      assert.equal(T.shortNorth(north,'2-6',t),null,key)
+      v[key]=save
+    }
+    const before=JSON.stringify(north)
+    const plan=T.shortNorth(north,'2-6',t)
+    assert.equal(plan.roster[0].name,v.name)
+    assert.deepEqual(plan.roster.slice(1).map(x=>x.name),plan.before.slice(1).map(x=>x.name))
+    assert.equal(JSON.stringify(north),before)
+    north.fleets[2][0].ship=v.name
+    Fitting.observeMounts(north.port,v,2,0,v.equipped,t,true)
+    assert.equal(T.shortNorth(north,'2-6',t),null)
+    assert.equal(T.crews(north,'2-6',t).find(x=>x.team===3).ready,true)
+    assert.equal(T.crews(north,'7-4',t).find(x=>x.team===3).ready,false)
+    const next=T.cover(north,'2-6',1,t)
+    assert.equal(next.roster[0].name,v.name)
+    assert.equal(next.roster[1].name,'替补航母')
+    assert.equal(T.assemble(north,'7-4',t).roster[0].type,'战巡')
+  }
   const escort=oldSet.port.ships.find(r=>r.name==='替补丁')
   escort.equipped=['四联533毫米鱼雷','四联533毫米鱼雷']
   Fitting.observeMounts(oldSet.port,escort,2,4,[...escort.equipped,null,null],t,true)

@@ -93,6 +93,9 @@ final class KitEvidence {
         team.remove("verifiedLoadout");
         String block=plan.checkTeam(team);
         if(!block.isEmpty())throw new IllegalStateException(block+"，未出征");
+        boolean shortWay=plan.northShortcut();
+        if("2-6".equals(plan.code)&&!"战巡".equals(plan.roster.getJSONObject(0).getString("type"))&&!shortWay)
+            throw new IllegalStateException("北方地区编队未核实，未出征");
         int fighters=0,carriers=0,bb=0,confirmed=0;
         boolean antiSub=false;
         for(int i=0;i<6;i++){
@@ -104,11 +107,15 @@ final class KitEvidence {
             String type=ship.getString("type");
             antiSub|=escort(type,eq);
             Set<String> types=new HashSet<>();
+            int medium=0;
             for(int j=0;j<eq.length();j++){
                 String kind=gear.getJSONArray(eq.getString(j)).getString(0);
                 if(kind.equals("常规战斗机")&&type.matches("航母|装母|轻母"))fighters++;
+                if("中型主炮（重）".equals(kind))medium++;
                 types.add(kind);
             }
+            if(shortWay&&i==0&&("重巡".equals(type)?medium<2:!types.contains("常规战斗机")))
+                throw new IllegalStateException("短线旗舰配装未核实，未出征");
             if(type.matches("航母|装母|轻母")&&(types.contains("常规轰炸机")||types.contains("攻击机")))carriers++;
             else if(type.matches("战列|战巡|航战")&&types.contains("大型主炮"))bb++;
             else if(type.matches("重巡|轻巡")&&(types.contains("中型主炮（重）")||types.contains("中型主炮（轻）")))continue;

@@ -39,6 +39,20 @@ final class Passage {
                 gear.getString(j).length()>80)throw new IllegalArgumentException("装备记录不完整");
         }
     }
+    // A verified non-BC lead routes the existing pair of BBs and pair of
+    // CVs via C. Other groups must not inherit its fuel/steel assumptions.
+    boolean northShortcut()throws Exception{
+        if(!code.equals("2-6")||fleet!=3||roster.length()!=6)return false;
+        JSONObject first=roster.getJSONObject(0);
+        if(!first.getString("type").matches("重巡|轻母")||first.getInt("level")<90||
+           first.getJSONArray("gear").length()!=4)return false;
+        String[] types={"航母","战列","航母","驱逐","战列"};
+        for(int n=1;n<6;n++){
+            JSONObject member=roster.getJSONObject(n);
+            if(!types[n-1].equals(member.getString("type"))||member.getInt("level")<75)return false;
+        }
+        return true;
+    }
     // The daily job only visits the preparation screen. No request from the
     // WebView can choose a map, supply names or arm a sortie through this path.
     private Passage(int number,JSONArray ships,long day){

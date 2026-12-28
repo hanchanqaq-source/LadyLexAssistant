@@ -23,7 +23,7 @@ final class Regroup {
         before=plan.getJSONArray("before");plan.remove("before");
         target=new Passage(plan);
         if(target.fleet!=3||before.length()!=6||!target.code.matches("2-5|2-6|7-4|7-5"))throw new IllegalArgumentException("仅支持指定海域和第三队");
-        boolean rotate=target.code.equals("2-5");
+        boolean rotate=target.code.equals("2-5"),shortcut=target.northShortcut();
         Set<String> reserved=new HashSet<>();
         int changes=0,carriers=0;
         if(rotate)for(int i=0;i<6;i++)if("航母".equals(before.getJSONObject(i).getString("type")))carriers++;
@@ -34,14 +34,16 @@ final class Regroup {
               b.getInt("level")>=85&&b.getJSONArray("gear").length()==4;
             boolean mixed=rotate&&carriers==3&&i>0&&"航母".equals(a.getString("type"))&&"战列".equals(b.getString("type"))&&
               b.getInt("level")>=75&&b.getJSONArray("gear").length()>=3&&b.getJSONArray("gear").toString().contains("穿甲弹");
+            boolean north=shortcut&&(i==0?a.getString("type").matches("战巡|重巡|轻母"):TYPES[i].equals(a.getString("type")));
+            if(shortcut&&!north)throw new IllegalArgumentException("短线需先核对第三队，没有更换");
             if(a.length()!=3||!(a.get("level") instanceof Integer)||a.getInt("level")<1||a.getInt("level")>120||
                !a.getString("name").matches("[\\p{L}0-9（）().· /-]{1,35}")||!a.getString("type").matches("[一-龥]{2,4}")||
-               (!lead&&!mixed&&!(rotate?a.getString("type"):TYPES[i]).equals(b.getString("type")))||b.getInt("level")<(target.code.startsWith("7-")?75:30)||
+               (!north&&!lead&&!mixed&&!(rotate?a.getString("type"):TYPES[i]).equals(b.getString("type")))||b.getInt("level")<(target.code.startsWith("7-")?75:30)||
                !reserved.add(old)||!old.equals(next)&&!reserved.add(next)||old.equals(next)&&!same(a,b))
                 throw new IllegalArgumentException("编队变更目标不明确");
             if(!old.equals(next))changes++;
         }
-        if(changes==0||rotate&&changes!=1)throw new IllegalArgumentException("请核对需要轮换的成员");
+        if(changes==0||(rotate||shortcut)&&changes!=1)throw new IllegalArgumentException("请核对需要轮换的成员");
     }
     private static boolean same(JSONObject a,JSONObject b)throws Exception{
         return Passage.normalize(a.getString("name")).equals(Passage.normalize(b.getString("name")))&&

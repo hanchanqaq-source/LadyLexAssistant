@@ -677,6 +677,29 @@ public final class Check extends Instrumentation {
             original.getJSONObject(j).remove("gear");
         }
         rearrange.put("before",original);
+        for(String kind:new String[]{"重巡","轻母"}){
+            JSONObject shortWay=new JSONObject(rearrange.toString());
+            JSONArray northParty=shortWay.getJSONArray("roster"),prior=shortWay.getJSONArray("before");
+            for(int i=0;i<6;i++){
+                JSONObject old=prior.getJSONObject(i),ship=northParty.getJSONObject(i);
+                old.put("name",ship.getString("name")).put("level",96);
+                ship.put("level",96);
+            }
+            northParty.getJSONObject(0).put("name","新旗舰").put("type",kind)
+                .put("gear",new JSONArray(kind.equals("重巡")?"['英国双联8英寸炮','英国双联8英寸炮','91式穿甲弹','91式穿甲弹']":"['烈风','烈风','天河','天河']"));
+            Regroup shortcut=new Regroup(shortWay);
+            if(!shortcut.target.northShortcut())throw new AssertionError("shortcut not recognised");
+            try{new Regroup(shortWay.put("code","7-4"));throw new AssertionError("no shortcut in another chapter");}
+            catch(IllegalArgumentException ok){}
+            shortWay.put("code","2-6");
+            prior.getJSONObject(5).put("name","另一艘战列");
+            try{new Regroup(shortWay);throw new AssertionError("do not combine two reliefs for C");}
+            catch(IllegalArgumentException ok){}
+            prior.getJSONObject(5).put("name",northParty.getJSONObject(5).getString("name"));
+            northParty.getJSONObject(0).put("level",89);
+            try{new Regroup(shortWay);throw new AssertionError("low level north flagship");}
+            catch(IllegalArgumentException ok){}
+        }
         JSONObject replaced=new JSONObject(original.getJSONObject(1).toString()).put("position",1).put("hp","44/59");
         JSONObject observed=new JSONObject(replaced.toString()).put("photo","ignored");
         JSONObject rest=Regroup.resting(replaced,observed);

@@ -116,7 +116,7 @@ window.Sortie=(function(C,G,L,H){
         roster.push({name:v.name,type,level:v.level,gear:eq});
       }
       if(carriers+guns<2||carriers&&!fighters)issues.push('火力或制空装备不足');
-      if(code==='2-6'&&roster[0]?.type!=='战巡')issues.push('优先使用战巡旗舰');
+      if(code==='2-6'&&roster[0]?.type!=='战巡'&&!(team===2&&northGroup(roster)))issues.push('需战巡旗舰或已核实的 C 点编队');
       if(['7-4','7-5'].includes(code)&&(roster[0]?.type!=='战巡'||roster.filter(v=>v.type==='战列').length<2))issues.push('优先战巡旗舰和两艘战列');
       if(['2-6','7-4','7-5'].includes(code)&&!roster.some(v=>['驱逐','轻巡'].includes(v.type)&&
         v.gear.some(k=>['声纳','反潜装备'].includes(C.gear[k]?.[0]))))issues.push('需要带声纳或反潜装备的护卫');
@@ -130,6 +130,28 @@ window.Sortie=(function(C,G,L,H){
   function reliefs(s,code,slot,now=Date.now()){
     if(!Number.isInteger(slot)||slot<0||slot>5)return [];
     return changes(s,code,slot,now)||[];
+  }
+  const northTail=['航母','战列','航母','驱逐','战列'];
+  function northLead(type,level,items){
+    if(!Array.isArray(items)||items.length!==4||level<90)return false;
+    const kinds=items.map(n=>C.gear[n]?.[0]);
+    return type==='重巡'&&kinds.filter(k=>k==='中型主炮（重）').length>=2||
+      type==='轻母'&&kinds.includes('常规战斗机')&&kinds.some(k=>['常规轰炸机','攻击机'].includes(k));
+  }
+  function northGroup(roster){
+    if(roster.length!==6||!northTail.every((type,i)=>roster[i+1]?.type===type&&roster[i+1].level>=75))return false;
+    const lead=roster[0];
+    return northLead(lead.type,lead.level,lead.gear);
+  }
+  // C spends steel but skips the D encounter. Never change the other five
+  // positions to obtain a different branch, or turn a preview into a sortie.
+  function shortNorth(s,code,now=Date.now()){
+    if(code!=='2-6')return null;
+    for(const kind of ['重巡','轻母']){
+      const plan=changes(s,code,0,now,kind)?.[0];
+      if(plan&&northGroup(plan.roster))return plan;
+    }
+    return null;
   }
   // Retain the two strongest fighter complements when replacing a carrier.
   function surface(s,code,now=Date.now()){
@@ -209,6 +231,8 @@ window.Sortie=(function(C,G,L,H){
     const heldBack=blockedReliefs(s,now);
     const pool=p.ships.filter(v=>allowed(v)&&!excluded.has(L.norm(v.name))&&!heldBack.has(L.norm(v.name)));
     const roles=code==='2-5'?before.map(r=>r.type):['战巡','航母','战列','航母','驱逐','战列'];
+    const takingShort=code==='2-6'&&slot===0&&['重巡','轻母'].includes(replacement);
+    if(code==='2-6'&&slot!==null&&!replacement&&['重巡','轻母'].includes(before[0].type))roles[0]=before[0].type;
     if(slot!==null&&roles.some((type,j)=>type!==before[j].type))return null;
     if(replacement==='战巡'&&(roles[0]!=='重巡'||roles.filter(k=>k==='航母').length<2))return null;
     if(replacement)roles[slot]=replacement;
@@ -217,6 +241,7 @@ window.Sortie=(function(C,G,L,H){
       const meets=v=>{
         if(!v||F.typeOf(v)!==type||!allowed(v))return false;
         const gear=v.equipped.map(n=>C.gear[n]?.[0]);
+        if(j===0&&(takingShort||code==='2-6'&&type!=='战巡'))return northLead(type,v.level,v.equipped);
         if(replacement==='战巡'&&j===slot)return v.level>=85&&v.slots===4&&gear.filter(k=>k==='大型主炮').length>=3;
         if(replacement==='战列'&&j===slot)return v.level>=75&&gear.filter(k=>k==='大型主炮').length>=2&&
           v.equipped.some((n,i)=>gear[i]==='炮弹'&&n.includes('穿甲弹'));
@@ -238,6 +263,7 @@ window.Sortie=(function(C,G,L,H){
     }
     if(roster.every((r,j)=>r.name===before[j].name))return null;
     const plan={code,fleet:3,before,roster};
+    if(code==='2-6'&&roster[0].type!=='战巡'&&!northGroup(roster))return null;
     if(slot===null)return [plan];
     return alternatives.map(v=>({...plan,roster:roster.map((r,j)=>j===slot?
       {name:v.name,type:r.type,level:v.level,gear:v.equipped.slice()}:r)}));
@@ -316,5 +342,5 @@ window.Sortie=(function(C,G,L,H){
     if(s.port.sessionMinutes!==45)plan.sessionMinutes=s.port.sessionMinutes;
     return plan;
   }
-  return {eligible,front,recent,afterClear,route,crews,assemble,surface,lead,cover,reliefs,observeBusy,observeRelieved,unavailable,repairChoice,rank,today,readiness,windowEnd,rotation};
+  return {eligible,front,recent,afterClear,route,crews,assemble,surface,lead,shortNorth,northGroup,cover,reliefs,observeBusy,observeRelieved,unavailable,repairChoice,rank,today,readiness,windowEnd,rotation};
 })(window.CATALOG,window.GUIDE,window.Lex,window.Harbor);
