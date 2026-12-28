@@ -88,11 +88,18 @@ final class Provision {
         }
         return false;
     }
-    private static boolean airSkip(String reason){log("air skipped "+reason);return false;}
-    static boolean largeAirBill(DailyPage p,int price,int carriers)throws Exception{
-        return largeAirBill(p,price,carriers,null,null);
+    private enum Air { ACCEPT, OVER, UNKNOWN }
+    static final class AirLimit extends IllegalStateException {
+        AirLimit(boolean extra){super(extra?"舰载机补给超过本次 1% 上限，未提交":"舰载机补给超过默认 0.5% 上限，未提交");}
     }
-    private static boolean largeAirBill(DailyPage p,int price,int carriers,Vision reader,Bitmap frame)throws Exception{
+    private static Air airSkip(String reason){log("air skipped "+reason);return Air.UNKNOWN;}
+    static boolean largeAirBill(DailyPage p,int price,int carriers)throws Exception{
+        return largeAirBill(p,price,carriers,false);
+    }
+    static boolean largeAirBill(DailyPage p,int price,int carriers,boolean extraAir)throws Exception{
+        return airEstimate(p,price,carriers,null,null,extraAir)==Air.ACCEPT;
+    }
+    private static Air airEstimate(DailyPage p,int price,int carriers,Vision reader,Bitmap frame,boolean extraAir)throws Exception{
         if(price<=250||price>600||carriers<=0||carriers>=64)return airSkip("limits");
         int balance=-1,missing=0,quotes=0,priceRows=0;
         String[] cells=new String[6];
@@ -124,7 +131,8 @@ final class Provision {
                 if(stock!=null&&stock.matches("[1-9][0-9]{3,6}"))balance=Integer.parseInt(stock);
             }
         }
-        if(quotes!=1||balance<price*200)return airSkip("quote="+quotes+" reserve="+(balance>=price*200));
+        int minimum=price*(extraAir?100:200);
+        if(quotes!=1||balance<0)return airSkip("quote="+quotes+" stockKnown="+(balance>=0));
         for(int i=0;i<6;i++){
             if((carriers&(1<<i))==0){
                 if(cells[i]!=null)return airSkip("unexpected class");
@@ -146,7 +154,7 @@ final class Provision {
             missing+=total-held;
         }
         if(missing==0||price<missing||price>missing*18)return airSkip("quantity");
-        return true;
+        return balance>=minimum?Air.ACCEPT:Air.OVER;
     }
     private static int[] cost(DailyPage p,Passage plan,Vision vision,Bitmap b)throws Exception{
         if(!shown(p)){log("missing supply controls");return null;}
@@ -170,11 +178,13 @@ final class Provision {
             ammo+=a;fuel+=f;
         }
         int aluminium=isolated(p,vision,b,2),f=isolated(p,vision,b,0),a=isolated(p,vision,b,1);
-        boolean air=aluminium>=0&&(aluminium<=250||largeAirBill(p,aluminium,carriers,vision,b));
-        if(fuel>600||ammo>750||!air||fuel+ammo+aluminium==0||f!=fuel||a!=ammo){
+        boolean extra=plan!=null&&plan.extraAir;
+        Air air=aluminium<0?Air.UNKNOWN:aluminium<=250?Air.ACCEPT:airEstimate(p,aluminium,carriers,vision,b,extra);
+        if(fuel>600||ammo>750||air==Air.UNKNOWN||fuel+ammo+aluminium==0||f!=fuel||a!=ammo){
             log("quote check fuel="+(f==fuel)+" ammo="+(a==ammo)+" planes="+air);
             return null;
         }
+        if(air==Air.OVER)throw new AirLimit(extra);
         return new int[]{fuel,ammo,aluminium};
     }
     static void probe(Passage plan,Vision vision,Vision.Device d)throws Exception{

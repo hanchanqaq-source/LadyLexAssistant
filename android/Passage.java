@@ -11,17 +11,20 @@ import org.json.JSONObject;
 final class Passage {
     final String code;
     final int fleet;
+    final boolean extraAir;
     final JSONArray roster;
     private long supplyDay=-1;
     private boolean replenished;
     private Vision vision;
     private Vision.Device device;
     private Inspection inspector;
-    Passage(JSONObject request)throws Exception{
+    Passage(JSONObject request)throws Exception{this(request,false);}
+    Passage(JSONObject request,boolean launching)throws Exception{
+        extraAir=launching&&Boolean.TRUE.equals(request.opt("extraAir"));
         code=request.getString("code");
         fleet=request.getInt("fleet");
         roster=request.getJSONArray("roster");
-        if(request.length()!=3||!Chart.known(code)||!(request.get("fleet") instanceof Integer)||
+        if(request.length()!=(extraAir?4:3)||!Chart.known(code)||!(request.get("fleet") instanceof Integer)||
             fleet<1||fleet>4||roster.length()!=6)throw new IllegalArgumentException("出击前检查参数不完整");
         Set<String> unique=new HashSet<>();
         for(int i=0;i<6;i++){
@@ -39,7 +42,7 @@ final class Passage {
     // The daily job only visits the preparation screen. No request from the
     // WebView can choose a map, supply names or arm a sortie through this path.
     private Passage(int number,JSONArray ships,long day){
-        code="1-1";fleet=number;roster=ships;supplyDay=day;
+        code="1-1";fleet=number;roster=ships;supplyDay=day;extraAir=false;
     }
     static boolean dailyReady(JSONObject team,int number){
         if(number<1||number>4||team==null||team.optInt("team")!=number)return false;
@@ -70,8 +73,15 @@ final class Passage {
         if(!chart.open())throw new IllegalStateException("未确认补给入口");
         d.stage("只检查补给");
         job.tap(chart.page,1089,481,2100);
-        try{job.prepare(true);}finally{d.liftPanel(false);}
+        boolean overBudget=false;
+        try{job.prepare(true);}
+        catch(Provision.AirLimit limit){
+            // We have not spent anything. Recheck both return controls
+            // independently so a budget skip cannot stall the other dailies.
+            nav.sync();nav.step("leaveSupply");overBudget=true;
+        }finally{d.liftPanel(false);}
         nav.sync();nav.step("returnPrep");job.chart();nav.step("returnChart");nav.atHome();
+        if(overBudget)return label+"舰载机补给超过默认 0.5% 上限，跳过补给";
         return label+(job.replenished?"已补给，油弹已满":"油弹已满，跳过补给");
     }
     private void tap(DailyPage p,int x,int y,int ms){

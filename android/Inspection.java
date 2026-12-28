@@ -297,7 +297,7 @@ final class Inspection {
             android.graphics.Point bath;
             String receipt;
             try{
-                p=v.startup(b);FleetFilter.refine(v,b,p);refineYard(v,p,b);Bath.refine(v,p,b);bath=Bath.recover(p,b);
+                p=v.startup(b);Chart.refine(v,b,p);FleetFilter.refine(v,b,p);refineYard(v,p,b);Bath.refine(v,p,b);bath=Bath.recover(p,b);
                 if(bath==null)bath=Arena.closeButton(new DailyPage(p),b);
                 receipt=taskClaim?new DailyPage(p).taskReward(v,b):null;
                 if((frames==1||frames==5)&&bath==null)Bath.diagnostics(p,b);
@@ -510,6 +510,7 @@ final class Inspection {
         if(w==0){w=b.getWidth();h=b.getHeight();}
         if(w!=b.getWidth()||h!=b.getHeight())throw new IllegalStateException("屏幕大小改变，已停止检查");
         JSONObject result=vision.scan(b);
+        Chart.refine(vision,b,result);
         refineYard(vision,result,b);
         if(!device.live())throw new IllegalStateException("游戏已离开前台");
         return result;

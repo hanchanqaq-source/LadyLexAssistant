@@ -133,6 +133,8 @@
       <div class="yard-order">${c.roster.map(v=>tag(v.name+' Lv.'+v.level,'blue')).join('')}</div>
       ${c.injuries.length?note('上次耐久不足 · '+c.injuries.map(x=>x.position+' 号 '+x.name+' '+x.hp).join('、')+'。可先轮换或自然修理。再次检查会重读六舰，满耐久才会出击。','Wrench','warm'):''}
       <p>上次核对 ${c.expected} 格装备，${c.seen} 格确认名称${c.matched?'，'+c.matched+' 格组合匹配':''}${c.expected>c.seen+c.matched?'，'+(c.expected-c.seen-c.matched)+' 格待核对':''}。只检查会核对舰名、耐久、装备格和油弹，不开战。检查并出击会核实实装，按需用普通资源补给，限本关一次。不换装、不用快修。${code==='2-5'?'本关遇到可迂回点时优先迂回，最多 3 次。无论成功与否，每次消耗全队 10% 燃料。':code==='2-6'?'本关仅在核对 G 点敌方舰种和迂回按钮后尝试 1 次迂回，计入全队 10% 燃料。':code==='7-5'?'本关在 J 或 O 点核对敌方舰种后，合计最多尝试 1 次迂回，消耗全队 10% 燃料。':''}</p>`+
+      (c.roster.some(m=>['航母','轻母','装母'].includes(m.type))?
+        check('id="course-air"',false,'仅本次出击，补充舰载机超过 250 铝时，上限从库存的 0.5% 提到 1%（最多 600 铝）。','consent'):'')+
       check('id="course-mirror"',false,'黑屏时用系统临时共享。离开游戏即停。','consent'),
       act('backSheet','返回','','btn secondary')+btn('data-verify-course="'+c.team+'"','只检查','ScanLine','btn secondary')+
       btn('data-verify-course="'+c.team+'" data-start-course="yes"','检查并出击','Ship','btn primary'));
@@ -220,6 +222,7 @@
     if(!c)return toast('请重新核对编队');
     if(ongoing())return toast('请先核对上次战斗');
     const req={type:el.dataset.startCourse==='yes'?'advance':'passage',confirmed:true,plan:{code,fleet:c.team,roster:c.roster},...($('course-mirror').checked?{mirror:true}:{})};
+    if(req.type==='advance'&&$('course-air')?.checked)req.plan.extraAir=true;
     if(android.startLocal(JSON.stringify(req)))close();else toast('未能开始检查，请确认游戏联动状态');
   });
   action('routeFit',()=>{keepRoute();S.fleetIndex=S.config.map.fleet-1;UI.planMap(V.code,'首通')});

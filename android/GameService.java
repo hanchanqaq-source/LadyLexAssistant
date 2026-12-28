@@ -57,7 +57,7 @@ public final class GameService extends AccessibilityService implements Main.Link
         if("resumeSea".equals(type)&&plan.length()!=0)throw new IllegalArgumentException();
         final Regroup changes="regroup".equals(type)?new Regroup(plan):null;
         final Passage passage=changes!=null?changes.target:"resumeSea".equals(type)?Passage.pending(getSharedPreferences("sea-in-progress",0)):
-            ("passage".equals(type)||"advance".equals(type))?new Passage(plan):null;
+            ("passage".equals(type)||"advance".equals(type))?new Passage(plan,"advance".equals(type)):null;
         if(!tasks&&waitMinutes==0&&daily==null&&passage==null&&plan.length()!=0)throw new IllegalArgumentException();
         final Session s=new Session(type,tasks?Jobs.compile(this,plan):Collections.emptyList(),plan.optInt("fastBudget",0),plan.optJSONObject("rotation"),waitMinutes>0?waitMinutes+4:Jobs.sessionMinutes(plan));
         s.voyageMinutes=waitMinutes;s.passage=passage;s.changes=changes;s.operation=type;

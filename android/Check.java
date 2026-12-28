@@ -121,7 +121,7 @@ public final class Check extends Instrumentation {
         hit(split,"一次胜利",804,778);part=new DailyRules.Goals();part.add(split);
         if(!part.unseen("first"))throw new AssertionError("conflicting title");
     }
-    private void checkChart()throws Exception{
+    private void checkChart(Vision mapReader)throws Exception{
         JSONObject detail=new JSONObject("{width:1920,height:1080,lines:[]}");
         for(int j=0;j<6;j++){
             hit(detail,"24/40",96+223*j,730);hit(detail,"30/50",96+223*j,668);
@@ -148,6 +148,15 @@ public final class Check extends Instrumentation {
         if(Provision.largeAirBill(new DailyPage(duplicatePrice),312,14))throw new AssertionError("ambiguous quote");
         airBill.getJSONArray("lines").getJSONObject(3).put("text","312|61899");
         if(Provision.largeAirBill(new DailyPage(airBill),312,14))throw new AssertionError("aircraft reserve");
+        if(!Provision.largeAirBill(new DailyPage(airBill),312,14,true))
+            throw new AssertionError("opt-in larger aircraft replacement");
+        airBill.getJSONArray("lines").getJSONObject(3).put("text","312|31199");
+        if(Provision.largeAirBill(new DailyPage(airBill),312,14,true))
+            throw new AssertionError("aircraft inventory hard floor");
+        airBill.getJSONArray("lines").getJSONObject(3).put("text","312|31200");
+        if(!Provision.largeAirBill(new DailyPage(airBill),312,14,true)||
+            Provision.largeAirBill(new DailyPage(airBill),312,6,true))
+            throw new AssertionError("exact one percent still needs two-way slot evidence");
         airBill.getJSONArray("lines").getJSONObject(3).put("text","312|78000");
         airBill.getJSONArray("lines").getJSONObject(0).put("text","90/90");
         if(Provision.largeAirBill(new DailyPage(airBill),312,14))throw new AssertionError("too few missing aircraft");
@@ -372,7 +381,34 @@ public final class Check extends Instrumentation {
         missing.getJSONArray("lines").getJSONObject(8).put("text","2-5/未核对");
         if(Chart.parse(new DailyPage(missing))!=null)throw new AssertionError("title mismatch");
         JSONObject lock=new JSONObject(m.toString());
-        lock.getJSONArray("lines").remove(9);hit(lock,"通关2-4深海扶桑基地",964,520);
+        lock.getJSONArray("lines").remove(9);
+        if(Chart.parse(new DailyPage(lock))!=null||!Chart.canReadDisplay(new DailyPage(lock)))
+            throw new AssertionError("missing map control cannot be assumed");
+        Bitmap tileMap=Bitmap.createBitmap(1920,1080,Bitmap.Config.ARGB_8888);
+        try{
+            Canvas surface=new Canvas(tileMap);
+            Paint titleText=new Paint(Paint.ANTI_ALIAS_FLAG);
+            titleText.setColor(Color.WHITE);titleText.setTextSize(34);
+            for(String label:new String[]{"隐藏","显示"}){
+                surface.drawColor(Color.rgb(26,52,69));surface.drawText(label,1691,947,titleText);
+                JSONObject onMap=new JSONObject(lock.toString());
+                Chart.refine(mapReader,tileMap,onMap);
+                if((Chart.parse(new DailyPage(onMap))!=null)!=label.equals("显示"))
+                    throw new AssertionError("wrong display crop: "+label);
+            }
+        }finally{tileMap.recycle();}
+        JSONObject hiddenCaption=new JSONObject(lock.toString());
+        hit(hiddenCaption,"隐藏",1689,915);
+        if(Chart.canReadDisplay(new DailyPage(hiddenCaption)))throw new AssertionError("conflicting map control");
+        JSONObject popupCaption=new JSONObject(lock.toString());
+        hit(popupCaption,"充值",794,409);
+        if(Chart.canReadDisplay(new DailyPage(popupCaption)))throw new AssertionError("shop overlay on map");
+        JSONObject weakCaption=new JSONObject(m.toString());
+        weakCaption.getJSONArray("lines").getJSONObject(9).put("score",.71);
+        if(!Chart.canReadDisplay(new DailyPage(weakCaption))||Chart.parse(new DailyPage(weakCaption))!=null)
+            throw new AssertionError("weak map control still requires a separate read");
+        hit(lock,"通关2-4深海扶桑基地",964,520);
+        if(Chart.canReadDisplay(new DailyPage(lock)))throw new AssertionError("do not recover a locked map");
         Chart closed=Chart.parse(new DailyPage(lock));
         if(closed==null||closed.open())throw new AssertionError("route locked");
         hit(m,"已通关",1616,270);
@@ -391,6 +427,26 @@ public final class Check extends Instrumentation {
             team.getJSONArray("ships").put(actual.put("outfit",new JSONArray().put(g).put(g)));
         }
         Passage route=new Passage(plan);
+        JSONObject extended=new JSONObject(plan.toString()).put("extraAir",true);
+        if(route.extraAir||!new Passage(extended,true).extraAir)throw new AssertionError("one launch only");
+        try{new Passage(extended);throw new AssertionError("aircraft opt-in on ordinary inspection");}
+        catch(IllegalArgumentException expected){}
+        for(Object value:new Object[]{false,"true",1,2,JSONObject.NULL}){
+            try{new Passage(extended.put("extraAir",value),true);throw new AssertionError("invalid air opt-in");}
+            catch(IllegalArgumentException expected){}
+        }
+        JSONObject overCap=new JSONObject(detail.toString());
+        JSONArray fields=overCap.getJSONArray("lines");
+        fields.remove(fields.length()-1);
+        fields.getJSONObject(fields.length()-1).put("text","360|54000");
+        for(int j=0;j<6;j++)hit(overCap,"71/76",116+223*j,481);
+        try{Provision.cost(new DailyPage(overCap),route);throw new AssertionError("normal cap not enforced");}
+        catch(Provision.AirLimit expected){}
+        Passage optedAir=new Passage(new JSONObject(plan.toString()).put("extraAir",true),true);
+        if(!Arrays.equals(Provision.cost(new DailyPage(overCap),optedAir),new int[]{96,120,360}))
+            throw new AssertionError("checked price opt-in");
+        fields.getJSONObject(fields.length()-1).put("text","78/76");
+        if(Provision.cost(new DailyPage(overCap),optedAir)!=null)throw new AssertionError("invalid aircraft count");
         if(!Passage.dailyReady(team,2)||Passage.dailyReady(team,1))throw new AssertionError("daily fleet must match");
         for(String key:new String[]{"name","hp","position","level","type"}){
             JSONObject broken=new JSONObject(team.toString());
@@ -691,7 +747,7 @@ public final class Check extends Instrumentation {
         try{new Passage(plan.put("fastBudget",10));throw new AssertionError("injected action");}catch(IllegalArgumentException ok){}
     }
     private void checkNumbers(Vision v)throws Exception{
-        checkChart();
+        checkChart(v);
         verifyOrder(v);
         JSONObject dock=new JSONObject("{width:1920,height:1080,lines:[]}");
         hit(dock,"编队",296,23);hit(dock,"补给",548,23);hit(dock,"装备",792,23);hit(dock,"修理舰船",1706,27);

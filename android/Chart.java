@@ -77,7 +77,38 @@ final class Chart {
             " lock="+p.has("通关|未开放")+" plain="+p.plain()+" headers="+
             (p.count("出征")+p.count("演习")+p.count("远征")+p.count("战役")+p.count("决战")));
     }
-    static Chart parse(DailyPage p){
+    static boolean canReadDisplay(DailyPage p){
+        if(!p.at("出征",300,22)||p.only("显示",1630,863,1810,958)!=null)return false;
+        int count=0;
+        for(Inspection.Line r:p.rows){
+            if(r.x<1630||r.x>1810||r.y<863||r.y>958)continue;
+            if(++count>1||!r.text.equals("显示")&&r.score>=.82)return false;
+        }
+        // Validate every other field before reading the control in isolation.
+        return parse(p,true)!=null;
+    }
+    static void refine(Vision v,android.graphics.Bitmap frame,org.json.JSONObject source)throws Exception{
+        DailyPage p=new DailyPage(source);
+        if(!canReadDisplay(p))return;
+        int matches=0;
+        for(int[] rect:new int[][]{{1686,913,1764,958},{1680,909,1768,961},{1689,915,1762,956}}){
+            String label=v.strip(frame,rect[0],rect[1],rect[2],rect[3],.93);
+            if(label==null)continue;
+            if(!label.equals("显示"))return;
+            if(++matches==2)break;
+        }
+        if(matches!=2)return;
+        // Preserve unrelated or conflicting lines for the normal safety checks.
+        for(Inspection.Line r:p.rows)
+            if(r.x>=1630&&r.x<=1810&&r.y>=863&&r.y<=958&&r.text.equals("显示")){
+                r.raw.put("score",.93);return;
+            }
+        int w=frame.getWidth(),h=frame.getHeight();
+        source.getJSONArray("lines").put(new org.json.JSONObject().put("text","显示").put("score",.93)
+            .put("box",new org.json.JSONArray(new int[]{1686*w/1920,913*h/1080,78*w/1920,45*h/1080})));
+    }
+    static Chart parse(DailyPage p){return parse(p,false);}
+    private static Chart parse(DailyPage p,boolean checkingDisplay){
         Inspection.Line legend=null;
         for(Inspection.Line r:p.rows)if(tip(r)){
             if(legend!=null)return null;
@@ -85,7 +116,7 @@ final class Chart {
         }
         if(!p.safeExcept(legend)||p.has("确认|确定|是否|取消|警告|继续使用|弹窗")||
            !p.at("出征",300,22)||!p.at("演习",550,22)||!p.at("远征",796,22)||!p.at("战役",1040,22)||!p.at("决战",1290,22))return null;
-        boolean shown=p.only("显示",1630,863,1810,958)!=null;
+        boolean shown=checkingDisplay||p.only("显示",1630,863,1810,958)!=null;
         String id=null;
         boolean cleared=false,lock=false;
         for(Inspection.Line r:p.rows){
