@@ -109,7 +109,9 @@ window.Sortie=(function(C,G,L,H){
       }
       if(carriers+guns<2||carriers&&!fighters)issues.push('火力或制空装备不足');
       if(code==='2-6'&&roster[0]?.type!=='战巡')issues.push('优先使用战巡旗舰');
-      if(code==='7-4'&&(roster[0]?.type!=='战巡'||roster.filter(v=>v.type==='战列').length<2))issues.push('优先战巡旗舰和两艘战列');
+      if(['7-4','7-5'].includes(code)&&(roster[0]?.type!=='战巡'||roster.filter(v=>v.type==='战列').length<2))issues.push('优先战巡旗舰和两艘战列');
+      if(['2-6','7-4','7-5'].includes(code)&&!roster.some(v=>['驱逐','轻巡'].includes(v.type)&&
+        v.gear.some(k=>['声纳','反潜装备'].includes(C.gear[k]?.[0]))))issues.push('需要带声纳或反潜装备的护卫');
       if(section>=8)issues.push('先核对本章带路条件');
       return {team:team+1,ready:!issues.length&&roster.length===6,roster,seen,matched,expected,total,issues:[...new Set(issues)]};
     }).sort((a,b)=>Number(b.ready)-Number(a.ready)||b.seen-a.seen||b.total-a.total||a.team-b.team);
@@ -139,7 +141,7 @@ window.Sortie=(function(C,G,L,H){
   }
   function changes(s,code,slot,now,replacement=''){
     const p=s.port,F=window.Fitting,gate=p.mapLocks[code];
-    if(!(['2-6','7-4'].includes(code)||slot!==null&&code==='2-5')||s.cleared.includes(code)||gate&&!s.cleared.includes(gate)||
+    if(!(['2-6','7-4','7-5'].includes(code)||slot!==null&&code==='2-5')||s.cleared.includes(code)||gate&&!s.cleared.includes(gate)||
        p.fleetSource?.length!==4||!p.fleetSource.every(v=>v==='observed'))return null;
     const {active,unique}=H.availability(p,now),excluded=new Set(),before=[],roster=[];
     for(let team=0;team<4;team++)for(let j=0;j<6;j++){

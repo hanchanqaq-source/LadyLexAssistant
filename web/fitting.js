@@ -379,7 +379,7 @@ window.Fitting=(function(C,G,H,L,R){
     };
     const sub=Object.values(m.enemies).some(e=>e.潜艇);
     const cond=p.shipGoal==='压制'&&m.suppress!=='无'?m.suppress:'';
-    const taskForce=!cond&&(code==='2-6'||code==='7-4');
+    const taskForce=!cond&&['2-6','7-4','7-5'].includes(code);
     if(taskForce){
       // First-clear draft, not a claim that suppression conditions are mandatory.
       const rank=v=>{
@@ -394,7 +394,7 @@ window.Fitting=(function(C,G,H,L,R){
       if(need(['战巡'],1))warnings.push('缺少可用的战巡旗舰，先核对其他路线');
       if(need(['战列'],2))warnings.push('两艘战列尚未配齐');
       if(need(['驱逐','轻巡'],1))warnings.push('缺少反潜护卫');
-      if(need(code==='7-4'?['航母']:['航母','装母'],2))warnings.push('双航母未配齐，先核对制空');
+      if(need(code==='2-6'?['航母','装母']:['航母'],2))warnings.push('双航母未配齐，先核对制空');
       if(code==='7-4')warnings.push('本图有循环航线，请核对已开放的分支');
     }
     const eq=cond.match(/^(驱逐|轻巡|重巡|战巡|战列|航母|轻母|潜艇)([=≥])(\d+)$/);

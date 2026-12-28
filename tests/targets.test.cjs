@@ -153,7 +153,22 @@ test('the third fleet can be prepared without taking a ship from the other three
   oldSet.port.ships.push({...substitute})
   assert.equal(T.cover(oldSet,'2-6',1,t).roster[1].name,'替补航母')
   assert.equal(T.cover(oldSet,'7-4',1,t).roster[1].name,'替补航母')
-  oldSet.port.ships.find(r=>r.name==='替补丁').equipped=['通用鱼雷','通用鱼雷']
+  assert.equal(T.cover(oldSet,'7-5',1,t).roster[1].name,'替补航母')
+  assert.equal(T.assemble(s,'7-5',t).fleet,3)
+  for(const [i,r] of a.roster.entries()){
+    const v=oldSet.port.ships.find(x=>x.name===r.name)
+    Fitting.observeMounts(oldSet.port,v,2,i,[...v.equipped,null,null],t,true)
+  }
+  const ready=code=>T.crews(oldSet,code,t).find(c=>c.team===3)
+  for(const code of ['2-6','7-4','7-5'])assert.equal(ready(code).ready,true)
+  const escort=oldSet.port.ships.find(r=>r.name==='替补丁')
+  escort.equipped=['四联533毫米鱼雷','四联533毫米鱼雷']
+  Fitting.observeMounts(oldSet.port,escort,2,4,[...escort.equipped,null,null],t,true)
+  for(const code of ['2-6','7-4','7-5']){
+    assert.match(ready(code).issues.join(''),/反潜/)
+    assert.equal(ready(code).ready,false)
+  }
+  assert.equal(T.cover(oldSet,'7-5',1,t),null)
   assert.equal(T.cover(oldSet,'7-4',1,t),null,'protect anti-submarine role')
   spare.port.ships.at(-1).equipped=['烈风','烈风']
   assert.equal(T.cover(spare,'2-5',1,t),null)

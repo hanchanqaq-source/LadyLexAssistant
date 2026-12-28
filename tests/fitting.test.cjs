@@ -165,7 +165,7 @@ test('route drafts honor the flagship, escorts and fitted ships before suggestin
     kit('胡德',95,'德国双联406毫米炮'),kit('星座',110,'德国双联406毫米炮'),
     kit('黎塞留',108,'德国双联406毫米炮'),kit('威斯康星',98,'德国双联406毫米炮'),
     kit('吹雪',108,'改良型声纳'),hull('白雪',120),hull('加贺',119,'copy')]
-  for(const code of ['2-6','7-4']){
+  for(const code of ['2-6','7-4','7-5']){
     const pick=F.lineup(s,code,t)
     assert.equal(pick.ships[0].name,'胡德')
     assert.equal(pick.ships.filter(x=>x.type==='战列').length,2)

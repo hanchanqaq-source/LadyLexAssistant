@@ -487,7 +487,7 @@ final class Bath {
     private int waitMinutes;
     private long observedAt;
     static String dailyBath(boolean arranged,int minutes,long at){
-        String result=arranged?"已安排自然入浴":"没有受损舰船，跳过入浴";
+        String result=arranged?"已安排自然入浴":"没有待入浴舰船";
         if(minutes<=0||minutes>2880)return result;
         java.text.SimpleDateFormat date=new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm",Locale.ROOT);
         date.setTimeZone(TimeZone.getTimeZone("GMT+08:00"));

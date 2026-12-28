@@ -13,7 +13,7 @@ final class Regroup {
         JSONObject plan=new JSONObject(raw.toString());
         before=plan.getJSONArray("before");plan.remove("before");
         target=new Passage(plan);
-        if(target.fleet!=3||before.length()!=6||!target.code.matches("2-5|2-6|7-4"))throw new IllegalArgumentException("仅支持指定海域和第三队");
+        if(target.fleet!=3||before.length()!=6||!target.code.matches("2-5|2-6|7-4|7-5"))throw new IllegalArgumentException("仅支持指定海域和第三队");
         boolean rotate=target.code.equals("2-5");
         Set<String> reserved=new HashSet<>();
         int changes=0,carriers=0;
@@ -27,7 +27,7 @@ final class Regroup {
               b.getInt("level")>=75&&b.getJSONArray("gear").length()>=3&&b.getJSONArray("gear").toString().contains("穿甲弹");
             if(a.length()!=3||!(a.get("level") instanceof Integer)||a.getInt("level")<1||a.getInt("level")>120||
                !a.getString("name").matches("[\\p{L}0-9（）().· /-]{1,35}")||!a.getString("type").matches("[一-龥]{2,4}")||
-               (!lead&&!mixed&&!(rotate?a.getString("type"):TYPES[i]).equals(b.getString("type")))||b.getInt("level")<(target.code.equals("7-4")?75:30)||
+               (!lead&&!mixed&&!(rotate?a.getString("type"):TYPES[i]).equals(b.getString("type")))||b.getInt("level")<(target.code.startsWith("7-")?75:30)||
                !reserved.add(old)||!old.equals(next)&&!reserved.add(next)||old.equals(next)&&!same(a,b))
                 throw new IllegalArgumentException("编队变更目标不明确");
             if(!old.equals(next))changes++;

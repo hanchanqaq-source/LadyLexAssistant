@@ -138,7 +138,7 @@ final class SeaBattle {
           !p.has("大破|中破|损管|支付|夜战|严重|受损|危险|重伤|战斗结果|出征准备|演习|是否|使用道具|船坞已满|仓库已满");
     }
     private static final List<String> KINDS=Arrays.asList("驱逐","轻巡","战巡","重巡","战列","航母","轻母","潜艇","炮潜","补给","雷巡","航战","航巡","装母","重炮");
-    static int detourLimit(String code){return "2-5".equals(code)?3:"2-6".equals(code)?1:0;}
+    static int detourLimit(String code){return "2-5".equals(code)?3:("2-6".equals(code)||"7-5".equals(code))?1:0;}
     private static String enemyTypes(DailyPage p){
         char[] types="______".toCharArray();
         for(Inspection.Line r:p.rows){
@@ -207,6 +207,7 @@ final class SeaBattle {
         String key=enemyTypes(p);
         if(key.isEmpty())return null;
         if("2-6".equals(code)&&(battles==0||battles>3||!contactFits(key,"CEDDBA","CEBBAA","CEGGGA")))return null;
+        if("7-5".equals(code)&&(battles<1||battles>4||!contactFits(key,"EEEEFE","FEEDBA","EEEEHH")))return null;
         return new DailyPage.Candidate(key,(int)Math.round(label.x)+53,(int)Math.round(label.y)+21);
     }
     // The diagonally printed stars include grey outlines. They identify the page, never rarity.

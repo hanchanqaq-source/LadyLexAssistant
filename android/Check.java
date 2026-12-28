@@ -286,6 +286,18 @@ public final class Check extends Instrumentation {
                SeaBattle.detour(page26,"2-6",0,0)!=null||SeaBattle.detour(page26,"2-6",4,0)!=null||
                SeaBattle.detour(page26,"2-5",2,0)!=null||SeaBattle.detour(page26,"7-4",1,0)!=null)
                 throw new AssertionError("2-6 detour requires matching contact, route and remaining attempt");
+        JSONObject barrier=new JSONObject(north.toString());
+        JSONArray axis=barrier.getJSONArray("lines");
+        axis.getJSONObject(1).put("text","7-5|百慕大三角防波堤");
+        if(SeaBattle.detour(new DailyPage(barrier),"7-5",3,0)!=null)throw new AssertionError("unrelated fleet");
+        for(String composition:new String[]{"战列 战列 战列 战列 航母 战列","航母 战列 战列 重巡 轻巡 驱逐","战列 战列 战列 战列 潜艇 潜艇"}){
+            String[] list=composition.split(" ");
+            for(int i=0;i<6;i++)axis.getJSONObject(i+4).put("text",list[i]);
+            DailyPage approved=new DailyPage(barrier);
+            if(SeaBattle.detour(approved,"7-5",3,0)==null||SeaBattle.detour(approved,"7-5",0,0)!=null||
+               SeaBattle.detour(approved,"7-5",3,1)!=null||SeaBattle.detour(approved,"7-4",3,0)!=null)
+                throw new AssertionError("J or O only once in 7-5");
+        }
         }
         // Two early fights on the central route precede the D/H/K turns.
         // An unreadable fourth ship cannot by itself prove a new contact.
@@ -619,6 +631,14 @@ public final class Check extends Instrumentation {
         JSONObject doubleChange=new JSONObject(rearrange.toString()).put("code","2-5");
         doubleChange.getJSONArray("before").getJSONObject(3).put("name","备用");
         try{new Regroup(doubleChange);throw new AssertionError("only one relief");}catch(IllegalArgumentException ok){}
+        JSONObject brigade=new JSONObject(rearrange.toString()).put("code","7-5");
+        for(int j=0;j<6;j++){
+            brigade.getJSONArray("before").getJSONObject(j).put("level",85);
+            brigade.getJSONArray("roster").getJSONObject(j).put("level",85);
+        }
+        new Regroup(brigade);
+        brigade.getJSONArray("roster").getJSONObject(1).put("level",74);
+        try{new Regroup(brigade);throw new AssertionError("underleveled for seventh world");}catch(IllegalArgumentException ok){}
         rearrange.put("code","7-4").getJSONArray("before").getJSONObject(0).put("name","测试1");
         try{new Regroup(rearrange);throw new AssertionError("cross-slot move");}catch(IllegalArgumentException ok){}
         slots.set(1,"85");
@@ -832,7 +852,7 @@ public final class Check extends Instrumentation {
         catch(RunSafety.Ended expected){if(polls[0]>0)throw new AssertionError("called after stop");}
         if(RunSafety.waitFor(()->false,30000))throw new AssertionError("wait ignored cancel");
         if(!Bath.dailyBath(true,0,0).equals("已安排自然入浴")||
-            !Bath.dailyBath(false,0,0).equals("没有受损舰船，跳过入浴")||
+            !Bath.dailyBath(false,0,0).equals("没有待入浴舰船")||
             !Bath.dailyBath(true,12,0).equals("已安排自然入浴（最早约 1970-01-01 08:12 结束）"))
             throw new AssertionError("daily bath forecast uses the observed time in Beijing");
         if(!RunSafety.result("已安排自然入浴",0).equals("已安排自然入浴")||
@@ -979,6 +999,13 @@ public final class Check extends Instrumentation {
             if(Arena.confirmSurface(new DailyPage(suffix),2,"防驱",wrong)!=null)
                 throw new AssertionError("different class or unconfirmed suffix");
         }
+        if(!"战列".equals(Arena.concordance("战列",null,"战列"))||
+           !"战列".equals(Arena.concordance(null,"战列","战列"))||
+           !"战列".equals(Arena.concordance("战列","战列",null)))
+            throw new AssertionError("two actual class readings");
+        for(String[] triple:new String[][]{{null,null,"战列"},{"战列",null,null},{"战列","潜艇","战列"},
+            {"战列","战列","潜艇"},{"潜艇",null,"潜艇"},{"战列","轻巡",null},{"",null,""}})
+            if(Arena.concordance(triple[0],triple[1],triple[2])!=null)throw new AssertionError("class ambiguity");
         DailyPage fixed=Arena.confirmSurface(new DailyPage(suffix),2,"防驱","防驱");
         if(fixed==null||!Arena.skip(surfaceOnly,fixed,true).isEmpty()||Arena.opponent(new DailyPage(suffix))!=null)
             throw new AssertionError("class must match two independent strips and not change the source");
@@ -1277,6 +1304,15 @@ public final class Check extends Instrumentation {
         if(Arena.direct(new DailyPage(direct),"梯形阵"))throw new AssertionError("direct formation without legends");
         hit(direct,"适合炮击战的阵型",1235,204);hit(direct,"反潜用阵型",1118,929);
         if(!Arena.direct(new DailyPage(direct),"梯形阵"))throw new AssertionError("formation without encounter");
+        JSONObject clipped=new JSONObject(direct.toString());
+        hit(clipped,"装备防空机炮的护卫舰可以使用防空弹幕",1174,627);
+        clipped.getJSONArray("lines").getJSONObject(6).put("text","被锁定舰");
+        if(Arena.direct(new DailyPage(clipped),"梯形阵")||!Arena.legendMoving(new DailyPage(clipped)))
+            throw new AssertionError("short moving legend can only be observed");
+        for(String label:new String[]{"是否","支付","大破","中破","锁定","购买","使用道具","2-6 北方地区","网络","确认"}){
+            JSONObject foreign=new JSONObject(clipped.toString());hit(foreign,label,900,460);
+            if(Arena.legendMoving(new DailyPage(foreign)))throw new AssertionError("unsafe wait after "+label);
+        }
         for(String label:new String[]{"2-5|测试海域","使用道具","修理","大破","中破","迂回","战役","是否","撤退","损管","开始战斗","确认"}){
             JSONObject foreign=new JSONObject(direct.toString());hit(foreign,label,901,53);
             if(Arena.direct(new DailyPage(foreign),"梯形阵"))throw new AssertionError("foreign formation "+label);

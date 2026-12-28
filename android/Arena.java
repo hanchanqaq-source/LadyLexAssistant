@@ -86,9 +86,21 @@ final class Arena {
             }
         }
     }
+    static String concordance(String a,String b,String c){
+        String seen=null;
+        int count=0;
+        for(String label:new String[]{a,b,c}){
+            if(label==null)continue;
+            if(label.length()!=2||seen!=null&&!seen.equals(label))return null;
+            seen=label;count++;
+        }
+        return count>=2&&Daily.suitable(Collections.nCopies(6,seen),true)?seen:null;
+    }
     static DailyPage confirmSurface(DailyPage p,int i,String first,String second)throws Exception{
-        if(i<0||i>=6||first==null||!first.equals(second)||first.length()!=2||
-           !Daily.suitable(Collections.nCopies(6,first),true)||!Daily.details(p)||
+        return verifyPrefix(p,i,concordance(first,second,null));
+    }
+    private static DailyPage verifyPrefix(DailyPage p,int i,String first)throws Exception{
+        if(i<0||i>=6||first==null||!Daily.details(p)||
            !p.at("对手舰队详情",142,242)||!p.at("驻防舰队",556,768)||!p.at("刷新",1316,768))return null;
         int main=-1,noise=-1;
         int width=p.page.getInt("width");
@@ -132,9 +144,11 @@ final class Arena {
                 int x=550+i*205;
                 String a=vision.strip(b,x-1,618,x+68,657,.92);
                 String c=vision.strip(b,x+1,620,x+65,655,.92);
-                DailyPage fixed=confirmSurface(p,i,a,c);
+                String extra=(a==null)^(c==null)?vision.strip(b,x-3,616,x+69,655,.92):null;
+                String agreed=concordance(a,c,extra);
+                DailyPage fixed=verifyPrefix(p,i,agreed);
                 android.util.Log.i("LadyLexStatus","arena strip="+(i+1)+" first="+(a!=null)+" second="+(c!=null)+
-                    " same="+(a!=null&&a.equals(c))+" verified="+(fixed!=null));
+                    " extra="+(extra!=null)+" same="+(agreed!=null)+" verified="+(fixed!=null));
                 if(fixed!=null)p=fixed;
             }
             return p;
@@ -389,6 +403,22 @@ final class Arena {
         return p.at("选择阵型",1710,74)&&p.has("适合炮击战")&&p.has("反潜用阵型")&&
             !p.has("([0-9]+[-－][0-9]+)|战役|迂回|地图|出征准备|撤退|使用道具|修理|损管")&&formation(p,selected)>0;
     }
+    // An incomplete fragment of the moving fleet legend may warrant a
+    // fresh frame. This predicate never authorizes choosing a formation.
+    static boolean legendMoving(DailyPage p){
+        if(!p.at("选择阵型",1710,74)||!p.has("适合炮击战")||!p.has("反潜用阵型")||
+           p.has("[0-9]+[-－][0-9]+|战役|地图|迂回|使用道具|^使用|确认|确定|取消|警告|大破|中破|损管|是否|撤退|出征|追击|开始战斗|战斗结果"))return false;
+        Inspection.Line first=null,other=null;
+        for(Inspection.Line r:p.rows){
+            if(!r.text.contains("锁定"))continue;
+            if(r.x<1085||r.x>1614||r.y<778||r.y>841||
+               !r.text.matches("[护卫舰将锁定正面的船大幅降低被回避,，。．.]+"))return false;
+            if(first==null)first=r;
+            else if(other==null)other=r;
+            else return false;
+        }
+        return first!=null&&p.safeExcept(first,other);
+    }
     static int outcome(DailyPage p){
         if(!p.plain()||p.count("战斗结果")!=1||p.has("挑战|夜战|是否|追击|出征准备|继续战斗|撤回"))return 0;
         if(p.count("升级剩余经验")>=4)return 2;
@@ -487,6 +517,7 @@ final class Arena {
                 device.stage("演习已到选阵");
                 choose();return;
             }
+            if(legendMoving(p)){prior=false;pause(480);continue;}
             if(!p.safe()||p.has("确定|确认|大破|中破|损管|是否|战役|迂回|使用道具"))break;
             prior=match;pause(380);
         }
@@ -501,7 +532,7 @@ final class Arena {
             int y=formation(p,rules.formation);
             if(y>0&&!direct(p,rules.formation))y=-1;
             if(prior>0&&y>0&&Math.abs(y-prior)<=6){tap(p,1740,y+24,2300);finish();return;}
-            if(y<0&&(!p.safe()||p.has("确定|确认|大破|损管|是否|使用道具")))break;
+            if(y<0&&!legendMoving(p)&&(!p.safe()||p.has("确定|确认|大破|损管|是否|使用道具")))break;
             prior=y;pause(360);
         }
         throw new IllegalStateException("演习阵型未能确认，未选择其他阵型");
