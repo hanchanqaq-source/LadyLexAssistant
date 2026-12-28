@@ -36,12 +36,38 @@ final class Inspection {
     private static String yardType(String kind){
         return kind.equals("shipStock")?"建造":kind.equals("gearStock")?"开发":null;
     }
+    // The finished-batch bubble can be merged with the first or third tab.
+    // Only canonicalize inside the tab strip, never on an action button.
+    private static Line yardTab(Line r,int w,int h)throws Exception{
+        if(r.y>36||r.score<.92)return r;
+        int x="建造完成".equals(r.text)?300:"开发完成".equals(r.text)?796:-1;
+        if(x<0||Math.abs(r.x-x)>36)return r;
+        return new Line(new JSONObject(r.raw.toString()).put("text",r.text.substring(0,2)),w,h);
+    }
     private static int rowIndex(double y,int first){
         for(int i=0;i<4;i++)if(Math.abs(y-first-211*i)<42)return i;
         return -1;
     }
+    private static int iconColumn(Line r){
+        if(r.y<108||r.y>155||!r.text.matches("[0-9]{1,6}"))return -1;
+        for(int i=0;i<3;i++){
+            double offset=r.x-1258-210*i;
+            if(offset>=-16&&offset<=37)return i;
+        }
+        return -1;
+    }
+    private static boolean stockIcon(Bitmap b,int s){
+        int colored=0;
+        for(int x=1272+210*s;x<=1305+210*s;x+=3)for(int y=121;y<=156;y+=3){
+            int rgb=b.getPixel(x*b.getWidth()/1920,y*b.getHeight()/1080);
+            int red=(rgb>>16)&255,green=(rgb>>8)&255,blue=rgb&255;
+            if(s==1?red>145&&red>green+50&&red>blue+55:blue>158&&blue>red+45&&green>red+28)colored++;
+        }
+        return colored>=14;
+    }
     private static int slot(Line r){
         if(!(r.x>1185&&r.x<1820&&r.y>99&&r.y<186&&r.text.matches("[0-9]{1,6}")))return -1;
+        if(iconColumn(r)>=0)return -2;
         for(int i=0;i<3;i++)if(Math.abs(r.x-1319-210*i)<60)return i;
         return -2;
     }
@@ -53,6 +79,7 @@ final class Inspection {
         List<Line> out=new ArrayList<>();
         for(int i=0;i<data.length();i++){
             Line r=new Line(data.getJSONObject(i),w,h);
+            if(yardType(kind)!=null)r=yardTab(r,w,h);
             if(stop.matcher(r.text).find()){
                 if(kind.equals("battle")&&r.x>15&&r.x<105&&r.y>956&&r.y<1032&&r.score>=.86&&
                     battleFooter.matcher(r.text).matches())continue;
@@ -295,6 +322,7 @@ final class Inspection {
             priorBath=next==null?bath:null;
             if(next==null&&(frames==1||frames==5)){
                 Outfit.diagnostics(p);
+                yardDiagnostics(p);
                 DailyPage view=new DailyPage(p);
                 if(view.has("选择舰船|快速编队|排列顺序")){
                     if(view.has("确定|取消|大型|护卫"))FleetFilter.diagnostics(view);
@@ -341,6 +369,57 @@ final class Inspection {
         }
         throw new IllegalStateException("未确认母港，已读 "+frames+" 帧，最多 "+maxLines+" 条文字");
     }
+    static void confirmYardTab(JSONObject p,String isolated)throws Exception{
+        if(!"建造".equals(isolated))return;
+        JSONArray rows=p.getJSONArray("lines");
+        int w=p.getInt("width"),h=p.getInt("height");
+        int others=0,header=-1;
+        boolean station=false;
+        for(int j=0;j<rows.length();j++){
+            Line r=new Line(rows.getJSONObject(j),w,h);
+            if(r.x>1422&&r.x<1608&&r.score>=.88&&rowIndex(r.y,318)>=0&&
+               r.text.matches("开始建造|开始开发"))station=true;
+            if(r.y>=78)continue;
+            if(Math.abs(r.x-300)<61){
+                if(header>=0||!r.text.matches("建造|建造完[成戍咸]?|建造完成[!！]"))return;
+                header=j;
+            }else if(r.score>=.87){
+                if(r.text.equals("解装")&&Math.abs(r.x-548)<48)others|=1;
+                if(r.text.equals("开发")&&Math.abs(r.x-795)<48)others|=2;
+                if(r.text.equals("废弃")&&Math.abs(r.x-1042)<48)others|=4;
+            }
+        }
+        if(!station||others!=7)return;
+        JSONObject tab=new JSONObject().put("text",isolated).put("score",.93).put("box",new JSONArray(new int[]{
+            Math.round(289*w/1920f),Math.round(20*h/1080f),Math.round(120*w/1920f),Math.round(60*h/1080f)}));
+        if(header==-1)rows.put(tab);else rows.put(header,tab);
+    }
+    private void yardDiagnostics(JSONObject p)throws Exception{
+        DailyPage view=new DailyPage(p);
+        if(!view.has("开始建造|开始开发"))return;
+        int tabs=0,stock=0,buttons=0,bad=0,blocked=0,head=0;
+        for(Line raw:view.rows){
+            Line r=yardTab(raw,p.getInt("width"),p.getInt("height"));
+            if(r.y<75&&Math.abs(r.x-300)<70)
+                head=r.text.equals("建造")?1:r.text.contains("建造")?2:r.text.contains("完成")?3:4;
+            if(r.y<75&&r.score>=.86&&r.text.matches("建造|解装|开发|废弃"))tabs++;
+            int n=slot(r);
+            if(n!=-1)android.util.Log.i("LadyLexStatus","yard field="+n+" icon="+iconColumn(r)+
+                " x="+Math.round(r.x)+" y="+Math.round(r.y)+" width="+r.raw.getJSONArray("box").getInt(2)+
+                " digits="+r.text.length()+" confidence="+Math.round(r.score*100));
+            if(n>=0&&r.score>=.86)stock|=1<<n;
+            else if(n!=-1)bad++;
+            if(r.text.startsWith("开始建造")||r.text.startsWith("开始开发"))buttons++;
+            if(stop.matcher(r.text).find()){
+                if(r.text.startsWith("点击开始")){
+                    if(!r.text.matches("点击开始建造|点击开始开发")||r.score<.86||r.x<=1380||r.x>=1550||
+                        rowIndex(r.y,232)<0)blocked|=1;
+                }else blocked|=2;
+            }
+        }
+        android.util.Log.i("LadyLexStatus","yard header="+head+" tabs="+tabs+" counts="+stock+" extra="+bad+
+            " buttons="+buttons+" blocked="+blocked);
+    }
     static void refineYard(Vision v,JSONObject p,Bitmap b)throws Exception{
         JSONArray data=p.getJSONArray("lines");
         Set<String> tabs=new HashSet<>();
@@ -350,11 +429,19 @@ final class Inspection {
             JSONObject raw=data.getJSONObject(i);
             if(raw.getJSONArray("box").getInt(1)>h*.18)continue;
             Line r=new Line(raw,w,h);
+            r=yardTab(r,w,h);
             if(r.y<82&&r.score>.82&&r.text.matches("建造|解装|开发|废弃"))tabs.add(r.text);
             int s=slot(r);
             if(s>=0){
                 if(number[s]!=null)return;
                 number[s]=raw;
+            }
+        }
+        if(tabs.size()==3&&tabs.containsAll(Arrays.asList("解装","开发","废弃"))){
+            confirmYardTab(p,v.strip(b,289,20,409,80,.93));
+            for(int j=0;j<data.length();j++){
+                Line r=new Line(data.getJSONObject(j),w,h);
+                if(r.y<75&&r.score>=.93&&r.text.equals("建造")&&Math.abs(r.x-300)<48)tabs.add("建造");
             }
         }
         if(tabs.size()!=4)return;
@@ -369,12 +456,21 @@ final class Inspection {
             else if(r.text.equals(old.getString("text")))old.put("score",r.score);
             else throw new IllegalStateException("工厂库存局部读数不一致");
             // The full-screen detector may merge an icon and its adjacent
-            // amount. Only suppress a weak hit anchored on the known icon
-            // when the isolated numeric field has been read independently.
+            // amount. Ignore an overlap only with an independent amount and
+            // evidence of the icon itself. A different suffix is ambiguous.
             for(int i=data.length()-1;i>=0;i--){
                 Line weak=new Line(data.getJSONObject(i),w,h);
-                if(slot(weak)==-2&&weak.score<.84&&Math.abs(weak.x-(1258+210*s))<=13&&
-                    weak.y>=108&&weak.y<143)data.remove(i);
+                if(iconColumn(weak)!=s)continue;
+                boolean suffix=weak.text.length()>r.text.length()&&weak.text.endsWith(r.text);
+                boolean noisy=weak.score<.84&&Math.abs(weak.x-(1258+210*s))<=13&&weak.y<143;
+                double edge=weak.x+weak.raw.getJSONArray("box").getInt(2)*1920.0/w;
+                double expected=r.x+r.raw.getJSONArray("box").getInt(2)*1920.0/w;
+                boolean same=r.text.equals(weak.text)&&Math.abs(edge-expected)<=12&&
+                    Math.abs(weak.y-r.y)<=16&&weak.x+30<r.x;
+                boolean colored=stockIcon(b,s);
+                if(same&&colored||suffix&&(noisy||colored))data.remove(i);
+                else android.util.Log.i("LadyLexStatus","yard overlap="+s+" agreed="+r.text.equals(weak.text)+
+                    " edge="+Math.round(edge-expected)+" icon="+colored);
             }
         }
     }
@@ -418,7 +514,11 @@ final class Inspection {
             SystemClock.sleep(420);current=fresh();m=action(name,current);
         }
         JSONObject again;
-        if(m==null||!Arrays.equals(m,action(name,again=fresh())))throw new IllegalStateException("未连续确认同一页面，已暂停检查（"+name+"）");
+        again=m!=null?fresh():current;
+        if(m==null||!Arrays.equals(m,action(name,again))){
+            if(name.matches("develop|buildTab|backFromYard"))yardDiagnostics(again);
+            throw new IllegalStateException("未连续确认同一页面，已暂停检查（"+name+"）");
+        }
         if(record!=null){
             if(!Arrays.equals(quantities(current,record),quantities(again,record)))
                 throw new IllegalStateException("图纸或快建库存前后不同，请重新检查");

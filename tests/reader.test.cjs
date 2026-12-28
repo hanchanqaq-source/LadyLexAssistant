@@ -239,6 +239,11 @@ test('ship and development yards keep blueprints apart and exclude the premium b
     assert.equal(R.read(bad).filter(r=>r.checked).length,0)
   }
   assert.ok(!R.read([ship,gear]).some(r=>r.data===330))
+  const complete=yard('建造',19,['建造完成',1006,350])
+  complete.lines[0].text='建造完成'
+  assert.deepEqual(review(L.create(),complete).port.items,{建造图纸:19,快建:7})
+  complete.lines[0].score=.78
+  assert.equal(R.read(complete).filter(r=>r.kind==='item').length,0)
 })
 test('decisive shelf reads the selected chapter and disks independently from node scores',()=>{
   const labels=[['沉默战士',94,24],['显示',998,65],['奖励',1090,68],['说明',1180,67],
@@ -303,6 +308,10 @@ test('sortie first victory joins only an exact neighbouring objective ending',()
  const tasks=(...end)=>R.read(frame(...parts,...end)).filter(r=>r.kind==='task').map(r=>[r.key,r.data])
  const ok=['一次胜利',523,514]
  assert.deepEqual(tasks(ok),[['d_first',0]])
+ assert.equal(R.read(frame(...parts,ok)).find(r=>r.kind==='task').display,'未完成')
+ parts[3][0]='100%'
+ assert.equal(R.read(frame(...parts,ok)).find(r=>r.kind==='task').display,'已完成')
+ parts[3][0]='0%'
  for(const bad of [[],[ok,ok],[['一次胜利',523,489]],[['一次胜利',650,514]],[['一次胜利',523,514,93,.72]],[['三次胜利',523,514]]])
    assert.deepEqual(tasks(...bad),[])
 })

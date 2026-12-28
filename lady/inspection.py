@@ -38,6 +38,11 @@ def _rows(frame,kind=''):
         if (len(t)>86 or not 0<=r['score']<=1 or
                 min(x,y)<0 or min(a,b)<=0 or x+a>w or y+b>h):
             raise TourPaused('画面变化或出现弹窗，已停止检查')
+        if kind in YARDS and r['score']>=.92 and y*1080/h<=36:
+            tab={'建造完成':300,'开发完成':796}.get(t)
+            if tab and abs(x*1920/w-tab)<=36:
+                t=t[:2]
+                r=dict(r,text=t)
         if STOP.search(t):
             if (kind=='battle' and 15<x*1920/w<105 and 956<y*1080/h<1032
                     and r['score']>=.86 and FOOTER.fullmatch(t)):
@@ -142,6 +147,7 @@ def cleaned(kind,frame):
                   or t=='开始'+YARDS[kind])
         elif kind=='quests':
             keep=(96<y<934 and ((420<x<645 and not t.isdigit() and t!='奖励') or
+                  (735<x<840 and t=='一次胜利') or
                   (1390<x<1822 and (RIGHT.fullmatch(t) or t=='领取奖励')) or
                   (120<x<295 and t=='奖励') or (303<x<1325 and re.search('[0-9]',t))))
         elif kind=='battle':

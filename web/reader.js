@@ -163,7 +163,11 @@ window.PortReader=(function(C,G,L,H){
     }
   }
   function readYard(rows,k,emit){
-    if(!['建造','解装','开发','废弃'].every((name,i)=>rows.some(r=>r.text===name&&r.score>=.84&&r.y<70*k&&Math.abs(r.x/k-200-164*i)<55)))return false;
+    if(!['建造','解装','开发','废弃'].every((name,i)=>rows.filter(r=>{
+      const dx=Math.abs(r.x/k-200-165*i);
+      return r.text===name&&r.score>=.84&&r.y<46*k&&dx<48||
+        (i===0||i===2)&&r.text===name+'完成'&&r.score>=.92&&r.y-r.h/2<=24*k&&r.y<46*k&&dx<=24;
+    }).length===1))return false;
     if(rows.some(r=>/确认|确定|消耗|取消|购买|是否|立即|付费|钻石/.test(r.text)))return true;
     const buttons=rows.filter(r=>/^开始(建造|开发)$/.test(r.text)&&r.x>948*k&&r.y>145*k);
     if(!buttons.length||!buttons.every(r=>r.text===buttons[0].text&&r.score>=.84))return true;
@@ -219,6 +223,7 @@ window.PortReader=(function(C,G,L,H){
       for(const label of labels)yield {label,title,goal,slot,enemy};
     }
   }
+  const progressLabel=(n,max)=>+n===+max?'已完成':+max===1?'未完成':+n?'已做 '+n+' / '+max:'还差 '+max;
   function readQuestCards(rows,k,emit,resourceHunts){
     for(const {label,title,goal,slot,enemy} of questLabels(rows,k)){
       let key=slot;
@@ -276,7 +281,7 @@ window.PortReader=(function(C,G,L,H){
       });
       if(possible.length!==1)continue;
       const count=possible[0];
-      emit(key.startsWith('x_')?'events':'daily','task',key,result(count),displayTitle,count+' / '+max,
+      emit(key.startsWith('x_')?'events':'daily','task',key,result(count),displayTitle,progressLabel(count,max),
         Math.min(...evidence,bar.score,numbers[0].score),'游戏任务完成度 '+pct+'%');
     }
   }
@@ -495,7 +500,7 @@ window.PortReader=(function(C,G,L,H){
           const matches=tasks.filter(t=>simple(t.title)===title&&t.max===+max);
           if(matches.length===1){
             const q=matches[0];
-            emit(q.id.startsWith('x_')?'events':'daily','task',q.id,+p,title,p+' / '+max,score);return true;
+            emit(q.id.startsWith('x_')?'events':'daily','task',q.id,+p,title,progressLabel(p,max),score);return true;
           }
           if((/^(限时|特殊|活动)/.test(period||'')||special)&&!/(舰船|仓库|装备数量|容量|今日|次数|^进度$)/.test(title)&&
             (!end||(Number.isFinite(Date.parse(end))&&new Date(end).toISOString().slice(0,10)===end))){

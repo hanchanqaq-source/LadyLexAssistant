@@ -631,6 +631,29 @@ public final class Check extends Instrumentation {
         if(!Arrays.equals(yard.inventory(inventory),new int[]{52,6,319}))throw new AssertionError("icon read as amount");
         Inspection.refineYard(v,ambiguous,fields);
         if(yard.action("develop",ambiguous)!=null)throw new AssertionError("unexpected fourth number");
+        JSONObject iconOverlap=new JSONObject(inventory.toString());
+        hit(iconOverlap,"152",1260,116);
+        JSONObject different=new JSONObject(iconOverlap.toString());
+        different.getJSONArray("lines").getJSONObject(different.getJSONArray("lines").length()-1).put("text","157");
+        ink.setColor(Color.rgb(50,176,233));form.drawRect(1278,124,1306,155,ink);
+        Inspection.refineYard(v,iconOverlap,fields);
+        if(!Arrays.equals(yard.inventory(iconOverlap),new int[]{52,6,319}))throw new AssertionError("confirmed icon and exact suffix");
+        Inspection.refineYard(v,different,fields);
+        if(yard.action("develop",different)!=null)throw new AssertionError("conflicting inventory suffix");
+        JSONObject broad=new JSONObject(inventory.toString());
+        hit(broad,"52",1258,123);
+        JSONArray broadRows=broad.getJSONArray("lines");
+        broadRows.getJSONObject(broadRows.length()-1).put("box",new JSONArray(new int[]{1258,123,106,39}));
+        JSONObject conflict=new JSONObject(broad.toString());
+        conflict.getJSONArray("lines").getJSONObject(broadRows.length()-1).put("text","53");
+        Inspection.refineYard(v,broad,fields);
+        if(!Arrays.equals(yard.inventory(broad),new int[]{52,6,319}))throw new AssertionError("identical overlapping icon and isolated amount");
+        Inspection.refineYard(v,conflict,fields);
+        if(yard.action("develop",conflict)!=null)throw new AssertionError("same size and conflicting digits");
+        JSONObject overNumber=new JSONObject(inventory.toString());
+        hit(overNumber,"52",1320,127);
+        Inspection.refineYard(v,overNumber,fields);
+        if(yard.action("develop",overNumber)!=null)throw new AssertionError("true duplicate remains ambiguous");
         fields.recycle();
     }
     private void verifyOrder(Vision vision)throws Exception{
@@ -1024,6 +1047,26 @@ public final class Check extends Instrumentation {
             if(i.action(step,yard)[0]!=(build?837:343)||i.action(build?"buildTab":"develop",yard)!=null||
                i.action("startBuild",yard)!=null||i.cleaned(build?"shipStock":"gearStock",yard).getJSONArray("lines").length()!=8)
                 throw new AssertionError("read inventory only");
+            JSONObject badge=new JSONObject(yard.toString());
+            JSONObject tab=badge.getJSONArray("lines").getJSONObject(0);
+            tab.put("text","建造完成").put("box",new JSONArray(new int[]{294,1,210,68}));
+            hit(badge,op+"完成",1504,526);
+            if(i.action(step,badge)==null||i.action("startBuild",badge)!=null||
+               i.cleaned(build?"shipStock":"gearStock",badge).getJSONArray("lines").length()!=8||
+               !tab.getString("text").equals("建造完成"))throw new AssertionError("badge is read only");
+            tab.put("score",.80);
+            if(i.action(step,badge)!=null)throw new AssertionError("weak tab badge");
+            if(build){
+                JSONObject reread=new JSONObject(badge.toString());
+                Inspection.confirmYardTab(reread,"开发");
+                if(i.action(step,reread)!=null)throw new AssertionError("mismatched isolated tab");
+                Inspection.confirmYardTab(reread,"建造");
+                if(i.action(step,reread)==null)throw new AssertionError("isolated tab with completion proof");
+                hit(reread,"取消",500,445);
+                if(i.action(step,reread)!=null)throw new AssertionError("tab cannot hide popup");
+            }
+            tab.put("score",.98).put("text","建造完成并领取");
+            if(i.action(step,badge)!=null)throw new AssertionError("ambiguous tab badge");
             hit(yard,"点击开始"+op,802,460);
             if(i.action(step,yard)!=null)throw new AssertionError("misplaced station prompt");
         }

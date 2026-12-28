@@ -97,6 +97,20 @@ class InspectionTests(unittest.TestCase):
         self.assertEqual(len(pages),5)
         self.assertEqual(len(calls),15)
 
+    def test_yard_done_tag_only_normalizes_in_its_tab(self):
+        for base,step,kind in [(SHIP,'develop','shipStock'),(GEAR,'buildTab','gearStock')]:
+            page=extend(base,('建造完成',1508,525))
+            badge=page['lines'][0]
+            badge.update(text='建造完成',box=[294,1,211,62])
+            self.assertEqual(action(step,page),action(step,base))
+            self.assertEqual(cleaned(kind,page)['lines'][0]['text'],'建造')
+            self.assertEqual(badge['text'],'建造完成')
+            for changes in [dict(score=.65),dict(box=[474,2,230,58]),dict(text='建造完成请点击'),dict(text='开发完成')]:
+                bad=copy.deepcopy(page)
+                bad['lines'][0].update(changes)
+                self.assertIsNone(action(step,bad))
+            self.assertIsNone(action('startBuild',page))
+
     def test_yard_inventory_is_read_only_and_excludes_unrelated_labels(self):
         self.assertEqual(action('develop',SHIP),('tap',837,46))
         self.assertEqual(action('buildTab',GEAR),('tap',343,46))
