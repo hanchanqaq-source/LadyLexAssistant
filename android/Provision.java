@@ -88,6 +88,37 @@ final class Provision {
         }
         return false;
     }
+    // The white cost, divider and blue stock are frequently returned as a
+    // single token. Resolve the balance only from its own blue numeral row.
+    static int blueStock(Vision reader,Bitmap b)throws Exception{
+        int w=b.getWidth(),h=b.getHeight();
+        int x=Math.round(1660*w/1920f),y=Math.round(501*h/1080f);
+        int width=Math.round(1810*w/1920f)-x,height=Math.round(556*h/1080f)-y;
+        if(width<72||height<28)return -1;
+        int[] rgb=new int[width*height];
+        b.getPixels(rgb,0,width,x,y,width,height);
+        int first=width,last=-1,top=height,bottom=-1;
+        for(int i=0;i<rgb.length;i++){
+            int c=rgb[i],r=(c>>16)&255,g=(c>>8)&255,a=c&255;
+            boolean ink=a>146&&g>80&&a>=g+30&&g>=r+46&&a>=r+78;
+            if(ink){
+                first=Math.min(first,i%width);last=Math.max(last,i%width);
+                top=Math.min(top,i/width);bottom=Math.max(bottom,i/width);
+            }
+            rgb[i]=ink?0xffffffff:0xff141414;
+        }
+        if(first<.05*width||first>.18*width||top<.11*height||bottom>.89*height||
+           bottom-top<.27*height||bottom-top>.64*height)return -1;
+        Bitmap isolated=Bitmap.createBitmap(rgb,width,height,Bitmap.Config.ARGB_8888);
+        try{
+            JSONObject result=reader.digits(isolated,0,0,1920,1080,false);
+            if(result==null||result.optDouble("score",0)<.93)return -1;
+            String label=result.optString("text");
+            if(!label.matches("[1-9][0-9]{3,5}"))return -1;
+            double pitch=(last-first+1)*1920.0/w/label.length();
+            return pitch>=15&&pitch<=20?Integer.parseInt(label):-1;
+        }finally{isolated.recycle();}
+    }
     private enum Air { ACCEPT, OVER, UNKNOWN }
     static final class AirLimit extends IllegalStateException {
         AirLimit(boolean extra){super(extra?"舰载机补给超过本次 1% 上限，未提交":"舰载机补给超过默认 0.5% 上限，未提交");}
@@ -126,10 +157,10 @@ final class Provision {
         }
         if(reader!=null){
             if(quotes==0&&priceProof(reader,frame,price))quotes=1;
-            if(balance<0){
-                String stock=reader.strip(frame,1663,506,1808,545,.92);
-                if(stock!=null&&stock.matches("[1-9][0-9]{3,6}"))balance=Integer.parseInt(stock);
-            }
+            int blue=blueStock(reader,frame);
+            if(blue>=0&&balance>=0&&blue!=balance)return airSkip("conflicting balance");
+            if(blue>=0)balance=blue;
+            if(balance<0)log("blue aircraft balance not verified");
         }
         int minimum=price*(extraAir?100:200);
         if(quotes!=1||balance<0)return airSkip("quote="+quotes+" stockKnown="+(balance>=0));

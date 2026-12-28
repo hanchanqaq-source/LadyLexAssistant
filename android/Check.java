@@ -397,6 +397,23 @@ public final class Check extends Instrumentation {
                     throw new AssertionError("wrong display crop: "+label);
             }
         }finally{tileMap.recycle();}
+        Bitmap amounts=Bitmap.createBitmap(1920,1080,Bitmap.Config.ARGB_8888);
+        try{
+            Canvas surface=new Canvas(amounts);
+            Paint digits=new Paint(Paint.ANTI_ALIAS_FLAG);
+            digits.setTextSize(32);digits.setTypeface(Typeface.DEFAULT_BOLD);
+            for(String s:new String[]{"58432","58.4K","00788","8264","123456"}){
+                surface.drawColor(Color.rgb(22,38,65));
+                digits.setColor(Color.WHITE);
+                surface.drawText("360 /",1570,540,digits);
+                surface.drawText(s,1676,540,digits);
+                if(Provision.blueStock(mapReader,amounts)!=-1)throw new AssertionError("white cost treated as balance");
+                digits.setColor(Color.rgb(32,148,222));
+                surface.drawText(s,1676,540,digits);
+                int expected=s.matches("[1-9][0-9]{3,5}")?Integer.parseInt(s):-1;
+                if(Provision.blueStock(mapReader,amounts)!=expected)throw new AssertionError("blue stock "+s);
+            }
+        }finally{amounts.recycle();}
         JSONObject hiddenCaption=new JSONObject(lock.toString());
         hit(hiddenCaption,"隐藏",1689,915);
         if(Chart.canReadDisplay(new DailyPage(hiddenCaption)))throw new AssertionError("conflicting map control");
