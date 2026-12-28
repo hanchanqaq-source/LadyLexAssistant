@@ -93,7 +93,7 @@ final class SeaBattle {
         antisub=state.matches("scout|detour")&&memory.getBoolean("antisub",false);
         attempts=memory.getInt("attempts",0);
         previousEnemy=memory.getString("previousEnemy","");
-        if(attempts<0||attempts>3||attempts>0&&!detourRoute(plan.code)||
+        if(attempts<0||attempts>detourLimit(plan.code)||
            state.equals("detour")&&(attempts==0||!previousEnemy.matches("[A-Z_]{6}")))
             throw new IllegalStateException("迂回记录不完整，未重新操作");
         if(!plan.code.equals(memory.getString("code",""))||plan.fleet!=memory.getInt("fleet",0)||
@@ -138,7 +138,7 @@ final class SeaBattle {
           !p.has("大破|中破|损管|支付|夜战|严重|受损|危险|重伤|战斗结果|出征准备|演习|是否|使用道具|船坞已满|仓库已满");
     }
     private static final List<String> KINDS=Arrays.asList("驱逐","轻巡","战巡","重巡","战列","航母","轻母","潜艇","炮潜","补给","雷巡","航战","航巡","装母","重炮");
-    private static boolean detourRoute(String code){return "2-5".equals(code);}
+    static int detourLimit(String code){return "2-5".equals(code)?3:"2-6".equals(code)?1:0;}
     private static String enemyTypes(DailyPage p){
         char[] types="______".toCharArray();
         for(Inspection.Line r:p.rows){
@@ -186,7 +186,7 @@ final class SeaBattle {
         return false;
     }
     static boolean moved25(String code,int battles,int turns,String prior,String now,char node){
-        if(!detourRoute(code)||battles!=2||prior==null||now==null||now.replace("_","").length()<5)return false;
+        if(!"2-5".equals(code)||battles!=2||prior==null||now==null||now.replace("_","").length()<5)return false;
         // Types are the indices in KINDS. The first two fights precede D.
         if(turns==1&&node=='H')return contactFits(prior,"EEEBBA","EECDBA","EEDBBA")&&
             contactFits(now,"EECBBA","ECGBAA","EEGDBA");
@@ -195,7 +195,7 @@ final class SeaBattle {
         return false;
     }
     static DailyPage.Candidate detour(DailyPage p,String code,int battles,int turns){
-        if(!detourRoute(code)||battles<0||battles>=5||turns<0||turns>=3||depleted(battles,turns+1)||
+        if(battles<0||battles>=5||turns<0||turns>=detourLimit(code)||depleted(battles,turns+1)||
            !encounter(p,code)||p.has("次数不足|失败|无法迂回|不可迂回|放弃|消耗品|触发|重试"))return null;
         Inspection.Line label=null;
         for(Inspection.Line r:p.rows)if(r.text.matches(".*战术[迂迁]回.*")){
@@ -206,6 +206,7 @@ final class SeaBattle {
         if(label==null)return null;
         String key=enemyTypes(p);
         if(key.isEmpty())return null;
+        if("2-6".equals(code)&&(battles==0||battles>3||!contactFits(key,"CEDDBA","CEBBAA","CEGGGA")))return null;
         return new DailyPage.Candidate(key,(int)Math.round(label.x)+53,(int)Math.round(label.y)+21);
     }
     // The diagonally printed stars include grey outlines. They identify the page, never rarity.
@@ -330,7 +331,7 @@ final class SeaBattle {
             Bitmap b=device.frame();
             try{
                 p=new DailyPage(inspector.readFrame(b));
-                if(state.equals("detour")&&detourRoute(plan.code)&&encounter(p,plan.code))node=node25(b);
+                if(state.equals("detour")&&"2-5".equals(plan.code)&&encounter(p,plan.code))node=node25(b);
                 dry=forced(p,b,uncertain==1);
                 result=Arena.outcome(p);
                 if(p.has("战斗结果")&&danger(p)){returnOnly=true;reason=1;}
@@ -386,8 +387,8 @@ final class SeaBattle {
                     if(++uncertain>7)throw new IllegalStateException("迂回后未确认新敌情，未重复点击");
                     last="";waitFor(760);continue;
                 }
-                if(scout&&detourRoute(plan.code)&&p.has("战术[迁迂]回")&&turn==null&&
-                   attempts<3&&!depleted(count,attempts+1)){
+                if(scout&&p.has("战术[迁迂]回")&&turn==null&&
+                   attempts<detourLimit(plan.code)&&!depleted(count,attempts+1)){
                     if(++uncertain>5)throw new IllegalStateException("战术迂回按钮未确认，未开始战斗");
                     last="";waitFor(540);continue;
                 }

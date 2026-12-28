@@ -271,6 +271,22 @@ public final class Check extends Instrumentation {
         if(SeaBattle.changedEnemy("ABC__A","A_C_CA")||SeaBattle.changedEnemy("ABC__A","ABC__A")||
            !SeaBattle.changedEnemy("ABC__A","BBC__A")||SeaBattle.depleted(4,1)||!SeaBattle.depleted(4,2))
             throw new AssertionError("detour requires different positive evidence");
+        JSONObject north=new JSONObject(evade.toString());
+        JSONArray northRows=north.getJSONArray("lines");
+        northRows.getJSONObject(1).put("text","2-6|深海前哨北方地区");
+        if(SeaBattle.detour(new DailyPage(north),"2-6",1,0)!=null)
+            throw new AssertionError("wrong northern enemy");
+        for(String[] group:new String[][]{
+                {"战巡","战列","重巡","重巡","轻巡","驱逐"},
+                {"战巡","战列","轻巡","轻巡","驱逐","驱逐"},
+                {"战巡","战列","轻母","轻母","轻母","驱逐"}}){
+            for(int i=0;i<6;i++)northRows.getJSONObject(i+4).put("text",group[i]);
+            DailyPage page26=new DailyPage(north);
+            if(SeaBattle.detour(page26,"2-6",1,0)==null||SeaBattle.detour(page26,"2-6",1,1)!=null||
+               SeaBattle.detour(page26,"2-6",0,0)!=null||SeaBattle.detour(page26,"2-6",4,0)!=null||
+               SeaBattle.detour(page26,"2-5",2,0)!=null||SeaBattle.detour(page26,"7-4",1,0)!=null)
+                throw new AssertionError("2-6 detour requires matching contact, route and remaining attempt");
+        }
         // Two early fights on the central route precede the D/H/K turns.
         // An unreadable fourth ship cannot by itself prove a new contact.
         if(!SeaBattle.moved25("2-5",2,1,"EEC_BA","EECBBA",'H')||
@@ -936,6 +952,8 @@ public final class Check extends Instrumentation {
             Daily.suitable(Arrays.asList("战列","航母"),true)||
             Daily.suitable(Collections.nCopies(6,"潜艇"),true)||!Daily.suitable(Collections.nCopies(6,"潜艇"),false)||
             Daily.suitable(Collections.nCopies(6,"空位"),false))throw new AssertionError("opponent filter");
+        if(!"CC(AC)".equals(Arena.classShape("战列（E国）"))||
+            !"CC(d??)".equals(Arena.classShape("潜艇(9.-)")))throw new AssertionError("class diagnostics hide text");
         JSONObject enemy=new JSONObject("{width:1920,height:1080,lines:[]}");
         hit(enemy,"演习",550,21);hit(enemy,"对手舰队详情",142,242);
         hit(enemy,"驻防舰队",556,768);hit(enemy,"刷新",1316,768);hit(enemy,"挑战",1582,768);

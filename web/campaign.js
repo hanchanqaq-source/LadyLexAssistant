@@ -3,6 +3,12 @@
   const {L,G,C,S,V,$,android,win,esc,ic,btn,act,tag,badge,note,empty,title,panel,fmt,duration,bar,link,select,field,num,val,fromNum,nullNum,check,segment,on,action,toast,close,modal,go,navButton,draw,refresh}=UI;
   const frontLabel=p=>p.code?p.code+' '+L.mapBy(p.code).name+(p.percent===null?'':' · '+p.percent+'%'):p.source;
   const ongoing=()=>UI.connected()&&android.pendingSea?.()||'';
+  const showNext=code=>{
+    const next=T.afterClear(S,code);
+    if(!next)return;
+    V.code=next;V.mapChapter=+next.split('-')[0];V.query='';
+  };
+  if(UI.linked&&!V.readonly)showNext();
   window.onLadySea=pages=>{
     if(!UI.linked||V.readonly||!Array.isArray(pages)||pages.length!==1)return;
     const page=pages[0];
@@ -10,6 +16,7 @@
     if(!S.cleared.includes(page.code))S.cleared.push(page.code);
     for(const [code,need] of Object.entries(S.port.mapLocks))if(need===page.code||code===page.code)delete S.port.mapLocks[code];
     R.touch(S.port,'maps',Date.now(),'map|'+page.code);
+    if(V.page==='maps'&&V.tab==='atlas')showNext(page.code);
     refresh();
   };
   const seaBanner=()=>(ongoing()?`<div class="campaign-head"><span class="fill"><b>${esc(ongoing())} · 未完战斗</b><small>先核对此次进度，防止重复出击。</small></span>${act('resumeSea','核对未完战斗','Ship','btn primary')}</div>`:'');
@@ -41,7 +48,7 @@
     const last=T.recent(S);
     const result=UI.linked&&!ongoing()?(last.trip?'<small>上次出击 · '+esc(last.trip)+'</small>':'')+
       (last.bath?'<small>'+esc(last.bath)+'</small>':''):'';
-    return seaBanner()+`<div class="campaign-head"><span class="fill"><b>${p.code?(p.source==='当前海域'?'上次停留 · ':'下一海域 · ')+esc(frontLabel(p)):'我的推图进度'}</b><small>已通关 ${p.done} / ${p.all} · 已压制 ${S.port.suppressed.length}${first?' · 最早未通关 '+esc(first):''}</small>${result}</span><div class="row gap wraprow">${UI.connected()&&!ongoing()?act('seaRest','回港修理','Wrench','btn secondary'):''}${act('mapProgress','海域总览','Map','btn secondary')}${p.code?act('resumeMap','接着推图','ChevronRight','btn primary'):act('profile','识别进度','ScanLine','btn primary')}</div></div>`;
+    return seaBanner()+`<div class="campaign-head"><span class="fill"><b>${p.code?(p.source==='当前海域'?'主线记录 · ':'下一海域 · ')+esc(frontLabel(p)):'我的推图进度'}</b><small>已通关 ${p.done} / ${p.all} · 已压制 ${S.port.suppressed.length}${first?' · 最早未通关 '+esc(first):''}</small>${result}</span><div class="row gap wraprow">${UI.connected()&&!ongoing()?act('seaRest','回港修理','Wrench','btn secondary'):''}${act('mapProgress','海域总览','Map','btn secondary')}${p.code?act('resumeMap','接着推图','ChevronRight','btn primary'):act('profile','识别进度','ScanLine','btn primary')}</div></div>`;
   };
   function overview(){
     const p=T.front(S);
@@ -73,7 +80,7 @@
     const list=C.maps.filter(k=>!S.cleared.includes(k.code)).map(m=>[m.code,m.code+' '+m.name]);
     const teams=m&&!blocked&&UI.linked?T.crews(S,first):[];
     const candidate=teams.find(c=>c.ready);
-    const swap=m&&UI.connected()&&!candidate&&!ongoing()&&T.assemble(S,first);
+    const swap=m&&!blocked&&UI.connected()&&!ongoing()&&T.assemble(S,first);
     const selected=candidate?.team||swap?.fleet||S.config.map.fleet;
     const body=segment('route-mode',{main:'从当前继续',gaps:'从头补漏',single:'只推一关'},mode)+
       (mode==='single'?field('选一关',select('route-id',list,V.routePick,'单选海域')):'')+
@@ -90,6 +97,7 @@
       (first==='2-5'&&UI.connected()&&!blocked&&!ongoing()&&T.lead(S,first)?
         act('leadSwap','战巡接替旗舰','Ship','btn secondary')+note('让空闲战巡替换重巡旗舰。只换 1 号位，保留两艘以上航母。'):'')+
       (swap?note('第三队可换入 '+swap.roster.filter((v,j)=>v.name!==swap.before[j].name).length+' 艘。不会抽调其他三队。请先查看更换清单。','Ship'):'')+
+      (swap&&candidate?act('seeChanges','调整第三队','Ship','btn secondary')+note('也可以保留原队。换舰方案会优先补齐双战列和反潜驱逐。'):'')+
       (draft?`<h3>首通推荐 · ${preview.length} 艘</h3>
         <div class="yard-order">${preview.map(s=>tag(s.name+' Lv.'+s.level,'blue')).join('')||'请先识别舰船并确认锁定主力。'}</div>
         ${draft.warnings.length?note(draft.warnings.join('。'),'Info','warm'):''}`:'')+
@@ -123,7 +131,7 @@
     const pick=choices.length>1?field('出征队伍',select('course-team',choices.map(v=>[v.team,v.team+' 队']),c.team,'出征队伍')):'';
     modal('出击前检查',pick+`<h3>${esc(code+' '+L.mapBy(code).name)} · 第 ${c.team} 队</h3>
       <div class="yard-order">${c.roster.map(v=>tag(v.name+' Lv.'+v.level,'blue')).join('')}</div>
-      <p>上次核对 ${c.expected} 格装备，${c.seen} 格确认名称${c.matched?'，'+c.matched+' 格组合匹配':''}${c.expected>c.seen+c.matched?'，'+(c.expected-c.seen-c.matched)+' 格待核对':''}。只检查会核对舰名、耐久、装备格和油弹，不开战。检查并出击会核实实装，按需用普通资源补给，限本关一次。不换装、不用快修。${code==='2-5'?'本关遇到可迂回点时优先迂回，最多 3 次。无论成功与否，每次消耗全队 10% 燃料。':''}</p>`+
+      <p>上次核对 ${c.expected} 格装备，${c.seen} 格确认名称${c.matched?'，'+c.matched+' 格组合匹配':''}${c.expected>c.seen+c.matched?'，'+(c.expected-c.seen-c.matched)+' 格待核对':''}。只检查会核对舰名、耐久、装备格和油弹，不开战。检查并出击会核实实装，按需用普通资源补给，限本关一次。不换装、不用快修。${code==='2-5'?'本关遇到可迂回点时优先迂回，最多 3 次。无论成功与否，每次消耗全队 10% 燃料。':code==='2-6'?'本关仅在核对 G 点敌方舰种和迂回按钮后尝试 1 次迂回，计入全队 10% 燃料。':''}</p>`+
       check('id="course-mirror"',false,'黑屏时用系统临时共享。离开游戏即停。','consent'),
       act('backSheet','返回','','btn secondary')+btn('data-verify-course="'+c.team+'"','只检查','ScanLine','btn secondary')+
       btn('data-verify-course="'+c.team+'" data-start-course="yes"','检查并出击','Ship','btn primary'));

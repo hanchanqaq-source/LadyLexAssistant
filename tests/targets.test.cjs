@@ -21,6 +21,23 @@ test('last trip and estimated bath finish are local hints only, with rollover an
   s.runs=[trip+'<b>',bath.replace('25分钟','99999分钟'),bath.replace('12-27','12-29')]
   assert.deepEqual(T.recent(s,now),{trip:'',bath:''})
 })
+test('a fresh clearance opens the next gap in the atlas without changing the pinned main route or farming map',()=>{
+  const s=L.create()
+  s.port.currentMap='7-4'
+  s.runs=['2026-12-27 16:50:00 · 2-5已核实通关，回到母港 · 战斗 4 场 · 尝试迂回 3 次']
+  assert.equal(T.afterClear(s,'',t),'')
+  s.cleared=C.maps.filter(m=>m.code!=='2-6'&&C.maps.indexOf(m)<C.maps.findIndex(v=>v.code==='7-4')).map(m=>m.code)
+  const before=JSON.stringify(s)
+  assert.equal(T.afterClear(s,'',t),'2-6')
+  assert.equal(T.afterClear(s,'2-5',t),'2-6')
+  assert.equal(T.afterClear(s,'2-6',t),'')
+  assert.equal(T.afterClear(s,'',t+86400000),'')
+  assert.equal(JSON.stringify(s),before)
+  s.cleared.push('2-6')
+  assert.equal(T.afterClear(s,'2-6',t),'7-4')
+  s.cleared=C.maps.map(m=>m.code)
+  assert.equal(T.afterClear(s,'2-6',t),'2-6')
+})
 test('sortie selects equipped locked members, keeps unknown readings separate and rejects stale or blocked teams',()=>{
   const s={port:H.create(),cleared:[],fleets:Array.from({length:4},()=>Array.from({length:6},()=>({ship:''})))}
   for(let j=0;j<6;j++){

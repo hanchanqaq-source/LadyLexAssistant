@@ -44,6 +44,12 @@ window.Sortie=(function(C,G,L,H){
     }
     return info;
   }
+  // A verified sortie may steer the atlas, never the pinned front or farming settings.
+  function afterClear(s,code='',now=Date.now()){
+    if(!code)code=/^(\d{1,2}-\d) · 已通关 · /.exec(recent(s,now).trip)?.[1];
+    if(!order.includes(code)||!s.cleared.includes(code))return '';
+    return order.slice(order.indexOf(code)+1).find(k=>!s.cleared.includes(k))||route(s,'gaps').first||code;
+  }
   function route(s,mode,selection){
     const cleared=new Set(s.cleared),start=front(s).code;
     if(!['main','gaps','single'].includes(mode))throw Error('请选择推图方式');
@@ -242,5 +248,5 @@ window.Sortie=(function(C,G,L,H){
     if(s.port.sessionMinutes!==45)plan.sessionMinutes=s.port.sessionMinutes;
     return plan;
   }
-  return {eligible,front,recent,route,crews,assemble,surface,lead,cover,reliefs,repairChoice,rank,today,readiness,windowEnd,rotation};
+  return {eligible,front,recent,afterClear,route,crews,assemble,surface,lead,cover,reliefs,repairChoice,rank,today,readiness,windowEnd,rotation};
 })(window.CATALOG,window.GUIDE,window.Lex,window.Harbor);

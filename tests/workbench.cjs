@@ -266,11 +266,15 @@ const executablePath=process.env.LEX_BROWSER||['C:/Program Files (x86)/Microsoft
     UI.close()
     UI.S.port.mapLocks={'2-6':'2-5','7-5':'7-4'}
     UI.S.port.currentMap='7-4'
+    UI.V.page='maps'
+    UI.V.tab='atlas'
+    UI.V.code='2-5'
     window.onLadySea([{kind:'sea',code:'2-5',cleared:false}])
     window.onLadySea([{kind:'sea',code:'2-5',cleared:1}])
     window.onLadySea([{kind:'sea',code:'3-5',cleared:true}])
     if(UI.S.cleared.length!==0)throw Error('unconfirmed clearance')
     for(let i=0;i<2;i++)window.onLadySea([{kind:'sea',code:'2-5',cleared:true}])
+    if(UI.V.code!=='2-6'||UI.S.config.map.code==='2-6')throw Error('atlas did not advance independently')
     if(UI.S.cleared.join(',')!=='2-5'||UI.S.port.mapLocks['2-6']||UI.S.port.mapLocks['7-5']!=='7-4'||
        UI.S.port.currentMap!=='7-4')throw Error('clearance update disturbed other routes')
   })

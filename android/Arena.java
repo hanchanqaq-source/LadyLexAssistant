@@ -63,6 +63,28 @@ final class Arena {
         }
         return out.toString();
     }
+    // Only diagnose the class strip on a verified practice detail page. No
+    // player name or arbitrary OCR data should leave this check.
+    static String classShape(String raw){
+        String t=java.text.Normalizer.normalize(raw,java.text.Normalizer.Form.NFKC);
+        return t.replaceAll("[A-Za-z]","A").replaceAll("[一-龥]","C").replaceAll("[0-9]","d")
+            .replaceAll("[^CAd()]","?");
+    }
+    private static void diagnose(DailyPage p)throws Exception{
+        if(!Daily.details(p)||!p.at("对手舰队详情",142,242)||!p.at("刷新",1316,768))return;
+        String stamp=evidence(p);
+        for(int i=0;i<6;i++){
+            if("-!?".indexOf(stamp.charAt(i))<0)continue;
+            for(Inspection.Line r:p.rows)if(Math.abs(r.x-550-i*205)<=48&&r.y>=584&&r.y<=655){
+                String prefix=r.text.length()<2?"":r.text.substring(0,2);
+                String family=r.text.contains("潜")?"sub":
+                    Daily.suitable(Collections.nCopies(6,prefix),true)?"surface":"unknown";
+                android.util.Log.i("LadyLexStatus","arena class="+(i+1)+" x="+Math.round(r.x)+" y="+Math.round(r.y)+
+                    " w="+Math.round(r.raw.getJSONArray("box").getInt(2)*1920.0/p.page.getInt("width"))+
+                    " confidence="+Math.round(r.score*100)+" family="+family+" shape="+classShape(r.text));
+            }
+        }
+    }
     private final Map<String,Integer> skipped=new LinkedHashMap<>();
     private String skippedReport(){
         if(skipped.isEmpty())return "";
@@ -206,6 +228,7 @@ final class Arena {
             String reason=skip(first,second,rules.skipSubs);
             if(!reason.isEmpty()){
                 skipped.merge(reason,1,Integer::sum);
+                if(reason.equals("舰种不清"))diagnose(first);
                 android.util.Log.i("LadyLexStatus","arena skip row="+number+" status="+evidence(first)+"/"+evidence(second));
                 device.stage("跳过 "+number+" "+reason);dismiss();
                 if(last)break;
