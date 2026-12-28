@@ -8,14 +8,16 @@ import org.json.JSONObject;
 
 /** Limits and evidence for a single run. Neither a saved checkbox nor a missing card proves it is due. */
 final class DailyRules {
-    final int count,reserve,fleet;
+    final int count,reserve,fleet,supplyFleet;
     final boolean supply,repair,expedition,claim,exercise,skipSubs;
     final String target,formation,resume;
     DailyRules(JSONObject plan){
-        if(plan==null||plan.length()!=(plan.has("resume")?12:11))throw new IllegalArgumentException("本轮选项无效");
+        if(plan==null||plan.length()!=(plan.has("resume")||plan.has("supplyFleet")?12:11))throw new IllegalArgumentException("本轮选项无效");
         resume=plan.optString("resume","");
         count=integer(plan,"count",0,1);reserve=integer(plan,"reserve",1,9999999);
         supply=flag(plan,"supply");repair=flag(plan,"repair");
+        if(plan.has("supplyFleet")&&(!supply||plan.has("resume")))throw new IllegalArgumentException("未确认日常补给");
+        supplyFleet=plan.has("supplyFleet")?integer(plan,"supplyFleet",1,4):3;
         expedition=flag(plan,"expedition");claim=flag(plan,"claim");
         exercise=flag(plan,"exercise");skipSubs=flag(plan,"skipSubs");
         fleet=integer(plan,"fleet",1,4);

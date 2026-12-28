@@ -196,6 +196,7 @@ final class Provision {
             if(Vision.activeFleet(b)!=plan.fleet||!Arrays.equals(before,cost(last,plan,vision,b)))throw new IllegalStateException("补给报价变化，未补给");
         }finally{b.recycle();}
         int x=Math.round(1635*last.page.getInt("width")/1920f),y=Math.round(732*last.page.getInt("height")/1080f);
+        if(!plan.validSupplyDay())throw new IllegalStateException("任务已换日，未提交补给");
         if(!d.live()||!d.move(x,y,x,y,0)||!RunSafety.waitFor(d::live,2530))throw new IllegalStateException("补给中断，未重复提交");
         DailyPage result=new DailyPage(nav.sync());
         if(shown(result))nav.step("leaveSupply");

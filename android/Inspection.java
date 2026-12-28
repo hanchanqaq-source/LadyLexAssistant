@@ -249,7 +249,7 @@ final class Inspection {
             JSONObject p;
             android.graphics.Point bath;
             try{
-                p=v.startup(b);refineYard(v,p,b);Bath.refine(v,p,b);bath=Bath.recover(p,b);
+                p=v.startup(b);FleetFilter.refine(v,b,p);refineYard(v,p,b);Bath.refine(v,p,b);bath=Bath.recover(p,b);
                 if(bath==null)bath=Arena.closeButton(new DailyPage(p),b);
                 if((frames==1||frames==5)&&bath==null)Bath.diagnostics(p,b);
             }finally{b.recycle();}
@@ -280,6 +280,7 @@ final class Inspection {
                 Outfit.diagnostics(p);
                 DailyPage view=new DailyPage(p);
                 if(view.has("选择舰船|快速编队|排列顺序")){
+                    if(view.has("确定|取消|大型|护卫"))FleetFilter.diagnostics(view);
                     android.util.Log.i("LadyLexStatus","formation return header="+view.has("^选择舰船")+
                         " menu="+view.at("排列顺序",1678,526)+"/"+view.at("快速编队",1670,311)+"/"+view.at("类型",1712,669)+
                         " detail="+view.has("^详情关$")+" all="+view.has("^全部舰船$")+" display="+view.has("^显示切换$")+

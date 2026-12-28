@@ -12,6 +12,8 @@ final class Passage {
     final String code;
     final int fleet;
     final JSONArray roster;
+    private long supplyDay=-1;
+    private boolean replenished;
     private Vision vision;
     private Vision.Device device;
     private Inspection inspector;
@@ -33,6 +35,44 @@ final class Passage {
             for(int j=0;j<gear.length();j++)if(!(gear.get(j) instanceof String)||gear.getString(j).isEmpty()||
                 gear.getString(j).length()>80)throw new IllegalArgumentException("装备记录不完整");
         }
+    }
+    // The daily job only visits the preparation screen. No request from the
+    // WebView can choose a map, supply names or arm a sortie through this path.
+    private Passage(int number,JSONArray ships,long day){
+        code="1-1";fleet=number;roster=ships;supplyDay=day;
+    }
+    static boolean dailyReady(JSONObject team,int number){
+        if(number<1||number>4||team==null||team.optInt("team")!=number)return false;
+        JSONArray ships=team.optJSONArray("ships");
+        if(ships==null||ships.length()!=6)return false;
+        Set<String> names=new HashSet<>();
+        for(int i=0;i<6;i++){
+            JSONObject m=ships.optJSONObject(i);
+            if(m==null||m.optInt("position",-1)!=i||!(m.opt("level") instanceof Integer)||
+               m.optInt("level")<1||m.optInt("level")>120||
+               !m.optString("name").matches("[\\p{L}0-9（）().· /-]{1,35}")||!names.add(normalize(m.optString("name")))||
+               !Daily.suitable(Collections.nCopies(6,m.optString("type")),false)||
+               !m.optString("hp").replace('／','/').matches("([1-9][0-9]{0,2})/\\1"))return false;
+        }
+        return !names.contains("");
+    }
+    boolean validSupplyDay(){return supplyDay<0||supplyDay==Main.dailyDate();}
+    static String refuelDaily(int number,long day,Vision v,Vision.Device d,Inspection nav)throws Exception{
+        nav.enterLineup(v,d);
+        JSONObject team=new FleetRead(v,d).supplyTeam(number);
+        nav.atHome();
+        String label="第"+number+"队";
+        if(!dailyReady(team,number))return label+"人员或满耐久未核实，跳过补给";
+        Passage job=new Passage(number,team.getJSONArray("ships"),day);
+        job.vision=v;job.device=d;job.inspector=nav;
+        if(!job.validSupplyDay())return "任务已换日，未补给";
+        Chart chart=job.find();
+        if(!chart.open())throw new IllegalStateException("未确认补给入口");
+        d.stage("只检查补给");
+        job.tap(chart.page,1089,481,2100);
+        try{job.prepare(true);}finally{d.liftPanel(false);}
+        nav.sync();nav.step("returnPrep");job.chart();nav.step("returnChart");nav.atHome();
+        return label+(job.replenished?"已补给，油弹已满":"油弹已满，跳过补给");
     }
     private void tap(DailyPage p,int x,int y,int ms){
         int u=Math.round(x*p.page.optInt("width")/1920f),v=Math.round(y*p.page.optInt("height")/1080f);
@@ -129,7 +169,7 @@ final class Passage {
         return "";
     }
     private DailyPage prepare(boolean supply)throws Exception{
-        device.stage("核对出征队");
+        device.stage(supplyDay>=0?"核对补给队":"核对出征队");
         device.liftPanel(true);
         if(!RunSafety.waitFor(device::live,550))throw new IllegalStateException("检查已打断");
         int previous=0;
@@ -158,6 +198,7 @@ final class Passage {
                 device.stage("常规补给");
                 used=true;tap(p,578,846,1700);
                 Provision.replenish(this,vision,device,inspector);
+                replenished=true;
                 continue;
             }
             if(n==1)tap(p,213+(fleet-1)*235,171,1500);
@@ -193,6 +234,7 @@ final class Passage {
         return code+(result.cleared?"已核实通关，回到母港":"已结束，尚未通关")+trip.tripLog();
     }
     String run(Context ctx,Vision v,Vision.Device d,Inspection inspection,JSONArray pages,String kind)throws Exception{
+        if(supplyDay>=0)throw new IllegalStateException("日常补给不可出征");
         vision=v;device=d;inspector=inspection;
         inspector.bind(v,d);
         SharedPreferences memory=ctx.getSharedPreferences("sea-in-progress",0);

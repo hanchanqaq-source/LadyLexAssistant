@@ -16,6 +16,9 @@ final class RunSafety {
     static final class Ended extends IllegalStateException {
         Ended(String message){super(message);}
     }
+    static String result(String message,int pages){
+        return pages>0?message+" · "+pages+" 页待核对":message;
+    }
     static boolean stalled(long now,long start,long limit){return now-start>=limit;}
     static int await(IntSupplier status,BooleanSupplier active,long limit,String name){
         long start=SystemClock.elapsedRealtime();

@@ -299,8 +299,23 @@ internal sealed class LadyWindow : Form {
         var core=view.CoreWebView2;
         if(core.Settings.AreBrowserAcceleratorKeysEnabled)
             throw new Exception("浏览器刷新快捷键可能断开任务控制");
-        string ok=await core.ExecuteScriptAsync("!!(document.querySelector('[data-edit=battle]')&&window.UI.win&&window.Lex.plan(UI.S).items.length>0&&document.body.innerText.includes('开始任务'))");
-        if(ok!="true"||!result.Contains("3-4"))throw new Exception("界面或离线任务预览未通过 "+result);
+        // Post("idle") and ExecuteScriptAsync can reach the renderer in either
+        // order. Wait for the real task controls, keeping the test bounded.
+        string ok=null;
+        for(int n=0;n<25;n++){
+            if(dead||view==null||recovering||view.CoreWebView2!=core)return;
+            ok=await core.ExecuteScriptAsync(@"(function(){
+              if(!window.UI || !UI.win)return 'bridge';
+              if(!document.querySelector('[data-edit=battle]'))return 'battle';
+              try{if(!window.Lex||!Lex.plan(UI.S).items.length)return 'plan';}catch(e){return 'plan';}
+              if(UI.V.busy||!document.querySelector('#dock [data-action=review]')||
+                 !document.body.innerText.includes('开始任务'))return 'pending';
+              return true;
+            })()");
+            if(ok=="true")break;
+            await Task.Delay(100);
+        }
+        if(ok!="true"||!result.Contains("3-4"))throw new Exception("界面或离线任务预览未通过 "+ok+" "+result);
         await Task.Delay(350);
         using(var png=File.Create(Path.Combine(Program.Root,".cache","desktop.png")))
             await core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,png);

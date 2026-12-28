@@ -39,9 +39,13 @@
         ${item('Exercise','exercise','演习 · '+fleet.fleet+' 队 · '+fleet.formation)}
         ${check('id="roundSkipSubs"',S.port.skipSubs,'跳过含潜艇的对手')}
         ${item('Claim','claim','领任务奖励，不领邮件')}
-        ${item('Supply','','快速补给，仅用油弹')}
+        ${item('Supply','','快速补给 · 选择舰队')}
         ${item('Build','',building,!!recipe)}
         ${act('drawBook','每日补图鉴','Ship','link')}
+      </div>
+      <div hidden id="round-topup">
+        ${field('补给队伍',select('supply-team',[1,2,3,4].map(i=>[i,'第 '+i+' 队']),3,'补给队伍'))}
+        <p class="muted">只在确认补给任务还没做完时检查本队一次。通过 1-1 准备页按实际缺口补油、弹和铝，不会出征。单次最多用油 600、弹 750、铝 600。</p>
       </div>
       <p class="muted">${recipe?'油弹钢铝 '+recipe.join(' / ')+'。':''}每天最多建一艘，重试共用上限。${Number.isInteger(stock)?'上次记录 '+stock+' 张，':''}至少留 ${reserve} 张。演习看不清舰种就跳过。不花钻石，不用快修、快建。</p>
       ${check('id="roundMirror"',false,'黑屏时用系统临时共享。系统可能共享整屏，仅游戏前台读图，结束即关闭。','consent')}`:needAccess()}
@@ -50,6 +54,10 @@
       act('close','取消','','btn secondary')+(ready?act('checkRound','只检查','ScanLine','btn secondary')+act('runRound','开始日常','Play','btn primary'):''));
   }
   UI.dailyRound=dailyRound;
+  on('change','#roundSupply',el=>{
+    const panel=$('round-topup');
+    if(panel)panel.hidden=!el.checked;
+  });
   action('unfinishedExercise',()=>{
     const prior=lastPractice();
     if(!connected()||!prior)return;
@@ -106,6 +114,10 @@
     const plan={count:on('Build')?1:0,reserve:Math.max(S.port.buildReserve,(S.port.items['建造图纸']||0)-1),
       target:draw?.name||'',exercise:on('Exercise'),skipSubs:on('SkipSubs'),fleet,formation,
       supply:on('Supply'),repair:on('Repair'),expedition:on('Expedition'),claim:on('Claim')};
+    if(plan.supply){
+      plan.supplyFleet=Number(val('supply-team'));
+      if(![1,2,3,4].includes(plan.supplyFleet))return toast('请核对补给队伍');
+    }
     if(!plan.count&&!plan.exercise&&!plan.repair&&!plan.claim&&!plan.expedition&&!plan.supply)return toast('请勾选要做的项目，或选择只检查');
     if(android.startLocal(JSON.stringify({type:'daily',confirmed:true,plan,...(on('Mirror')?{mirror:true}:{})})))close();
     else toast('日常未启动，请确认联动服务已连接');

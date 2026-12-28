@@ -102,7 +102,7 @@ final class SeaBattle {
         count=memory.getInt("count",-1);
         JSONArray a=new JSONArray(memory.getString("max","[]"));
         for(int n=0;n<6;n++)max[n]=a.getInt(n);
-        if(!healthy(max,max)||count<0||count>6||a.length()!=6)throw new IllegalStateException("出征记录不完整");
+        if(!healthy(max,max)||count<0||count>5||a.length()!=6)throw new IllegalStateException("出征记录不完整");
         return true;
     }
     private void guarded(DailyPage p,String after,int x,int y,int delay)throws Exception{
@@ -160,7 +160,7 @@ final class SeaBattle {
         return false;
     }
     static DailyPage.Candidate detour(DailyPage p,String code,int battles,int turns){
-        if(!detourRoute(code)||battles<0||turns<0||turns>=3||depleted(battles,turns+1)||
+        if(!detourRoute(code)||battles<0||battles>=5||turns<0||turns>=3||depleted(battles,turns+1)||
            !encounter(p,code)||p.has("次数不足|失败|无法迂回|不可迂回|放弃|消耗品|触发|重试"))return null;
         Inspection.Line label=null;
         for(Inspection.Line r:p.rows)if(r.text.matches(".*战术[迂迁]回.*")){

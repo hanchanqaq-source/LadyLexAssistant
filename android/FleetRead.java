@@ -322,6 +322,17 @@ final class FleetRead {
         return inspectTeam(fleet,plan,catalog,null);
     }
     JSONObject inspectedThird()throws Exception{return pair(2);}
+    JSONObject supplyTeam(int number)throws Exception{
+        if(number<1||number>4)throw new IllegalArgumentException("补给队号不符");
+        device.stage("核对第"+number+"队");
+        JSONObject team=pair(-1);
+        if(team.getInt("team")!=number){
+            tap(X[number-1],158);
+            team=pair(number-1);
+        }
+        tap(61,57);
+        return team;
+    }
     JSONObject inspectTeam(int fleet,Passage plan,KitEvidence catalog,Regroup changes)throws Exception{
         expected=plan;evidence=catalog;
         if(fleet<1||fleet>4)throw new IllegalArgumentException();

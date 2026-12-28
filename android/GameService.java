@@ -49,6 +49,8 @@ public final class GameService extends AccessibilityService implements Main.Link
     @Override public void start(String type,JSONObject plan,Intent permission)throws Exception{
         if(busy()||Main.service!=this||!("run".equals(type)||"scan".equals(type)||"tour".equals(type)||"supplies".equals(type)||"shelf".equals(type)||"portCheck".equals(type)||"daily".equals(type)||"waitVoyage".equals(type)||"fleetRead".equals(type)||"passage".equals(type)||"advance".equals(type)||"resumeSea".equals(type)||"regroup".equals(type)||"seaRest".equals(type)))throw new IllegalStateException();
         if(!Main.verified(getPackageManager(),Main.GAME,Main.GAME_CERT))throw new IllegalStateException();
+        if(!"resumeSea".equals(type)&&!"scan".equals(type)&&getSharedPreferences("sea-in-progress",0).contains("state"))
+            throw new IllegalStateException("请先核对上次未结束的战斗");
         final boolean tasks="run".equals(type);
         final DailyRules daily="daily".equals(type)?new DailyRules(plan):null;
         final int waitMinutes="waitVoyage".equals(type)?DailyRules.waitMinutes(plan):0;
@@ -459,7 +461,7 @@ public final class GameService extends AccessibilityService implements Main.Link
                     if(share!=null)share.finish();
                     if(current!=this)return;
                     current=null;removePanel();
-                    String result=passage!=null?reason:daily!=null?daily.report(reason):read||tour||shelf?reason+" · "+pages.length()+" 页待核对":reason;
+                    String result=passage!=null?reason:daily!=null?daily.report(reason):RunSafety.result(reason,read||tour||shelf?pages.length():0);
                     Main.deliver(script,result);
                     Toast.makeText(GameService.this,result,Toast.LENGTH_SHORT).show();
                     if(reopen){

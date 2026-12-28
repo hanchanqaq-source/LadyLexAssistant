@@ -160,6 +160,7 @@ public final class Check extends Instrumentation {
         DailyPage canEvade=new DailyPage(evade);
         if(SeaBattle.detour(canEvade,"2-5",2,0)==null||SeaBattle.detour(canEvade,"2-4",2,0)!=null||
            SeaBattle.detour(canEvade,"2-5",2,3)!=null||SeaBattle.detour(canEvade,"2-5",4,1)!=null||
+           SeaBattle.detour(canEvade,"2-5",6,0)!=null||
            SeaBattle.detour(new DailyPage(contact),"2-5",2,0)!=null||
            !SeaBattle.may("detour","scout")||!SeaBattle.may("detour","formation")||
            SeaBattle.may("detour","report")||SeaBattle.may("detour","choice"))
@@ -213,6 +214,15 @@ public final class Check extends Instrumentation {
             team.getJSONArray("ships").put(actual.put("outfit",new JSONArray().put(g).put(g)));
         }
         Passage route=new Passage(plan);
+        if(!Passage.dailyReady(team,2)||Passage.dailyReady(team,1))throw new AssertionError("daily fleet must match");
+        for(String key:new String[]{"name","hp","position","level","type"}){
+            JSONObject broken=new JSONObject(team.toString());
+            broken.getJSONArray("ships").getJSONObject(2).put(key,key.equals("hp")?"10/52":key.equals("name")?"测试0":"");
+            if(Passage.dailyReady(broken,2))throw new AssertionError("incomplete supply evidence: "+key);
+        }
+        JSONObject shortSupply=new JSONObject(team.toString());
+        shortSupply.getJSONArray("ships").remove(5);
+        if(Passage.dailyReady(shortSupply,2))throw new AssertionError("supply needs six ships");
         JSONObject battleResult=new JSONObject("{width:1920,height:1080,lines:[]}");
         hit(battleResult,"战斗结果",844,67);hit(battleResult,"第二舰队",314,83);
         hit(battleResult,"点击继续..",1644,954);hit(battleResult,"MVP",138,524);
@@ -325,11 +335,14 @@ public final class Check extends Instrumentation {
         if(Regroup.grid(new DailyPage(choices))||Regroup.exitGrid(new DailyPage(choices))||
            Regroup.grid(new DailyPage(choices),"等级"))throw new AssertionError("ship dialog over grid");
         JSONObject filterSheet=new JSONObject("{width:1920,height:1080,lines:[]}");
-        hit(filterSheet,"类型",1396,16);hit(filterSheet,"全部",1024,90);
+        hit(filterSheet,"8类型",1706,23);hit(filterSheet,"全部",1024,90);
         hit(filterSheet,"航母",1035,193);hit(filterSheet,"轻母",1216,191);hit(filterSheet,"装母",1385,190);
         hit(filterSheet,"重巡",1210,293);hit(filterSheet,"驱逐",1214,391);
-        hit(filterSheet,"潜艇",1028,487);hit(filterSheet,"战巡",1565,194);hit(filterSheet,"战列",1740,194);
-        hit(filterSheet,"等级已满",1355,694);hit(filterSheet,"取消",1301,918);hit(filterSheet,"确定",1659,918);
+        hit(filterSheet,"潜艇",1558,387);hit(filterSheet,"战巡",1026,289);hit(filterSheet,"战列",1558,188);
+        hit(filterSheet,"全部",1024,688);hit(filterSheet,"大型",1024,784);hit(filterSheet,"中型",1202,784);
+        hit(filterSheet,"小型",1380,784);hit(filterSheet,"主力",1556,780);hit(filterSheet,"护卫",1736,784);
+        hit(filterSheet,"类型",1714,673);hit(filterSheet,"全部",1714,724);
+        hit(filterSheet,"取消",1318,895);hit(filterSheet,"确定",1688,895);
         DailyPage menu=new DailyPage(filterSheet);
         Bitmap selection=Bitmap.createBitmap(1920,1080,Bitmap.Config.ARGB_8888);
         try{
@@ -337,12 +350,29 @@ public final class Check extends Instrumentation {
             Canvas paint=new Canvas(selection);
             if(FleetFilter.chosen(menu,selection,"战巡"))throw new AssertionError("no selected filter");
             paint.drawRect(992,85,1133,141,brush);
+            if(FleetFilter.chosen(menu,selection,"全部")||FleetFilter.button(menu,"全部")[1]!=115||
+               FleetFilter.button(menu,"重巡")[0]!=1243||FleetFilter.button(menu,"重巡")[1]!=311)
+                throw new AssertionError("class filter must not reset the size or use the background");
+            paint.drawRect(992,680,1133,740,brush);
             if(!FleetFilter.chosen(menu,selection,"全部")||FleetFilter.chosen(menu,selection,"战巡")||
                FleetFilter.button(menu,"确定")!=null||FleetFilter.cancel(menu)==null)throw new AssertionError("wrong filter target");
-            paint.drawRect(1532,180,1667,247,brush);
+            paint.drawRect(992,280,1133,339,brush);
             if(FleetFilter.chosen(menu,selection,"战巡"))throw new AssertionError("multi-select");
-            paint.drawColor(Color.BLACK);paint.drawRect(1532,180,1667,247,brush);
-            if(!FleetFilter.chosen(menu,selection,"战巡"))throw new AssertionError("filter match");
+            paint.drawColor(Color.BLACK);paint.drawRect(992,280,1133,339,brush);
+            if(!FleetFilter.chosen(menu,selection,"战巡"))throw new AssertionError("specific class clears size");
+            paint.drawRect(992,680,1133,740,brush);
+            if(FleetFilter.chosen(menu,selection,"战巡"))throw new AssertionError("inconsistent size selection");
+            paint.drawColor(Color.BLACK);paint.drawRect(1180,288,1308,336,brush);
+            if(!FleetFilter.chosen(menu,selection,"重巡"))throw new AssertionError("heavy cruiser filter match");
+            paint.drawColor(Color.BLACK);paint.drawRect(992,280,1133,339,brush);
+            JSONObject iconSheet=new JSONObject(filterSheet.toString());
+            org.json.JSONArray iconLines=iconSheet.getJSONArray("lines");
+            iconLines.getJSONObject(iconLines.length()-1).put("text","√确定").put("box",new JSONArray("[1601,893,176,48]"));
+            iconLines.getJSONObject(iconLines.length()-2).put("text","X取消").put("box",new JSONArray("[1231,893,181,48]"));
+            DailyPage icons=new DailyPage(iconSheet);
+            if(FleetFilter.cancel(icons)==null||!FleetFilter.chosen(icons,selection,"战巡"))throw new AssertionError("embedded icons");
+            hit(iconSheet,"确定",850,590);
+            if(FleetFilter.cancel(new DailyPage(iconSheet))!=null)throw new AssertionError("multiple dialogs");
             hit(filterSheet,"购买",1441,611);
             if(FleetFilter.chosen(new DailyPage(filterSheet),selection,"战巡")||FleetFilter.cancel(new DailyPage(filterSheet))!=null)
                 throw new AssertionError("dangerous dialog");
@@ -561,6 +591,8 @@ public final class Check extends Instrumentation {
         try{RunSafety.await(()->{polls[0]++;return 1000;},()->false,10000,"测试");throw new AssertionError("hang after stop");}
         catch(RunSafety.Ended expected){if(polls[0]>0)throw new AssertionError("called after stop");}
         if(RunSafety.waitFor(()->false,30000))throw new AssertionError("wait ignored cancel");
+        if(!RunSafety.result("已安排自然入浴",0).equals("已安排自然入浴")||
+           !RunSafety.result("识别",3).equals("识别 · 3 页待核对"))throw new AssertionError("empty page receipts");
         if(RunSafety.stalled(12999,1000,12000)||!RunSafety.stalled(13000,1000,12000))
             throw new AssertionError("deadline boundary");
         for(int i=0;i<500;i++){
@@ -582,6 +614,14 @@ public final class Check extends Instrumentation {
         JSONObject args=new JSONObject("{count:1,reserve:12,supply:true,repair:true,expedition:true,claim:true,"+
             "exercise:true,skipSubs:true,fleet:1,formation:'梯形阵',target:''}");
         DailyRules settings=new DailyRules(args);
+        if(settings.supplyFleet!=3||new DailyRules(new JSONObject(args.toString()).put("supplyFleet",4)).supplyFleet!=4)
+            throw new AssertionError("daily supply fleet");
+        for(Object wrong:new Object[]{0,5,"1",true}){
+            try{new DailyRules(new JSONObject(args.toString()).put("supplyFleet",wrong));throw new AssertionError("bad supply fleet");}
+            catch(IllegalArgumentException expected){}
+        }
+        try{new DailyRules(new JSONObject(args.toString()).put("supply",false).put("supplyFleet",3));throw new AssertionError("supply not selected");}
+        catch(IllegalArgumentException expected){}
         try{new DailyRules(new JSONObject(args.toString()).put("resume","旗舰"));throw new AssertionError("mixed recovery");}
         catch(IllegalArgumentException expected){}
         JSONObject resume=new JSONObject(args.toString()).put("resume","旗舰").put("count",0)

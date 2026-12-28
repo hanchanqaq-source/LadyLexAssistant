@@ -44,7 +44,11 @@ final class Daily {
         android.util.Log.i("LadyLexStatus","daily due build="+goals.builds()+" repair="+goals.due("repair")+
             " expedition="+goals.expeditions()+" supply="+goals.due("supply")+" arena="+goals.practice());
         if(rules.count>0)build(initial.getJSONObject(0));
-        if(rules.supply&&goals.due("supply")==0)record("补给无未完成目标");
+        if(rules.supply){
+            if(goals.due("supply")<=0)record("补给无明确未完成目标");
+            else if(Main.dailyDate()!=day)record("任务已换日，未补给");
+            else record(Passage.refuelDaily(rules.supplyFleet,day,vision,device,inspection));
+        }
         if(rules.repair){
             if(goals.due("repair")>0){record(new Bath(context,vision,device).run()?"已安排自然入浴":"没有受损舰船，跳过入浴");}
             else record("修理无未完成目标");
