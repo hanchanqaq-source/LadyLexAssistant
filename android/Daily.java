@@ -181,7 +181,7 @@ final class Daily {
     static boolean opponents(DailyPage p){
         return p.plain()&&!p.has("出征准备|对手舰队详情|更换对手|战斗结果|夜战|购买|确定")&&
             p.at("演习",550,22)&&p.at("出征",300,22)&&p.at("远征",796,22)&&p.at("战役",1040,22)&&p.at("决战",1290,22)&&
-            (p.has("特殊舰队|驻防舰队|好友演习|演习对手")||p.count("挑战")>=3);
+            (p.has("特殊舰队|驻防舰队|好友演习|演习对手")||Arena.listRows(p)>=3);
     }
     static boolean details(DailyPage p){
         return p.plain()&&p.has("演习")&&p.count("对手舰队详情")==1&&p.has("驻防舰队")&&

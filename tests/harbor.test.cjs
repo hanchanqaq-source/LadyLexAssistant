@@ -7,6 +7,17 @@ require('../web/harbor.js')
 require('../web/model.js')
 const H=Harbor,L=Lex
 const time=Date.parse('2026-12-27T17:00:00+08:00')
+test('practice settlement records follow the exercise periods, not the 03:00 quest reset',()=>{
+ const entry=(h,s,day=27)=>'2026-12-'+day+' '+String(h).padStart(2,'0')+':00:00 · 日常 · 本轮已结束｜'+s
+ const done='已结算演习 1 场',last='已结算上次演习，未重新挑战'
+ const morning=entry(2,done)
+ const logs=[entry(18,done),entry(12,done+'，跳过 1 队，'+done),entry(11,last),morning,morning,
+    entry(1,done,26),entry(3,'未核对'+done),entry(6,'未结算'),entry(10,done,28)]
+ assert.deepEqual(H.practiceSettlements(logs,time-12*3600000),[1,0,0])
+ assert.deepEqual(H.practiceSettlements(logs,time),[2,2,0])
+ assert.deepEqual(H.practiceSettlements(logs,time+3600000),[2,2,1])
+ assert.deepEqual(H.practiceSettlements(logs,time+8*3600000),[0,0,0])
+})
 test('recent experience uses only complete dated voyage receipts and never adds repeated scans',()=>{
  const entry=(s,ms=0)=>new Date(time+8*3600000-ms).toISOString().slice(0,19).replace('T',' ')+' · '+s
  const result='已收并续派 2 队（1-4 经验 +60、2-3 经验 +135）'

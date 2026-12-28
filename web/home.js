@@ -32,13 +32,17 @@
   }
   const brief=(t)=>`<button class="brief" data-counter="${t.id}"><span>${esc(t.goal||t.title)}</span><span class="fill">${bar(L.get(S,t.id),t.max)}</span><b>${L.get(S,t.id)}<i> / ${t.max}</i></b></button>`;
   function schedule(){
-    const c=L.clock();
+    const now=Date.now(),c=L.clock(now),sessions=Harbor.practiceSettlements(S.runs,now);
+    const first=L.questState(S,'d_exercise',now),triple=L.questState(S,'d_exercise2',now),wins=L.get(S,'d_exercise2',now);
+    const status=triple.known?wins===3?'三胜任务已完成':'三胜任务已赢 '+wins+' 场，还差 '+(3-wins)+' 场':
+      first.known?first.key==='done'?'首胜已完成，三胜任务待核对':'首胜任务还差 1 场':'胜场请识别日常任务';
     return panel(title('演习时段',tag('北京时间')),`<div class="rounds">${G.slots.map((label,i)=>{
-      const n=L.get(S,'slot'+i);
+      const n=L.get(S,'slot'+i,now),settled=sessions[i];
+      const count=settled>=n&&settled?'结算 '+settled+' 场':n?'登记 '+n+' 场':'';
       return `<button class="round ${i===c.slot?'now':''}" data-counter="slot${i}">
         ${ic(['Sunrise','Sun','Moon'][i],20)}<strong>${label}</strong><small>${['00–12 时','12–18 时','18–24 时'][i]}</small>
-        <span>${n===5?'已完成':n?n+' / 5':i<c.slot?'时段已过':i===c.slot?'本轮 · 5 人':'待刷新'}</span>
-      </button>`}).join('')}</div><p class="muted tail">${ic('Clock3',15)}<span>下次刷新还有 <b id="next-time">${duration(c.until)}</b></span></p>`);
+        <span>${count||(i<c.slot?'时段已过':i===c.slot?'本轮 · 5 人':'待刷新')}</span>
+      </button>`}).join('')}</div><p class="muted">${status}。场次按本机结算记录或手动登记显示，胜场以任务页为准。</p><p class="muted tail">${ic('Clock3',15)}<span>下次刷新还有 <b id="next-time">${duration(c.until)}</b></span></p>`);
   }
   function seasonal(){
     const rows=L.events();

@@ -9,6 +9,18 @@ const L=global.Lex
 const evening='2026-12-27T21:24:00+08:00'
 const day='2026-12-28T00:01:00+08:00'
 const reset='2026-12-28T03:00:00+08:00'
+test('an observed follow-up card can be open even if the previous reward has disappeared',()=>{
+ const s=L.create()
+ const at=Date.parse(reset)
+ L.set(s,'d_exercise2',0,at)
+ assert.equal(L.questState(s,'d_exercise2',at).key,'blocked')
+ s.port.observed['task|d_exercise2']=at-1000
+ assert.equal(L.questState(s,'d_exercise2',at).key,'blocked')
+ s.port.observed['task|d_exercise2']=at
+ assert.equal(L.questState(s,'d_exercise2',at).key,'pending')
+ assert.equal(L.get(s,'d_exercise',at),0)
+ assert.equal(L.questState(s,'d_exercise2',at+86400000).key,'blocked')
+})
 test('one kill counts for overlapping active objectives without adding their quotas',()=>{
   const s=L.create()
   s.cleared=['6-2','7-2']

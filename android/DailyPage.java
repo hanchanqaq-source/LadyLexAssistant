@@ -71,18 +71,21 @@ final class DailyPage {
         return null;
     }
     // The blue header has three decorative arrows. Read only the two
-    // characters and require a task list, four resource columns and one OK.
-    String receipt(String title){
-        if(!"获得".equals(title)||!safe()||has("是否|取消|确定|选择奖励|需要支付|警告|再领|购买|继续使用|点击领取")||
+    // characters and require the task list, verified columns and one OK.
+    String receipt(String title){return receipt(title,false);}
+    String receipt(String title,boolean tool){
+        Inspection.Line item=tool?only("快速修理工具",902,488,1040,533):null;
+        if(!"获得".equals(title)||!safeExcept(item)||has("是否|取消|确定|选择奖励|需要支付|警告|再领|购买|使用|点击领取")||
                 count("确认")!=1||only("确认",880,564,950,612)==null||!has("^任务目标"))return null;
         int i=0;
         for(String tab:new String[]{"全部","主线","日常","周常","限时"})
             if(!at(tab,300+248*i++,21))return null;
         StringBuilder result=new StringBuilder();
         i=0;
-        for(String label:new String[]{"燃料","弹药","钢材","铝材"}){
+        String[] columns=tool?new String[]{"钢材","铝材",""}:new String[]{"燃料","弹药","钢材","铝材"};
+        for(String label:columns){
             int x=646+164*i++;
-            if(only(label,x-24,488,x+24,529)==null)return null;
+            if(!label.isEmpty()&&only(label,x-24,488,x+24,529)==null)return null;
             String amount=null;
             for(Inspection.Line r:rows){
                 if(r.x<x-5||r.x>x+88||r.y<440||r.y>486)continue;
@@ -92,10 +95,33 @@ final class DailyPage {
             if(amount==null)return null;
             result.append('/').append(amount);
         }
+        if(tool){
+            // The tool name scrolls under the icon. Its letters may fragment.
+            // Accept only the complete known reward, never a repair prompt.
+            if(!"/2026/2026/25".contentEquals(result))return null;
+            for(Inspection.Line r:rows)
+                if(r.x>1085&&r.x<1335&&r.y>=440&&r.y<=532)return null;
+            return "event-tools"+result;
+        }
         return result.toString();
+    }
+    static boolean repairIcon(android.graphics.Bitmap b){
+        // Green toolbox, pale metal wrench and gold card, measured independently.
+        int[][] spots={{1017,451},{1015,427},{1046,374}};
+        for(int i=0;i<spots.length;i++){
+            int matching=0;
+            for(int x=-4;x<=4;x+=2)for(int y=-4;y<=4;y+=2){
+                int rgb=b.getPixel(Math.round((spots[i][0]+x)*b.getWidth()/1920f),Math.round((spots[i][1]+y)*b.getHeight()/1080f));
+                int red=rgb>>16&255,green=rgb>>8&255,blue=rgb&255;
+                if(i==0?green>138&&green>red+38&&green>blue+31:i==1?red>130&&Math.abs(red-blue)<25&&
+                    Math.abs(green-blue)<25:red>210&&green>147&&red>green+13&&green>blue+44)matching++;
+            }
+            if(matching<13)return false;
+        }
+        return true;
     }
     String taskReward(Vision v,android.graphics.Bitmap b)throws Exception{
         if(only("确认",880,564,950,612)==null||!at("日常",795,21)||!at("周常",1044,21))return null;
-        return receipt(v.strip(b,576,271,662,325,.92));
+        return receipt(v.strip(b,576,271,662,325,.92),repairIcon(b));
     }
 }

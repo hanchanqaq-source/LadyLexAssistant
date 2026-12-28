@@ -22,6 +22,41 @@ public final class Check extends Instrumentation {
         p.getJSONArray("lines").put(new JSONObject().put("text",t).put("score",.98)
             .put("box",new org.json.JSONArray(new int[]{x,y,68,32})));
     }
+    private void checkPracticeList()throws Exception{
+        JSONObject matches=new JSONObject("{width:1920,height:1080,lines:[]}");
+        int j=0;
+        for(String tab:new String[]{"出征","演习","远征","战役","决战"})hit(matches,tab,300+248*j++,20);
+        hit(matches,"挑战结果:A",1522,194);hit(matches,"挑战结果：B",1524,418);
+        hit(matches,"挑战",1566,633);hit(matches,"挑战",1568,857);
+        DailyPage p=new DailyPage(matches);
+        if(!Daily.opponents(p)||!Arena.challengers(p).equals(Arrays.asList(633,857)))
+            throw new AssertionError("completed practice results are not buttons");
+        for(String other:new String[]{"刷新","挑战结果:S","购买","挑战","对手舰队详情","取消"}){
+            JSONObject shadow=new JSONObject(matches.toString());hit(shadow,other,1550,638);
+            if(!Arena.challengers(new DailyPage(shadow)).isEmpty())throw new AssertionError("overlap "+other);
+        }
+        JSONObject missing=new JSONObject(matches.toString());
+        missing.getJSONArray("lines").getJSONObject(5).put("text","挑战结果:未知");
+        missing.getJSONArray("lines").getJSONObject(6).put("score",.55);
+        if(Daily.opponents(new DailyPage(missing)))throw new AssertionError("unknown grades");
+        for(int i=7;i<9;i++)matches.getJSONArray("lines").getJSONObject(i).put("text","挑战结果:S");
+        if(!Daily.opponents(new DailyPage(matches))||!Arena.challengers(new DailyPage(matches)).isEmpty())
+            throw new AssertionError("no remaining practice in the first four");
+        for(int width:new int[]{1280,1920}){
+            Bitmap bitmap=Bitmap.createBitmap(width,width*9/16,Bitmap.Config.ARGB_8888);
+            Canvas canvas=new Canvas(bitmap);canvas.scale(width/1920f,width/1920f);
+            Paint pen=new Paint();pen.setColor(Color.WHITE);
+            try{
+                if(Arena.thumb(bitmap)!=0)throw new AssertionError("no scrollbar");
+                canvas.drawRect(1864,102,1870,832,pen);
+                if(Arena.thumb(bitmap)!=1)throw new AssertionError("top of practice list");
+                canvas.drawRect(1864,828,1870,956,pen);
+                if(Arena.thumb(bitmap)!=0)throw new AssertionError("full or ambiguous scrollbar");
+                bitmap.eraseColor(Color.BLACK);canvas.drawRect(1864,236,1870,940,pen);
+                if(Arena.thumb(bitmap)!=2)throw new AssertionError("end of practice list");
+            }finally{bitmap.recycle();}
+        }
+    }
     private void checkTaskReceipt()throws Exception{
         JSONObject receipt=new JSONObject("{width:1920,height:1080,lines:[]}");
         hit(receipt,"获得>>",578,273);
@@ -49,6 +84,30 @@ public final class Check extends Instrumentation {
             hit(blocked,danger,1200,597);
             if(new DailyPage(blocked).receipt("获得")!=null)throw new AssertionError("unsafe receipt "+danger);
         }
+        JSONObject bonus=new JSONObject(receipt.toString());
+        JSONArray lines=bonus.getJSONArray("lines");
+        for(int k=0;k<8;k++)lines.remove(1);
+        hit(bonus,"钢材",646,508);hit(bonus,"铝材",808,506);
+        hit(bonus,"2026",660,464);hit(bonus,"2026",824,464);hit(bonus,"25",1028,464);
+        hit(bonus,"快速修理工具",926,508);
+        if(new DailyPage(bonus).receipt("获得")!=null||new DailyPage(bonus).receipt("获得",true)==null)
+            throw new AssertionError("requires verified repair tool icon");
+        lines.getJSONObject(lines.length()-1).put("text","具");
+        if(new DailyPage(bonus).receipt("获得",true)==null)throw new AssertionError("scrolling item name");
+        lines.getJSONObject(lines.length()-2).put("text","26");
+        if(new DailyPage(bonus).receipt("获得",true)!=null)throw new AssertionError("unexpected amount");
+        lines.getJSONObject(lines.length()-2).put("text","25");
+        hit(bonus,"使用快速修理工具",971,511);
+        if(new DailyPage(bonus).receipt("获得",true)!=null)throw new AssertionError("spending vs receipt");
+        Bitmap tool=Bitmap.createBitmap(1920,1080,Bitmap.Config.ARGB_8888);
+        try{
+            Canvas canvas=new Canvas(tool);Paint fill=new Paint();
+            fill.setColor(Color.rgb(99,180,110));canvas.drawRect(999,440,1034,463,fill);
+            if(DailyPage.repairIcon(tool))throw new AssertionError("green alone");
+            fill.setColor(Color.rgb(253,200,100));canvas.drawRect(1037,364,1058,384,fill);
+            fill.setColor(Color.rgb(184,191,190));canvas.drawRect(1001,418,1024,437,fill);
+            if(!DailyPage.repairIcon(tool))throw new AssertionError("repair item pixels");
+        }finally{tool.recycle();}
         JSONObject split=new JSONObject("{width:1920,height:1080,lines:[]}");
         hit(split,"击退敌军舰队",496,690);hit(split,"任务目标:舰队出征，获得",498,772);
         hit(split,"任务完成度：",1478,704);hit(split,"0％",1652,700);
@@ -805,16 +864,25 @@ public final class Check extends Instrumentation {
         hit(enemy,"挑战",1572,194);hit(enemy,"挑战",1568,859);
         for(int k=0;k<6;k++)hit(enemy,new String[]{"驱逐(国)","战列(国)","防驱(国)","战列(国)","雷巡(国)","战列(国)"}[k],550+205*k,617);
         if(!Daily.suitable(Arena.opponent(new DailyPage(enemy)),true))throw new AssertionError("six surface types");
+        DailyPage surfaceOnly=new DailyPage(enemy);
+        if(!Arena.skip(surfaceOnly,surfaceOnly,true).isEmpty())throw new AssertionError("eligible opponent");
         for(int k=0;k<6;k++){
             JSONObject sub=new JSONObject(enemy.toString());
             sub.getJSONArray("lines").getJSONObject(7+k).put("text","潜艇（国）");
             if(Daily.suitable(Arena.opponent(new DailyPage(sub)),true)||
                !Daily.suitable(Arena.opponent(new DailyPage(sub)),false))throw new AssertionError("sub position "+k);
+            DailyPage withSub=new DailyPage(sub);
+            if(!Arena.skip(withSub,withSub,true).equals("含潜艇")||!Arena.skip(withSub,withSub,false).isEmpty()||
+               !Arena.skip(withSub,surfaceOnly,true).equals("前后不一致"))
+                throw new AssertionError("incorrect submarine reason "+k);
             sub.getJSONArray("lines").remove(7+k);
+            if(!Arena.skip(new DailyPage(sub),new DailyPage(sub),true).equals("舰种不清"))
+                throw new AssertionError("unreadable is not blank "+k);
             if(Daily.suitable(Arena.opponent(new DailyPage(sub)),false))throw new AssertionError("unknown enemy "+k);
         }
         hit(enemy,"轻巡",551,620);
         if(Daily.suitable(Arena.opponent(new DailyPage(enemy)),true))throw new AssertionError("ambiguous enemy");
+        checkPracticeList();
         checkPracticePages();
         JSONObject voyageReport=new JSONObject("{width:1920,height:1080,lines:[]}");
         hit(voyageReport,"远征完成",844,43);

@@ -47,6 +47,11 @@ window.Lex = (function(C,G){
   const done=(s,id,now)=>get(s,id,now)>=task(s,id,now).max;
   function ready(s,t,now=Date.now()){
     if(!t.prev)return true;
+    const observed=s.port.observed['task|'+t.id];
+    // A confirmed card from today's scan can survive its predecessor.
+    // This does not award a win or set the missing predecessor's count.
+    if(t.id.startsWith('d_')&&observed&&observed<=+new Date(now)&&
+       own(s.counts,progressKey(t.id,now))&&period(t.id,observed)===period(t.id,now))return true;
     if(!t.id.startsWith('w_')||!t.prev.startsWith('d_'))return done(s,t.prev,now);
     // A manually entered weekly count also confirms the quest was available.
     if(get(s,t.id,now)>0)return true;

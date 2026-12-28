@@ -38,6 +38,38 @@ final class Arena {
         }
         return types;
     }
+    static String skip(DailyPage a,DailyPage b,boolean avoidSubs){
+        List<String> first=opponent(a),second=opponent(b);
+        if(first==null||second==null)return "舰种不清";
+        if(!first.equals(second))return "前后不一致";
+        if(Collections.frequency(first,"空位")==6)return "全是空位";
+        if(!Daily.suitable(first,false))return "舰种不清";
+        return Daily.suitable(first,avoidSubs)?"":"含潜艇";
+    }
+    static String evidence(DailyPage p){
+        StringBuilder out=new StringBuilder();
+        for(int i=0;i<6;i++){
+            char status='-';
+            for(Inspection.Line r:p.rows){
+                if(Math.abs(r.x-550-i*205)>36||r.y<593||r.y>642)continue;
+                Matcher m=TYPE.matcher(r.text);
+                if(status!='-'){status='!';break;}
+                if(r.score<.83||!m.matches()){status='?';continue;}
+                String t=m.group(1);
+                status=t.equals("空位")?'E':t.matches("潜艇|炮潜|导潜|潜母")?'S':
+                    Daily.suitable(Collections.nCopies(6,t),false)?'T':'?';
+            }
+            out.append(status);
+        }
+        return out.toString();
+    }
+    private final Map<String,Integer> skipped=new LinkedHashMap<>();
+    private String skippedReport(){
+        if(skipped.isEmpty())return "";
+        List<String> notes=new ArrayList<>();
+        for(Map.Entry<String,Integer> e:skipped.entrySet())notes.add(e.getKey()+" "+e.getValue()+" 队");
+        return "，跳过"+String.join("、",notes);
+    }
     static android.graphics.Point closeButton(DailyPage p,Bitmap b){
         if(!Daily.details(p)||!p.at("对手舰队详情",142,242)||!p.at("刷新",1316,768))return null;
         return Bath.cross(b,1758,273);
@@ -56,6 +88,59 @@ final class Arena {
             }finally{b.recycle();}
         }
         tap(p,last.x,last.y,1540);
+    }
+    // The result text replaces the blue button. Count it as a row, never
+    // as an action. A partially completed list may have no blue buttons.
+    static int listRows(DailyPage p){
+        List<Integer> y=new ArrayList<>();
+        for(Inspection.Line r:p.rows){
+            if(r.x<=1450||r.x>=1770||r.y<104||r.y>941||r.score<.86)continue;
+            if(r.text.matches("挑战|挑战结果[:：](?:SS|[SABCDE])"))y.add((int)Math.round(r.y));
+        }
+        Collections.sort(y);
+        if(y.size()>4)return 0;
+        for(int i=1;i<y.size();i++){
+            int step=y.get(i)-y.get(i-1);
+            if(Math.abs(step-222)>35&&Math.abs(step-444)>35)return 0;
+        }
+        return y.size();
+    }
+    // A fifth opponent is below the fold. Use the vertical thumb to
+    // distinguish a completed scroll from a bounce or the same four rows.
+    static int thumb(Bitmap image){
+        int upper=0,lower=0;
+        int[] samples={151,312,531,738,889};
+        for(int x=1858;x<=1876;x++){
+            int flags=0;
+            for(int k=0;k<samples.length;k++){
+                int y=samples[k];
+                int rgb=image.getPixel(Math.round(x*image.getWidth()/1920f),Math.round(y*image.getHeight()/1080f));
+                if((rgb>>16&255)>224&&(rgb>>8&255)>224&&(rgb&255)>224)flags|=1<<k;
+            }
+            if(flags==15)upper++;
+            if(flags==30)lower++;
+        }
+        return upper>=3&&lower==0?1:lower>=3&&upper==0?2:0;
+    }
+    private boolean atEdge(int expected)throws Exception{
+        for(int n=0;n<2;n++){
+            if(!device.live())return false;
+            Bitmap frame=device.frame();
+            try{
+                if(thumb(frame)!=expected)return false;
+                DailyPage p=new DailyPage(inspector.readFrame(frame));
+                if(!Daily.opponents(p)||listRows(p)!=4||p.has("刷新|更换对手|重置|消耗"))return false;
+            }finally{frame.recycle();}
+        }
+        return true;
+    }
+    private boolean revealLast(DailyPage p)throws Exception{
+        if(listRows(p)!=4||!atEdge(1))return false;
+        device.stage("查看末位对手");
+        int x=Math.round(948*p.page.optInt("width")/1920f),h=p.page.optInt("height");
+        if(!device.live()||!device.move(x,Math.round(810*h/1080f),x,Math.round(436*h/1080f),570)||
+            !RunSafety.waitFor(device::live,1650))throw new IllegalStateException("查看末位对手已中断");
+        return atEdge(2);
     }
     static List<Integer> challengers(DailyPage p){
         if(!Daily.opponents(p))return Collections.emptyList();
@@ -88,12 +173,20 @@ final class Arena {
     String run()throws Exception{
         settled=false;
         enter();
-        int skipped=0;
+        skipped.clear();
+        boolean last=false;
         for(int index=0;index<6;index++){
             DailyPage page=fresh();
             if(!Daily.opponents(page))throw new IllegalStateException("未确认演习列表，没有挑战");
             List<Integer> rows=challengers(page);
-            if(index>=rows.size())break;
+            if(index>=rows.size()){
+                if(last||!revealLast(page))break;
+                last=true;
+                page=fresh();
+                rows=challengers(page);
+                if(rows.isEmpty()||rows.get(rows.size()-1)<748||!atEdge(2))break;
+                index=rows.size()-1;
+            }
             int y=rows.get(index);
             DailyPage check=fresh();
             List<Integer> stable=challengers(check);
@@ -101,22 +194,27 @@ final class Arena {
                 throw new IllegalStateException("对手列表变动，已暂停");
             Inspection.Line button=check.only("挑战",1450,y-6,1770,y+6);
             if(button==null)throw new IllegalStateException("对手状态待核对");
-            device.stage("核对对手 "+(index+1));
+            int number=last?5:Math.min(4,1+Math.max(0,Math.round((y-191)/222f)));
+            device.stage("核对对手 "+number);
             tap(check,(int)button.x+47,(int)button.y+23,1550);
             DailyPage first=fresh(),second=fresh();
             if(!Daily.details(first)||!Daily.details(second))throw new IllegalStateException("未确认对手页，没有出战");
-            List<String> types=opponent(first);
-            if(!Daily.suitable(types,rules.skipSubs)||!types.equals(opponent(second))){
-                skipped++;device.stage("跳过对手 "+(index+1));dismiss();continue;
+            String reason=skip(first,second,rules.skipSubs);
+            if(!reason.isEmpty()){
+                skipped.merge(reason,1,Integer::sum);
+                android.util.Log.i("LadyLexStatus","arena skip row="+number+" status="+evidence(first)+"/"+evidence(second));
+                device.stage("跳过 "+number+" "+reason);dismiss();
+                if(last)break;
+                continue;
             }
             device.stage("确认演习编队");
             // Keep our visible stop control off the first card's class and level.
             device.liftPanel(true);
             tap(second,1640,789,2250);
-            return prepare(skipped);
+            return prepare();
         }
         leave();
-        return "未见可挑战对手，跳过 "+skipped+" 队";
+        return "未见可挑战对手"+skippedReport();
     }
     static boolean prepPage(DailyPage p){
         Inspection.Line repair=p.only("快速修理",698,775,867,867);
@@ -360,7 +458,7 @@ final class Arena {
         }
         throw new IllegalStateException("演习结算未完成核对，停止重复操作");
     }
-    private String prepare(int skipped)throws Exception{
+    private String prepare()throws Exception{
         DailyPage p;
         try{p=preflight();}
         finally{device.liftPanel(false);}
@@ -368,6 +466,6 @@ final class Arena {
         tap(p,1698,992,2220);
         fight();
         settled=true;
-        return "已结算演习 1 场"+(skipped==0?"":"，跳过 "+skipped+" 队");
+        return "已结算演习 1 场"+skippedReport();
     }
 }
