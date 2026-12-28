@@ -190,7 +190,7 @@ final class Passage {
         if(result.cleared&&result.code.equals(code))record(pages);
         inspector.step("returnChart");
         inspector.atHome();
-        return code+(result.cleared?"已核实通关，回到母港":"已结束，尚未通关");
+        return code+(result.cleared?"已核实通关，回到母港":"已结束，尚未通关")+trip.tripLog();
     }
     String run(Context ctx,Vision v,Vision.Device d,Inspection inspection,JSONArray pages,String kind)throws Exception{
         vision=v;device=d;inspector=inspection;

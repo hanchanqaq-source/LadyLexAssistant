@@ -170,10 +170,15 @@
     if(android.startLocal(JSON.stringify({type:'scan',confirmed:true,plan:{}})))UI.backSheet();
     else toast('无法开始盘点，请检查服务和当前任务');
   });
+  function rememberRun(text){
+    const when=new Date(L.clock().t).toISOString().slice(0,19).replace('T',' ');
+    S.runs.unshift(when+' · '+String(text).slice(0,220));
+    S.runs=S.runs.slice(0,50);save();
+  }
   window.onLadyResult=text=>{
     addLog(text);
     if(!String(text).includes('页待核对')){
-      S.runs.unshift(L.clock().date+' · '+String(text).slice(0,220));S.runs=S.runs.slice(0,50);save();
+      rememberRun(text);
     }
     draw();toast(text);
   };
@@ -220,7 +225,7 @@
     }else if(type==='idle'){
       const command=V.busy;
       if(command==='run'){
-        S.runs.unshift(L.clock().date+' · '+V.last);S.runs=S.runs.slice(0,50);save();
+        rememberRun(V.last);
         S.exitGame=false;V.ready=false;
       }
       V.busy='';

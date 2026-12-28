@@ -70,7 +70,7 @@ final class Regroup {
                 throw new IllegalStateException("目标成员已在其他队，已保护原队伍");
         }
     }
-    private static void tap(Vision.Device d,int w,int h,int x,int y,int wait){
+    static void tap(Vision.Device d,int w,int h,int x,int y,int wait){
         int u=Math.round(x*w/1920f),v=Math.round(y*h/1080f);
         if(!d.live()||!d.move(u,v,u,v,0)||!RunSafety.waitFor(d::live,wait))
             throw new IllegalStateException("换舰中止，没有重复点击");
@@ -213,7 +213,10 @@ final class Regroup {
         return index;
     }
     private void select(Vision v,Vision.Device d,int w,int h,JSONObject ship)throws Exception{
-        String previous=null;
+        select(v,d,w,h,ship,false);
+    }
+    private void select(Vision v,Vision.Device d,int w,int h,JSONObject ship,boolean narrowed)throws Exception{
+        String previous=null,wanted=ship.getString("type");
         int prior=-1;
         d.stage("核对替补");
         for(int attempt=0;attempt<7;attempt++){
@@ -230,12 +233,18 @@ final class Regroup {
                     android.util.Log.i("LadyLexStatus","formation panel="+checks);
                 }
                 filter=grid(p)?typeFilter(p):null;
+                if(narrowed&&!wanted.equals(filter))filter=null;
                 n=filter==null?-2:locate(p,frame,ship);
                 android.util.Log.i("LadyLexStatus","formation relief grid="+grid(p)+" filter="+(filter!=null)+
                     " cards="+(p.page.has("cards")?p.page.getJSONArray("cards").length():0)+" candidate="+n);
             }finally{frame.recycle();}
             if(n>=0&&prior==n&&filter.equals(previous)){
                 tap(d,w,h,177+(int)Math.round(n%7*211.9),541+432*(n/7),1860);
+                return;
+            }
+            if(!narrowed&&n==-1&&prior==-1&&filter.equals(previous)&&!wanted.equals(filter)){
+                FleetFilter.apply(v,d,w,h,filter,wanted);
+                select(v,d,w,h,ship,true);
                 return;
             }
             if(filter==null&&attempt>=6)

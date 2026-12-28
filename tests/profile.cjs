@@ -196,6 +196,7 @@ const executablePath=process.env.LEX_BROWSER||['C:/Program Files (x86)/Microsoft
         await click('beginScan')
         assert.deepEqual(await pop(),[{type:'scan',plan:{},confirmed:true}])
         await page.evaluate(()=>window.onLadyResult('盘点结束'))
+        assert.match(await page.evaluate(()=>UI.S.runs[0]),/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d · 盘点结束$/)
         if(await page.locator('dialog[open]').count())await click('close')
         await click('profile');await click('tour')
         await click('backSheet')

@@ -34,6 +34,20 @@ final class SeaBattle {
     private String state="";
     private int count;
     private boolean returnOnly;
+    private int reason;
+    static String tripLog(int fights,int why){
+        String detail;
+        switch(why){
+        case 1: detail="检测到受损，回港";break;
+        case 2: detail="油弹未核实，回港";break;
+        case 3: detail="耐久未核实，回港";break;
+        case 4: detail="中断后保守回港";break;
+        case 5: detail="战报未完整确认，回港";break;
+        default: detail="";
+        }
+        return (fights>0?" · 战斗 "+fights+" 场":"")+(detail.isEmpty()?"":" · "+detail);
+    }
+    String tripLog(){return tripLog(count,state.equals("return")?reason:0);}
     private long started;
     private int[] max=new int[6];
     SeaBattle(SharedPreferences db,Passage p,Vision.Device d,Inspection nav){
@@ -53,13 +67,14 @@ final class SeaBattle {
     private void save(String next)throws Exception{
         if(!memory.edit().putString("code",plan.code).putInt("fleet",plan.fleet).putString("roster",plan.roster.toString())
             .putLong("start",started).putInt("count",count).putString("max",new JSONArray(max).toString())
-            .putString("state",next).commit())throw new IllegalStateException("未能安全保存出征进度，已停");
+            .putInt("returnReason",reason).putString("state",next).commit())throw new IllegalStateException("未能安全保存出征进度，已停");
         state=next;
     }
     boolean load()throws Exception{
         if(!memory.contains("state"))return false;
         state=memory.getString("state","");
         returnOnly=state.matches("fight|night|report|exp|drop|return");
+        if(returnOnly)reason=state.equals("return")?memory.getInt("returnReason",4):4;
         if(!plan.code.equals(memory.getString("code",""))||plan.fleet!=memory.getInt("fleet",0)||
            !plan.roster.toString().equals(memory.getString("roster","")))throw new IllegalStateException("请先核对上次出征的海域及编队");
         started=memory.getLong("start",0);
@@ -184,10 +199,15 @@ final class SeaBattle {
             try{
                 p=new DailyPage(inspector.readFrame(b));
                 result=Arena.outcome(p);
-                if(p.has("战斗结果")&&danger(p))returnOnly=true;
+                if(p.has("战斗结果")&&danger(p)){returnOnly=true;reason=1;}
                 if(result==0&&state.matches("fight|night")&&BattleReport.summary(p,plan)){
-                    result=1;returnOnly=true;
+                    result=1;
+                    if(!BattleReport.victory(p,plan)){
+                        returnOnly=true;
+                        if(reason==0)reason=5;
+                    }
                 }
+                if(result==1&&p.has("失败|败北")){returnOnly=true;if(reason==0)reason=5;}
                 green=result==1&&BattleReport.allBands(b);
                 if(result==1)mask=BattleReport.read(p,b,plan,inspector.reportReader());
                 badge=state.equals("exp")&&p.plain()&&p.rows.size()<=13&&rewardShape(b);
@@ -235,7 +255,7 @@ final class SeaBattle {
                         if(result==1){
                             if(!returnOnly&&green&&mask!=63&&!danger(p))throw new IllegalStateException("战报舰船身份未确认，停在结算页");
                             firstMask=lastMask;finalMask=mask;
-                            android.util.Log.i("LadyLexStatus","sea health="+firstMask+"/"+finalMask);
+                            android.util.Log.i("LadyLexStatus","sea health="+firstMask+"/"+finalMask+" guard="+reason);
                         }
                         device.stage(result==1?"战斗结算":"核对经验");
                         guarded(p,screen,1732,980,2100);
@@ -248,6 +268,8 @@ final class SeaBattle {
                             firstMask=finalMask=lastMask=0;
                             guarded(p,"sailing",655,699,2970);
                         }else{
+                            if(danger(p))reason=1;
+                            else if(reason==0)reason=firstMask!=63||finalMask!=63?3:2;
                             device.stage(returnOnly||danger(p)?"保守回港":firstMask!=63||finalMask!=63?"未核实耐久回港":"补给复核回港");
                             guarded(p,"return",1240,690,2530);
                         }

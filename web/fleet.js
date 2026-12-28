@@ -22,7 +22,7 @@
   const portraitKey='lady.lex.portraits.1';
   const validPic=url=>typeof url==='string'&&url.length<45000&&/^data:image\/jpeg;base64,[a-z0-9+/]+=*$/i.test(url);
   let portraits={};
-  function proof(raw,gear,open=false){
+  function proof(raw,gear,open=false,verified=false){
     if(!gear||!raw.outfit)return '';
     const rows=gear.map((result,j)=>{
       const frames=raw.outfit.map(frame=>frame?.[j]);
@@ -31,7 +31,7 @@
         .map(t=>esc(t.slice(0,32))).slice(0,9).join(' '));
       return `<div><b>第 ${j+1} 格</b>${clues.map((t,k)=>'<small>第 '+(k+1)+' 次　'+(t||'没有可用读数')+'</small>').join('')}</div>`;
     }).join('');
-    return rows?'<details class="mount-proof"'+(open?' open':'')+'><summary>查看待核对的读数</summary>'+rows+'</details>':'';
+    return rows?'<details class="mount-proof"'+(open&&!verified?' open':'')+'><summary>'+(verified?'查看匹配依据':'查看待核对的读数')+'</summary>'+rows+'</details>':'';
   }
 
   try{portraits=JSON.parse(localStorage.getItem(portraitKey)||'{}')||{}}catch{}
@@ -69,18 +69,22 @@
     if(!cards.length)return toast('没有可靠的舰队读数，原编队未改动');
     V.fleetRead=cards;
     V.swapped=inspection?.regroup===true&&inspection.team===3;
+    const detected=cards.reduce((t,{raw})=>t+(raw.outfit?.[0]?.filter((s,i)=>s?.on&&raw.outfit[1]?.[i]?.on).length||0),0);
+    const slots=cards.reduce((a,c)=>a+(c.gear?.filter(Boolean).length||0),0);
+    const verified=cards.length===6&&detected>=12&&detected===inspection?.verifiedLoadout&&slots<=detected;
+    const readout=verified?detected+' 格均与档案匹配。'+slots+' 格确认了名称。'+
+      (detected>slots?'另 '+(detected-slots)+' 格通过装备组合核对，保留原记录，不推断槽序。':''):
+      '识别到 '+detected+' 件实装，其中 '+slots+' 件已确认。保留未核实的原记录，资料一致时补齐槽序。';
     const views=cards.sort((a,b)=>a.team-b.team||a.index-b.index).map(({team,index,i,raw,gear})=>{
       const ship=S.port.ships[i],correct=ship&&L.norm(S.fleets[team][index].ship)===L.norm(ship.name);
       return `<div class="fleet-match">${photo(raw,raw.photo)}<div class="fill">
         <b>${esc(ship?.name||raw.name)} · Lv.${Number(raw.level)}</b>
         <small>第 ${team+1} 队 · 第 ${index+1} 位 · ${esc(raw.type)}${raw.hp?' · 耐久 '+esc(raw.hp):''}</small>
-        ${gear?'<small class="observed-kit">实装 · '+gear.slice(0,ship?.slots||4).map(x=>esc(x||'待核对')).join(' / ')+'</small>':''}${proof(raw,gear,!!inspection)}</div>
+        ${gear?'<small class="observed-kit">实装 · '+gear.slice(0,ship?.slots||4).map(x=>esc(x||(verified?'组合匹配':'待核对'))).join(' / ')+'</small>':''}${proof(raw,gear,!!inspection,verified)}</div>
         ${tag(correct?'已匹配':ship?'队员不同':'待核对',correct?'green':'gold')}</div>`;
     }).join('');
     const n=cards.filter(c=>c.i>=0).length;
-    const detected=cards.reduce((t,{raw})=>t+(raw.outfit?.[0]?.filter((s,i)=>s?.on&&raw.outfit[1]?.[i]?.on).length||0),0);
-    const slots=cards.reduce((a,c)=>a+(c.gear?.filter(Boolean).length||0),0);
-    modal('核对舰队识别',(inspection?note(inspection.preflight+' · '+(inspection.review||'出击前检查已中止')+'。未出征。'+(V.swapped?'取消保存后，游戏里仍会保留这次换舰。':'')):'')+`<p>读到 ${seen.size} 队，共 ${cards.length} 个位置，${n} 艘可唯一关联。识别到 ${detected} 件实装，其中 ${slots} 件已确认。保留未核实的原记录，资料一致时补齐槽序。</p>
+    modal('核对舰队识别',(inspection?note(inspection.preflight+' · '+(inspection.review||'出击前检查已中止')+'。未出征。'+(V.swapped?'取消保存后，游戏里仍会保留这次换舰。':'')):'')+`<p>读到 ${seen.size} 队，共 ${cards.length} 个位置，${n} 艘可唯一关联。${readout}</p>
       ${check('id="storePhotos"',true,'保存匹配的本机头像，不含整屏，不随备份导出','consent')}
       ${check('id="replaceTeam"',!!inspection?.regroup&&n===6&&S.port.fleetSource[2]==='observed','也更新完整匹配的六人编队，会覆盖对应队伍草案')}
       <div class="match-grid">${views}</div>`,act('close','取消','','btn secondary')+

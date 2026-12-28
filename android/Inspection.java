@@ -159,6 +159,11 @@ final class Inspection {
             Math.round(61*p.getInt("width")/1920f),Math.round(56*p.getInt("height")/1080f)}:null;
         if(name.equals("returnVoyage"))return Voyages.list(new DailyPage(p))?new int[]{
             Math.round(61*p.getInt("width")/1920f),Math.round(56*p.getInt("height")/1080f)}:null;
+        if(name.equals("cancelFleetFilter")){
+            int[] button=FleetFilter.cancel(new DailyPage(p));
+            return button==null?null:new int[]{Math.round(button[0]*p.getInt("width")/1920f),
+                Math.round(button[1]*p.getInt("height")/1080f)};
+        }
         if(name.equals("returnFleetGrid"))return Regroup.grid(new DailyPage(p))?new int[]{
             Math.round(61*p.getInt("width")/1920f),Math.round(56*p.getInt("height")/1080f)}:null;
         if(name.equals("returnShipCard"))return Outfit.matches(p,null)?new int[]{
@@ -224,7 +229,7 @@ final class Inspection {
         return objective&&found.size()==labels.length;
     }
     private String navigation(JSONObject page)throws Exception{
-        for(String step:new String[]{"backFromQuest","backFromBattle","closeResources","closeMenu","backFromYard","returnFormula","returnDock","returnShipCard","returnFleetGrid","returnVoyage","returnArena","returnPrep","returnChart","leaveSupply"})
+        for(String step:new String[]{"backFromQuest","backFromBattle","closeResources","closeMenu","backFromYard","returnFormula","returnDock","returnShipCard","cancelFleetFilter","returnFleetGrid","returnVoyage","returnArena","returnPrep","returnChart","leaveSupply"})
             if(action(step,page)!=null)return step;
         return null;
     }

@@ -39,8 +39,14 @@ final class BattleReport {
         }
         return (names==1?1:0)|(levels==1?2:0)|(types==1?4:0);
     }
-    // Closing a positively identified result is safe even if the MVP badge is obscured.
-    // This route is never allowed to authorize the next battle.
+    // A summary can be closed. It never authorizes movement on its own.
+    static boolean victory(DailyPage p,Passage plan)throws Exception{
+        if(!summary(p,plan)||p.has("败北|失败|小破|中破|大破|重伤|损管|撤退|严重|危险"))return false;
+        for(Inspection.Line r:p.rows)
+            if(r.text.matches("(?:胜利|完胜|战术胜利)[！!。]?")&&r.x>864&&r.x<1522&&r.y>473&&r.y<769&&r.score>=.9)
+                return true;
+        return false;
+    }
     static boolean summary(DailyPage p,Passage plan)throws Exception{
         if(!p.plain()||!p.at("战斗结果",844,67)||p.count("战斗结果")!=1||
            p.only("第"+"零一二三四".charAt(plan.fleet)+"舰队",175,41,455,135)==null||
@@ -83,7 +89,8 @@ final class BattleReport {
     static int read(DailyPage p,Bitmap frame,Passage plan)throws Exception{return read(p,frame,plan,null);}
     static int read(DailyPage p,Bitmap frame,Passage plan,Vision reader)throws Exception{
         if(frame==null||frame.getHeight()<640||Math.abs((double)frame.getWidth()/frame.getHeight()-16.0/9)>.018||
-           frame.getWidth()!=p.page.getInt("width")||frame.getHeight()!=p.page.getInt("height")||Arena.outcome(p)!=1||
+           frame.getWidth()!=p.page.getInt("width")||frame.getHeight()!=p.page.getInt("height")||
+           (Arena.outcome(p)!=1&&!victory(p,plan))||p.has("败北|失败")||
            !p.at("战斗结果",844,67)||p.only("第"+"零一二三四".charAt(plan.fleet)+"舰队",175,41,455,135)==null||
            p.has("大破|中破|重伤|损管|沉没|严重|撤离|无法作战|危险"))return 0;
         int mask=0;

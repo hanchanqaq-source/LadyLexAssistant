@@ -16,6 +16,7 @@ final class Daily {
     private Vision.Device device;
     private Inspection inspection;
     private final DailyRules.Goals goals=new DailyRules.Goals();
+    private final long day=Main.dailyDate();
     Daily(Context context,DailyRules rules){
         this.context=context;this.rules=rules;
         book=new DailyRules.Book(rules,context.getSharedPreferences("daily-limits",Context.MODE_PRIVATE));
@@ -41,7 +42,7 @@ final class Daily {
         for(int i=0;i<initial.length();i++)goals.add(initial.getJSONObject(i));
         record("已检查"+initial.length()+"页");
         android.util.Log.i("LadyLexStatus","daily due build="+goals.builds()+" repair="+goals.due("repair")+
-            " expedition="+goals.expeditions()+" supply="+goals.due("supply")+" arena="+(goals.due("arena")+goals.due("arena3")));
+            " expedition="+goals.expeditions()+" supply="+goals.due("supply")+" arena="+goals.practice());
         if(rules.count>0)build(initial.getJSONObject(0));
         if(rules.supply&&goals.due("supply")==0)record("补给无未完成目标");
         if(rules.repair){
@@ -53,7 +54,7 @@ final class Daily {
             else record("远征无未完成目标");
         }
         if(rules.exercise){
-            if(goals.due("arena")+goals.due("arena3")>0)exercise();
+            if(goals.practice()>0)exercise();
             else record("无未完成的演习胜利目标");
         }
         if(rules.claim)claim();
@@ -147,7 +148,25 @@ final class Daily {
             p.only("挑战",1482,720,1767,823)!=null&&!p.has("出征准备|出击|战斗结果");
     }
     private void exercise()throws Exception{
-        record(new Arena(inspection,vision,device,rules).run());
+        DailyRules.Goals last=goals;
+        final int limit=last.practice();
+        for(int n=0;n<limit;n++){
+            if(Main.dailyDate()!=day){record("任务已换日，结束演习");return;}
+            Arena game=new Arena(inspection,vision,device,rules);
+            record(game.run());
+            if(!game.settled||n+1>=limit)return;
+            device.stage("核对演习进度");
+            JSONArray after=new JSONArray();
+            inspection.tasks(vision,device,after);
+            DailyRules.Goals updated=new DailyRules.Goals();
+            for(int k=0;k<after.length();k++)updated.add(after.getJSONObject(k));
+            if(!last.anotherWin(updated)){
+                record("三胜进度未确认增加，结束演习");
+                return;
+            }
+            last=updated;
+            device.stage("演习还差"+last.practice()+"胜");
+        }
     }
     private void build(JSONObject stock)throws Exception{
         int due=goals.builds();

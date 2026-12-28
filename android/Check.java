@@ -37,6 +37,20 @@ public final class Check extends Instrumentation {
         hit(detail,"014300",1598,504);
         int[] costs=Provision.cost(new DailyPage(detail),null);
         if(!Arrays.equals(costs,new int[]{96,120,0}))throw new AssertionError("supply costs");
+        JSONObject airBill=new JSONObject("{width:1920,height:1080,lines:[]}");
+        hit(airBill,"75/90",380,482);hit(airBill,"83/87",534,478);hit(airBill,"83/86",818,480);
+        hit(airBill,"312|78000",1568,508);
+        if(!Provision.largeAirBill(new DailyPage(airBill),312,14)||
+            Provision.largeAirBill(new DailyPage(airBill),312,6)||
+            Provision.largeAirBill(new DailyPage(airBill),313,14))throw new AssertionError("aircraft quote evidence");
+        airBill.getJSONArray("lines").getJSONObject(3).put("text","312|61899");
+        if(Provision.largeAirBill(new DailyPage(airBill),312,14))throw new AssertionError("aircraft reserve");
+        airBill.getJSONArray("lines").getJSONObject(3).put("text","312|78000");
+        airBill.getJSONArray("lines").getJSONObject(0).put("text","90/90");
+        if(Provision.largeAirBill(new DailyPage(airBill),312,14))throw new AssertionError("too few missing aircraft");
+        airBill.getJSONArray("lines").getJSONObject(0).put("text","75/90");
+        hit(airBill,"75/90",372,480);
+        if(Provision.largeAirBill(new DailyPage(airBill),312,14))throw new AssertionError("repeated aircraft slot");
         detail.getJSONArray("lines").getJSONObject(1).put("text","20/50");
         if(Provision.cost(new DailyPage(detail),null)!=null)throw new AssertionError("wrong ammo total");
         detail.getJSONArray("lines").getJSONObject(1).put("text","30/50");
@@ -71,6 +85,9 @@ public final class Check extends Instrumentation {
         if(kit.supports("海毒牙",reads,0))throw new AssertionError("uncertain occupancy");
         int[] full={51,79,74,91,126,33},now=full.clone();
         if(!SeaBattle.healthy(now,full))throw new AssertionError("healthy ships");
+        if(!SeaBattle.tripLog(3,1).contains("3 场")||!SeaBattle.tripLog(3,1).contains("受损")||
+           SeaBattle.tripLog(0,0).contains("场")||SeaBattle.tripLog(4,0).contains("胜")||
+           !SeaBattle.tripLog(1,4).contains("中断"))throw new AssertionError("sortie result summary");
         for(int i=0;i<6;i++){
             for(int hp:new int[]{-1,0,1,full[i]/2,full[i]+1}){
                 now[i]=hp;
@@ -176,6 +193,18 @@ public final class Check extends Instrumentation {
             }
             layer.setColor(green);field.drawRect(117,279+150*j,660,290+150*j,layer);
         }
+        JSONObject cleanVictory=new JSONObject(battleResult.toString());
+        cleanVictory.getJSONArray("lines").remove(3);
+        hit(cleanVictory,"胜利！",1168,605);
+        if(BattleReport.read(new DailyPage(cleanVictory),life,route)!=63)throw new AssertionError("verified victory, no MVP badge");
+        JSONObject defeated=new JSONObject(cleanVictory.toString());
+        defeated.getJSONArray("lines").getJSONObject(defeated.getJSONArray("lines").length()-1).put("text","败北");
+        if(BattleReport.read(new DailyPage(defeated),life,route)!=0)throw new AssertionError("no defeat advance");
+        hit(defeated,"MVP",138,524);
+        if(BattleReport.read(new DailyPage(defeated),life,route)!=0)throw new AssertionError("MVP does not override loss");
+        layer.setColor(Color.RED);field.drawRect(312,279+300,660,290+300,layer);
+        if(BattleReport.read(new DailyPage(cleanVictory),life,route)!=59)throw new AssertionError("victory cannot replace HP");
+        layer.setColor(green);field.drawRect(117,279+300,660,290+300,layer);
         JSONObject hurt=new JSONObject(battleResult.toString());
         hit(hurt,"中破",146,381);hit(hurt,"胜利！",1168,605);
         hurt.getJSONArray("lines").remove(3);
@@ -221,6 +250,29 @@ public final class Check extends Instrumentation {
             throw new AssertionError("descending level grid");
         hit(choices,"解除",584,685);
         if(Regroup.grid(new DailyPage(choices)))throw new AssertionError("ship dialog over grid");
+        JSONObject filterSheet=new JSONObject("{width:1920,height:1080,lines:[]}");
+        hit(filterSheet,"类型",1396,16);hit(filterSheet,"全部",1024,90);
+        hit(filterSheet,"航母",1035,193);hit(filterSheet,"轻母",1216,191);hit(filterSheet,"装母",1385,190);
+        hit(filterSheet,"重巡",1210,293);hit(filterSheet,"驱逐",1214,391);
+        hit(filterSheet,"潜艇",1028,487);hit(filterSheet,"战巡",1565,194);hit(filterSheet,"战列",1740,194);
+        hit(filterSheet,"等级已满",1355,694);hit(filterSheet,"取消",1301,918);hit(filterSheet,"确定",1659,918);
+        DailyPage menu=new DailyPage(filterSheet);
+        Bitmap selection=Bitmap.createBitmap(1920,1080,Bitmap.Config.ARGB_8888);
+        try{
+            Paint brush=new Paint();brush.setColor(Color.rgb(0,130,224));
+            Canvas paint=new Canvas(selection);
+            if(FleetFilter.chosen(menu,selection,"战巡"))throw new AssertionError("no selected filter");
+            paint.drawRect(992,85,1133,141,brush);
+            if(!FleetFilter.chosen(menu,selection,"全部")||FleetFilter.chosen(menu,selection,"战巡")||
+               FleetFilter.button(menu,"确定")!=null||FleetFilter.cancel(menu)==null)throw new AssertionError("wrong filter target");
+            paint.drawRect(1532,180,1667,247,brush);
+            if(FleetFilter.chosen(menu,selection,"战巡"))throw new AssertionError("multi-select");
+            paint.drawColor(Color.BLACK);paint.drawRect(1532,180,1667,247,brush);
+            if(!FleetFilter.chosen(menu,selection,"战巡"))throw new AssertionError("filter match");
+            hit(filterSheet,"购买",1441,611);
+            if(FleetFilter.chosen(new DailyPage(filterSheet),selection,"战巡")||FleetFilter.cancel(new DailyPage(filterSheet))!=null)
+                throw new AssertionError("dangerous dialog");
+        }finally{selection.recycle();}
         Regroup change=new Regroup(rearrange);
         JSONObject standby=new JSONObject("{lock:'main',name:{text:'测试1',score:.98},level:{text:'LV.84',score:.97},type:{text:'航母(E国)',score:.95}}");
         JSONObject expectedRelief=change.target.roster.getJSONObject(1);
@@ -482,6 +534,26 @@ public final class Check extends Instrumentation {
         changed.getJSONArray("lines").getJSONObject(3).put("text","100%");
         goals.add(changed);
         if(goals.builds()!=0)throw new AssertionError("ambiguous progress");
+        DailyRules.Goals[] practice=new DailyRules.Goals[4];
+        for(int i=0;i<4;i++){
+            JSONObject win=new JSONObject("{width:1920,height:1080,lines:[]}");
+            hit(win,"胜利的滋味",494,148);hit(win,"任务目标:获得3次舰队演习胜利",496,230);
+            hit(win,"任务完成度:",1478,164);hit(win,(i*100/3)+"%",1648,158);
+            practice[i]=new DailyRules.Goals();
+            practice[i].add(win);
+            if(practice[i].practice()!=3-i)throw new AssertionError("practice budget");
+        }
+        if(!practice[0].anotherWin(practice[1])||!practice[1].anotherWin(practice[2])||
+           practice[0].anotherWin(practice[0])||practice[0].anotherWin(practice[2])||
+           practice[1].anotherWin(practice[0])||practice[2].anotherWin(practice[3])||
+           practice[0].anotherWin(goals))throw new AssertionError("challenge only on a verified win");
+        JSONObject firstWin=new JSONObject("{width:1920,height:1080,lines:[]}");
+        hit(firstWin,"常规[演习]",494,148);hit(firstWin,"任务目标:获得1次舰队演习胜利",496,230);
+        hit(firstWin,"任务完成度:",1478,164);hit(firstWin,"0%",1648,158);
+        goals.add(firstWin);
+        if(goals.practice()!=1||goals.anotherWin(practice[2]))throw new AssertionError("first win only");
+        firstWin.getJSONArray("lines").getJSONObject(3).put("text","100%");goals.add(firstWin);
+        if(goals.practice()!=0)throw new AssertionError("conflicting practice reads");
         JSONObject prize=new JSONObject("{width:1920,height:1080,lines:[]}");
         hit(prize,"大获全胜",488,141);
         hit(prize,"任务目标:获得20次胜利",496,230);

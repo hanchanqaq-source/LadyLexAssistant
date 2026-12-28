@@ -62,7 +62,7 @@ final class Provision {
         String read=number==null?vision.strip(b,1565,y+1,1632,y+39,.90):number.getString("text");
         if(read==null||!read.matches("0|[1-9][0-9]{0,2}")){
             if(wide<0)log("quote unreadable field="+line);
-            return wide;
+            return line==2&&wide>250?-1:wide;
         }
         int value=Integer.parseInt(read);
         if(wide>=0&&wide!=value){
@@ -70,12 +70,75 @@ final class Provision {
         }
         return value;
     }
+    // A larger aircraft bill needs a second reading of the itemized price, the balance
+    // and a real deficit on the verified carriers. These are local spending limits.
+    private static final String PLANES="(?:0|[1-9][0-9]{0,2})/[1-9][0-9]{0,2}";
+    private static boolean airSkip(String reason){log("air skipped "+reason);return false;}
+    static boolean largeAirBill(DailyPage p,int price,int carriers)throws Exception{
+        return largeAirBill(p,price,carriers,null,null);
+    }
+    private static boolean largeAirBill(DailyPage p,int price,int carriers,Vision reader,Bitmap frame)throws Exception{
+        if(price<=250||price>600||carriers<=0||carriers>=64)return airSkip("limits");
+        int balance=-1,missing=0,quotes=0;
+        String[] cells=new String[6];
+        for(Inspection.Line r:p.rows){
+            String text=Chart.normalize(r.text);
+            if(Math.abs(r.y-504)<21&&r.x>=1514&&r.x<=1710){
+                if(r.x<1644){
+                    if(++quotes>1)return airSkip("duplicate quote");
+                    if(!text.matches(price+"(?:[!丨|/I](?:[1-9][0-9]{3,6})?)?")||r.score<.87){
+                        if(r.score>=.87&&text.matches("[0-9]{1,3}(?:[!丨|/I][0-9]*)?"))return airSkip("quote mismatch");
+                        quotes=0;continue;
+                    }
+                    if(text.length()<=4)continue;
+                    text=text.substring(4);
+                }
+                if(balance>=0)return airSkip("ambiguous balance");
+                if(r.score>=.87&&text.matches("[1-9][0-9]{3,6}"))balance=Integer.parseInt(text);
+            }
+            if(Math.abs(r.y-481)>16||r.x<72||r.x>1410||!text.matches(PLANES)||r.score<.9)continue;
+            int slot=(int)((r.x-72)/223);
+            if(slot>5||Math.abs(r.x-126-223*slot)>61||cells[slot]!=null)return airSkip("slot");
+            cells[slot]=text;
+        }
+        if(reader!=null){
+            if(quotes==0&&String.valueOf(price).equals(reader.strip(frame,1561,506,1637,545,.93)))quotes=1;
+            if(balance<0){
+                String stock=reader.strip(frame,1663,506,1808,545,.92);
+                if(stock!=null&&stock.matches("[1-9][0-9]{3,6}"))balance=Integer.parseInt(stock);
+            }
+        }
+        if(quotes!=1||balance<price*200)return airSkip("quote="+quotes+" reserve="+(balance>=price*200));
+        for(int i=0;i<6;i++){
+            if((carriers&(1<<i))==0){
+                if(cells[i]!=null)return airSkip("unexpected class");
+                continue;
+            }
+            if(cells[i]==null&&reader!=null){
+                // Depending on the badges at the left, the same counter has two alignments.
+                for(int offset:new int[]{0,62}){
+                    int left=87+223*i+offset;
+                    String value=reader.strip(frame,left,476,left+89,512,.92);
+                    if(value==null||!value.matches(PLANES))continue;
+                    if(cells[i]!=null&&!value.equals(cells[i]))return airSkip("conflicting samples");
+                    cells[i]=value;
+                }
+            }
+            if(cells[i]==null)return airSkip("counter "+(i+1));
+            int held=Integer.parseInt(cells[i].split("/")[0]),total=Integer.parseInt(cells[i].split("/")[1]);
+            if(total>180||held>total)return airSkip("counts");
+            missing+=total-held;
+        }
+        if(missing==0||price<missing||price>missing*18)return airSkip("quantity");
+        return true;
+    }
     private static int[] cost(DailyPage p,Passage plan,Vision vision,Bitmap b)throws Exception{
         if(!shown(p)){log("missing supply controls");return null;}
-        int fuel=0,ammo=0;
+        int fuel=0,ammo=0,carriers=0;
         for(int i=0;i<6;i++){
             int x=96+223*i;
             if(plan!=null){
+                if(plan.roster.getJSONObject(i).getString("type").matches("航母|轻母|装母"))carriers|=1<<i;
                 int matched=0;
                 String name=Passage.normalize(plan.roster.getJSONObject(i).getString("name"));
                 for(Inspection.Line r:p.rows)if(r.x>=x-14&&r.x<=x+163&&Math.abs(r.y-599)<14&&r.score>.83&&
@@ -91,8 +154,9 @@ final class Provision {
             ammo+=a;fuel+=f;
         }
         int aluminium=isolated(p,vision,b,2),f=isolated(p,vision,b,0),a=isolated(p,vision,b,1);
-        if(fuel>600||ammo>750||aluminium<0||aluminium>250||fuel+ammo+aluminium==0||f!=fuel||a!=ammo){
-            log("quote check fuel="+(f==fuel)+" ammo="+(a==ammo)+" planes="+(aluminium>=0&&aluminium<=250));
+        boolean air=aluminium>=0&&(aluminium<=250||largeAirBill(p,aluminium,carriers,vision,b));
+        if(fuel>600||ammo>750||!air||fuel+ammo+aluminium==0||f!=fuel||a!=ammo){
+            log("quote check fuel="+(f==fuel)+" ammo="+(a==ammo)+" planes="+air);
             return null;
         }
         return new int[]{fuel,ammo,aluminium};

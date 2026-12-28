@@ -64,6 +64,15 @@ final class DailyRules {
             return Math.max(due("week"),due("event"));
         }
         boolean expeditions(){return due("trip")+due("trips")+due("great")+due("more")>0;}
+        int practice(){
+            if(missing.getOrDefault("arena",0)<0||missing.getOrDefault("arena3",0)<0)return 0;
+            return due("arena")>0?1:due("arena3");
+        }
+        boolean anotherWin(Goals later){
+            int before=practice();
+            return before>=2&&before<=3&&later.due("arena")==0&&
+                later.practice()==before-1&&later.due("arena3")==before-1;
+        }
         private static int remaining(String bar,int max){
             if(!bar.matches("[0-9]{1,3}%"))return -1;
             int value=Integer.parseInt(bar.substring(0,bar.length()-1)),result=-1;

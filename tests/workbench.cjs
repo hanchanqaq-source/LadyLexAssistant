@@ -143,10 +143,15 @@ const executablePath=process.env.LEX_BROWSER||['C:/Program Files (x86)/Microsoft
   assert.equal(change.plan.roster.filter((v,i)=>v.name!==change.plan.before[i].name).length,1)
   await page.evaluate(plan=>{
     window.onLadyFleet([{team:3,kind:'team',regroup:true,preflight:plan.code,
-      review:'第三队换舰完成，实装已核实',ships:plan.roster.map((m,position)=>({...m,position}))}])
+      review:'第三队换舰完成，实装已核实',verifiedLoadout:22,ships:plan.roster.map((m,position)=>{
+        const row=Array.from({length:4},(_,i)=>({name:i===0?'':m.gear[i],stats:[],on:!!m.gear[i]}))
+        return {...m,position,outfit:[row,row]}
+      })}])
   },change.plan)
   assert.equal(await page.locator('#replaceTeam').isChecked(),true)
   assert.match(await page.locator('#sheet').textContent(),/取消.*游戏.*保留/)
+  assert.match(await page.locator('#sheet').textContent(),/22 格均与档案匹配.*16 格.*6 格/)
+  assert.equal(await page.locator('details.mount-proof[open]').count(),0)
   assert.equal(await page.evaluate(()=>UI.S.fleets[2][1].ship),'测试舰1')
   await action('saveFaces')
   assert.equal(await page.evaluate(()=>UI.S.fleets[2][1].ship),'替补航母')

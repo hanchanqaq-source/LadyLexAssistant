@@ -84,7 +84,9 @@ final class Arena {
            inspector.action("battle",fresh().page)==null)throw new IllegalStateException("未确认演习导航");
         tap(p,590,51,1960);
     }
+    boolean settled;
     String run()throws Exception{
+        settled=false;
         enter();
         int skipped=0;
         for(int index=0;index<6;index++){
@@ -354,6 +356,7 @@ final class Arena {
         device.stage("演习"+rules.fleet+"队");
         tap(p,1698,992,2220);
         fight();
+        settled=true;
         return "已结算演习 1 场"+(skipped==0?"":"，跳过 "+skipped+" 队");
     }
 }

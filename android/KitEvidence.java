@@ -79,14 +79,16 @@ final class KitEvidence {
         return matched(table,0,0);
     }
     void requireReady(Passage plan,JSONObject team)throws Exception{
+        team.remove("verifiedLoadout");
         String block=plan.checkTeam(team);
         if(!block.isEmpty())throw new IllegalStateException(block+"，未出征");
-        int fighters=0,carriers=0,bb=0;
+        int fighters=0,carriers=0,bb=0,confirmed=0;
         for(int i=0;i<6;i++){
             JSONObject ship=plan.roster.getJSONObject(i);
             JSONArray eq=ship.getJSONArray("gear");
             JSONObject observation=team.getJSONArray("ships").getJSONObject(i);
             if(!matches(eq,observation.getJSONArray("outfit")))throw new IllegalStateException("第"+(i+1)+"位装备名称或属性待核对，未出征");
+            confirmed+=eq.length();
             String type=ship.getString("type");
             Set<String> types=new HashSet<>();
             for(int j=0;j<eq.length();j++){
@@ -101,5 +103,6 @@ final class KitEvidence {
             else throw new IllegalStateException("第"+(i+1)+"位装备不满足作战要求");
         }
         if(bb+carriers<2||carriers>0&&fighters<1)throw new IllegalStateException("缺少主力或制空装备");
+        team.put("verifiedLoadout",confirmed);
     }
 }
