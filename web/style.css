@@ -559,4 +559,12 @@ dialog::backdrop{background:#0b213f6e;backdrop-filter:blur(4px)}
   .mastinner nav button{padding-inline:3px}
   .mastinner .brand b{font-size:1.13rem;letter-spacing:0}
 }
+@media(min-width:550px) and (max-width:800px) and (max-height:640px) and (orientation:landscape){
+  .mastinner .device .auth-detail{display:none}
+  .mastinner nav .ico{display:none}
+  .mastinner nav button{padding-inline:3px}
+}
+@media(max-width:365px){
+  .mastinner .device .auth-detail{display:none}
+}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

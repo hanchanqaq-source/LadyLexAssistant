@@ -68,6 +68,27 @@ test('a protected set can be used without claiming graduation and a single spare
   assert.equal(s.port.gear['F2A水牛'],1)
   assert.equal(L.restore(L.backup(s)).port.ships[0].keepKit,true)
 })
+test('one spare fills the team first, a second can graduate the preferred ship',()=>{
+  const s=fleet(),p=s.port
+  p.ships[0].equipped=['F2A水牛']
+  p.mounted={'F2A水牛':1}
+  p.gear={'F-4B':1}
+  const plan=F.focus(s,[0,1],'制空',0)
+  assert.equal(plan.first.i,1)
+  assert.equal(plan.rows[0].slots[0].source,'原装')
+  assert.equal(plan.rows[1].slots[0].name,'F-4B')
+  assert.equal(plan.stock['F-4B'],0)
+  assert.equal(p.gear['F-4B'],1)
+  p.gear['F-4B']=2
+  const spare=F.focus(s,[0,1],'制空',0)
+  assert.equal(spare.first.i,0)
+  assert.equal(spare.rows[1].slots[0].name,'F-4B')
+  p.gear['F-4B']=1
+  assert.throws(()=>F.reserveKit(s,spare.first,'制空'))
+  F.reserveKit(s,plan.first,'制空')
+  assert.equal(p.kitPlans[0].name,'赤城')
+  assert.equal(F.focus(s,[0,1],'制空',0).first,null)
+})
 test('confirmed observation survives reload, respects protected records and blocks stale free stock',()=>{
   const s=fleet(),p=s.port,x=p.ships[0]
   const seen=Date.now()

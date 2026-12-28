@@ -134,10 +134,12 @@ window.UI=(function(L,G,C){
   const navButton=(page,tab,label,icon='ChevronRight',cls='link')=>btn('data-go="'+page+'/'+tab+'"',label,icon,cls);
   function header(){
     const status=V.device;
-    if(android)status.text=UI.linked?'联动版 · '+(UI.connected()?'已授权':'未授权'):'普通版 · 截图';
+    if(android)status.text=UI.linked?(UI.connected()?'游戏联动 · 已授权':'手动模式 · 未授权'):'普通版 · 截图';
+    const main=win?V.ready?'母港已识别':status.state==='front'?'MuMu 已连接':'MuMu 0 号':status.text;
+    const [mode,permission]=android?main.split(' · '):[main];
     $('mast').innerHTML=`<div class="wrap mastinner"><button class="brand" data-go="home/today" aria-label="太太助手首页"><img src="assets/emblem.svg" alt=""><b>太太助手</b><span>战舰少女R</span></button>
       <nav aria-label="主导航">${Object.entries(tabs).map(([key,[name,icon]])=>btn('data-nav="'+key+'" aria-current="'+(key===V.page?'page':'false')+'"',name,icon,key===V.page?'active':'')).join('')}</nav>
-      <div class="end"><button data-action="device" class="device" title="${esc(status.text)}"><i class="dot ${V.ready?'green':status.state==='front'?'blue':''}"></i>${esc(win?V.ready?'母港已识别':status.state==='front'?'MuMu 已连接':'MuMu 0 号':status.text)}</button>${act('settings','','Settings','iconbtn','设置与资料')}</div></div>`;
+      <div class="end"><button data-action="device" class="device" title="${esc(status.text)}" aria-label="${esc(main)}"><i class="dot ${V.ready?'green':status.state==='front'?'blue':''}"></i><span>${esc(mode)}${permission?'<span class="auth-detail"> · '+esc(permission)+'</span>':''}</span></button>${act('settings','','Settings','iconbtn','设置与资料')}</div></div>`;
   }
   function subnav(){
     return `<div class="subnav" role="group" aria-label="子页面">${Object.entries(tabs[V.page][2]).map(([k,name])=>btn('data-tab="'+k+'" aria-pressed="'+(V.tab===k)+'"',name,'',V.tab===k?'active':'')).join('')}</div>`;

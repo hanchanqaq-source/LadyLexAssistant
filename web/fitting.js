@@ -235,7 +235,8 @@ window.Fitting=(function(C,G,H,L,R){
     const ship=s.port.ships[row.i];
     if(!ship||!roles.includes(role)||row.protected||row.name!==ship.name||ship.lock!=='main'||!ship.slots||
        ship.slots!==row.slots.length||!ownHull(ship.name))throw Error('请先确认上锁主力、装备槽和已有配装');
-    const fresh=fit(s,[row.i],role,Date.now(),row.i).rows[0];
+    const fresh=row.party?focus(s,row.party,role).first:fit(s,[row.i],role,Date.now(),row.i).rows[0];
+    if(fresh?.i!==row.i||fresh.protected)throw Error('本队配装需求已变，请重新推荐');
     if(!fresh||!row.slots.every((slot,j)=>slot.name===fresh.slots[j].name&&slot.old===fresh.slots[j].old))throw Error('可用装备有变化，请重新推荐');
     const before=currentKit(ship),gear=row.slots.map(x=>x.name);
     if(!gear.some((v,i)=>v&&v!==before[i]))throw Error('当前没有可替换的闲置装备');
@@ -260,10 +261,12 @@ window.Fitting=(function(C,G,H,L,R){
       });
     }
     const pool=Object.keys(stock).filter(n=>stock[n]>0);
-    const seen=new Set();
+    const owned=new Set([...Object.keys(p.gear).filter(n=>p.gear[n]>0),...Object.keys(p.mounted).filter(n=>p.mounted[n]>0)]);
+    for(const v of p.ships)for(const name of v.equipped||[])owned.add(name);
+    const seen=new Set(),party=[],needs=new Map();
     for(const i of new Set(indices)){
       const ship=p.ships[i];
-      if(!ship||rows.length>=6)continue;
+      if(!ship||party.length>=6)continue;
       if(!active(ship)||ship.lock!=='main'||!unique(ship)||seen.has(ship.name)){
         warnings.push(ship.name+' · 占用中或主力身份未确认，已跳过');continue;
       }
@@ -273,6 +276,13 @@ window.Fitting=(function(C,G,H,L,R){
       if(!criteria.length)warnings.push(ship.name+' · 特殊舰种，请按游戏适配表手动配置');
       const current=currentKit(ship),plan=i===revisit?null:reserved(p,ship);
       const frozen=i!==revisit&&(ship.keepKit||ship.verifiedGear||!!plan);
+      party.push({ship,i,type,criteria,slots,current,plan,frozen});
+      if(!frozen)current.forEach((name,j)=>{
+        const kind=criteria[j]?.[0];
+        if(kind&&C.gear[name]?.[0]!==kind)needs.set(kind,(needs.get(kind)||0)+1);
+      });
+    }
+    for(const {ship,i,type,criteria,slots,current,plan,frozen} of party){
       for(let j=0;j<current.length;j++){
         const old=current[j],rule=criteria[j];
         if(!rule){
@@ -280,9 +290,12 @@ window.Fitting=(function(C,G,H,L,R){
         }
         const [kind,stat]=rule;
         const good=name=>name&&C.gear[name]?.[0]===kind;
-        const best=pool.filter(name=>stock[name]>0&&good(name)).sort((a,b)=>score(b,stat)-score(a,stat))[0];
-        const preferred=[...new Set([...Object.keys(p.gear),...Object.keys(p.mounted),...p.ships.flatMap(v=>v.equipped||[])])]
-          .filter(n=>good(n)&&(p.gear[n]>0||p.mounted[n]>0||p.ships.some(v=>v.equipped?.includes(n))))
+        const free=pool.filter(name=>stock[name]>0&&good(name)).sort((a,b)=>score(b,stat)-score(a,stat));
+        const needed=needs.get(kind)||0,fill=!frozen&&!good(old);
+        if(fill)needs.set(kind,needed-1);
+        // Keep at least one compatible spare per unfilled role before replacing a working item.
+        const best=fill||free.reduce((n,k)=>n+stock[k],0)>needed?free[0]:null;
+        const preferred=[...owned].filter(good)
           .sort((a,b)=>score(b,stat)-score(a,stat))[0]||'';
         const owners=preferred?[...holders(p,preferred),...(takenBy.get(preferred)||[])]:[];
         if(uncertain.includes(preferred)&&!warnings.includes(preferred+' · 新识别到实装，需重新核对闲置数量'))
@@ -291,7 +304,8 @@ window.Fitting=(function(C,G,H,L,R){
         if(frozen){
           const kept=plan?.gear[j]||old,valid=kept===old||holds[ship.name]?.[j];
           if(!valid)warnings.push(ship.name+' · 预留库存有变化，需重新核对');
-          const upgrade=best&&good(kept)&&score(best,stat)>score(kept,stat)?best:'';
+          // A protected slot only shows a possible upgrade. It never claims that copy.
+          const upgrade=free[0]&&good(kept)&&score(free[0],stat)>score(kept,stat)?free[0]:'';
           slots.push({old,name:kept,stat,kind,ideal,preferred,owners,upgrade,
             source:!valid?'待核对':kept===old?'保留':'已预留'});
           continue;
@@ -315,6 +329,7 @@ window.Fitting=(function(C,G,H,L,R){
     const order=valid.includes(preferred)?[preferred,...valid.filter(i=>i!==preferred)]:valid;
     const result=fit(s,order,role,now);
     const first=result.rows.find(r=>!r.protected&&r.slots.some(slot=>slot.source==='库存'))||null;
+    if(first)first.party=order;
     return {...result,first};
   }
   function duplicates(s,now=Date.now()){
@@ -357,12 +372,30 @@ window.Fitting=(function(C,G,H,L,R){
     };
     const sub=Object.values(m.enemies).some(e=>e.潜艇);
     const cond=p.shipGoal==='压制'&&m.suppress!=='无'?m.suppress:'';
+    const taskForce=!cond&&(code==='2-6'||code==='7-4');
+    if(taskForce){
+      // First-clear draft, not a claim that suppression conditions are mandatory.
+      const rank=v=>{
+        const kinds=Array.from(v.equipped||[],name=>C.gear[name]?.[0]);
+        const match=v.type==='驱逐'||v.type==='轻巡'?kinds.some(k=>['声纳','反潜装备'].includes(k)):
+          aviation.includes(v.type)?kinds.some(k=>['常规轰炸机','攻击机'].includes(k)):kinds.includes('大型主炮');
+        return (v.level>=Math.min(75,Number(code.split('-')[0])*9+12)?100:0)+
+          (status(v).filled?30:0)+(match?12:0)+(v.type==='战巡'&&v.name==='胡德'?8:0);
+      };
+      const scores=new Map(pool.map(v=>[v,rank(v)]));
+      pool.sort((a,b)=>scores.get(b)-scores.get(a));
+      if(need(['战巡'],1))warnings.push('缺少可用的战巡旗舰，先核对其他路线');
+      if(need(['战列'],2))warnings.push('两艘战列尚未配齐');
+      if(need(['驱逐','轻巡'],1))warnings.push('缺少反潜护卫');
+      if(need(code==='7-4'?['航母']:['航母','装母'],2))warnings.push('双航母未配齐，先核对制空');
+      if(code==='7-4')warnings.push('本图有循环航线，请核对已开放的分支');
+    }
     const eq=cond.match(/^(驱逐|轻巡|重巡|战巡|战列|航母|轻母|潜艇)([=≥])(\d+)$/);
     if(eq){
       const lack=need([eq[1]],+eq[3]);
       if(lack)warnings.push('压制要求 '+cond+'，缺少 '+lack+' 艘'+eq[1]);
     }else if(cond)warnings.push('请检查压制条件 '+cond);
-    if(!eq||eq[2]!=='='||+eq[3]!==6){
+    if(!taskForce&&(!eq||eq[2]!=='='||+eq[3]!==6)){
       if(sub&&!ships.some(v=>['驱逐','轻巡','轻母'].includes(v.type)))need(['驱逐','轻巡','轻母'],1);
       for(const [types,n] of [[aviation,2],[['战列','战巡'],2],[['驱逐','轻巡','重巡'],1]]){
         need(types,n-ships.filter(x=>types.includes(x.type)).length);

@@ -10,13 +10,13 @@
   UI.connected=()=>!!(UI.linked&&android.connected?.());
   UI.hasLinked=()=>!!(android&&!UI.linked&&android.hasLinked?.());
   UI.linkButton=()=>UI.hasLinked()?act('openLinked','打开联动版','Smartphone','btn secondary'):act('linkHelp','如何联动','CircleHelp','btn secondary');
-  const offlineTip='普通版只读你选择或分享的截图。联动版能在你翻页时连续读屏。两版的本机档案分开保存，可在设置里复制备份后恢复。';
+  const offlineTip='太太助手已合并攻略、截图识别和可选的游戏联动。旧普通版的本机档案独立保留，可到设置里复制备份，再到太太助手恢复。';
   action('openLinked',()=>{
     if(!UI.hasLinked()||!android.openLinked?.())linkHelp();
   });
   function linkHelp(){
     modal('如何使用联动版',note(offlineTip)+
-      '<p>在同一部安卓 11 或以上的设备安装「太太-Android-联动.apk」，桌面上会多一个绿色的「太太·联动版」。</p><p>打开联动版后点「读游戏画面」，按提示授权。每次读屏前都要确认，授权本身不会开始盘点。</p>',
+      '<p>安卓 11 及以上安装「太太助手.apk」即可。只查攻略、配装或导入自己选的截图时，无需开启无障碍。</p><p>想让助手操作游戏，点「读游戏画面」，按提示开启联动。每次读屏前单独确认，授权本身不会开始盘点。</p>',
       act('close','知道了','','btn primary'));
   }
   action('linkHelp',linkHelp);

@@ -128,7 +128,7 @@
     const chosen=plan.first;
     const options=party.map((m,j)=>[ids[j],m.name+' · Lv.'+m.level]);
     V.focusPlan=chosen;
-    modal('逐舰毕业',note('先照顾本队要用的装备。只分配闲置件，已保护、正在用和已预留的装备都会保留。每次只为一艘预留。')+
+    modal('逐舰毕业',note('先用闲置装备补齐全队缺口，有余量再给优先舰升级。保留已保护、已装备和已预留的物品。每次只为一艘预留。')+
       (ids.length?`<div class="kit-controls">${field('这次优先',select('focus-ship',[[-1,'按本队顺序'],...options],index,'优先舰船'))}${field('用途',select('focus-role',F.roles,role,'配装用途'))}</div>`:
         note('还没有匹配到本队的锁定主力。请先识别四队。'))+
       (chosen?`<div class="menurow">${photo(S.port.ships[chosen.i])}<div class="fill"><b>先给 ${esc(chosen.name)} 配装</b>

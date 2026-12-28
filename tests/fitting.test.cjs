@@ -158,6 +158,26 @@ test('bath timers cover equivalent names and release without changing manual occ
   p.ships.push(hull('U81',1,'main',{type:'潜艇'}))
   assert.equal(F.fit(s,[0],'均衡',t+20*60000).rows.length,0)
 })
+test('route drafts honor the flagship, escorts and fitted ships before suggesting a change',()=>{
+  const s=L.create()
+  const kit=(name,level,gear)=>hull(name,level,'main',{equipped:[gear],slots:1})
+  s.port.ships=[hull('企业',120),kit('萨拉托加',100,'天河'),kit('赤城',96,'天河'),
+    kit('胡德',95,'德国双联406毫米炮'),kit('星座',110,'德国双联406毫米炮'),
+    kit('黎塞留',108,'德国双联406毫米炮'),kit('威斯康星',98,'德国双联406毫米炮'),
+    kit('吹雪',108,'改良型声纳'),hull('白雪',120),hull('加贺',119,'copy')]
+  for(const code of ['2-6','7-4']){
+    const pick=F.lineup(s,code,t)
+    assert.equal(pick.ships[0].name,'胡德')
+    assert.equal(pick.ships.filter(x=>x.type==='战列').length,2)
+    assert.ok(pick.ships.some(x=>x.name==='吹雪'))
+    assert.ok(!pick.ships.some(x=>x.name==='企业'))
+    assert.equal(pick.ships.length,6)
+  }
+  s.port.ships[3].busy=true
+  assert.equal(F.lineup(s,'7-4',t).ships[0].name,'星座')
+  s.port.ships[4].busy=true
+  assert.match(F.lineup(s,'2-6',t).warnings.join(''),/战巡旗舰/)
+})
 test('map formation excludes unknown locks, duplicates, busy ships and honors exact suppression',()=>{
   const s=L.create()
   s.port.ships=['吹雪','白雪','初雪','深雪','晓','响'].map(name=>hull(name,80))

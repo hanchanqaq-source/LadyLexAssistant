@@ -36,14 +36,14 @@ const executablePath=process.env.LEX_BROWSER||['C:/Program Files (x86)/Microsoft
       }
       if(os==='android'||os==='linked'){
         await shot('entry')
-        assert.match(await page.locator('#mast').innerText(),os==='linked'?/联动版/:/普通版/)
+        assert.match(await page.locator('#mast').innerText(),os==='linked'?/手动模式 · 未授权/:/普通版 · 截图/)
         assert.match(await page.locator('#main').innerText(),/尚未盘点/)
         if(os==='android'){
           await click('openLinked')
           assert.deepEqual(await pop(),['linked'])
           await page.evaluate(()=>{LadyAndroid.hasLinked=()=>false;onLadyResume()})
           await click('linkHelp')
-          assert.match(await page.locator('#sheet').innerText(),/联动版/)
+          assert.match(await page.locator('#sheet').innerText(),/太太助手\.apk/)
           await page.keyboard.press('Escape')
           assert.deepEqual(await pop(),[])
         }else{
@@ -176,7 +176,7 @@ const executablePath=process.env.LEX_BROWSER||['C:/Program Files (x86)/Microsoft
         await click('accessSettings')
         assert.deepEqual(await pop(),['settings'])
         await page.evaluate(()=>{LadyAndroid.connected=()=>true;window.onLadyResume()})
-        assert.match(await page.locator('#mast').innerText(),/已授权/)
+        assert.match(await page.locator('#mast').innerText(),/游戏联动 · 已授权/)
         assert.deepEqual(await pop(),[],'return from system settings never starts a session')
         await click('beginScan')
         assert.deepEqual(await pop(),[])
