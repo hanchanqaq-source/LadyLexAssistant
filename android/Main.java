@@ -56,11 +56,33 @@ public final class Main extends Activity {
     private final ExecutorService reader=Executors.newSingleThreadExecutor();
     private volatile boolean reading,visible,loaded,closed;
     interface Link {
-        void start(String type,JSONObject plan)throws Exception;
+        void start(String type,JSONObject plan,Intent permission)throws Exception;
+        void test(Main caller);
         void cancel(String why);
         boolean busy();
     }
     static volatile Link service;
+    private static final int SCREEN=411;
+    private Pending pending;
+    private final class Pending {
+        final Link link;
+        final String type;
+        final JSONObject plan;
+        final long until=SystemClock.elapsedRealtime()+120000;
+        Pending(Link link,String type,JSONObject plan){this.link=link;this.type=type;this.plan=plan;}
+        void launch(Intent permission){
+            try{
+                if(!visible||closed||!loaded||reading||link!=service||link.busy()||SystemClock.elapsedRealtime()>=until)
+                    throw new IllegalStateException();
+                PackageManager pm=getPackageManager();
+                Intent launch=pm.getLaunchIntentForPackage(GAME);
+                if(launch==null||!verified(pm,GAME,GAME_CERT)){notice("未找到签名匹配的战舰少女R国服官网版");return;}
+                link.start(type,plan,permission);
+                try{startActivity(launch);}
+                catch(Exception e){link.cancel("无法打开游戏，已停止");}
+            }catch(Exception e){notice("本轮参数或授权已失效，请重新核对");}
+        }
+    }
     // Kept only until the user returns to this app. Never persist full OCR results.
     private static JSONArray pageBatch;
     private static String lastResult="";
@@ -86,13 +108,19 @@ public final class Main extends Activity {
         }
         if(pageBatch!=null){
             if(SystemClock.elapsedRealtime()<=expires)
-                view.evaluateJavascript("window.onLadyScan(JSON.parse("+JSONObject.quote(pageBatch.toString())+"))",null);
+                view.evaluateJavascript((pageBatch.optJSONObject(0)!=null&&"team".equals(pageBatch.optJSONObject(0).optString("kind"))?
+                    "window.onLadyFleet":"window.onLadyScan")+"(JSON.parse("+JSONObject.quote(pageBatch.toString())+"))",null);
             pageBatch=null;
         }
         if(!lastResult.isEmpty()){
             view.evaluateJavascript("window.onLadyResult("+JSONObject.quote(lastResult)+")",null);
             lastResult="";
         }
+    }
+    static long dailyDate(){return (System.currentTimeMillis()+5L*3600000L)/86400000L;}
+    static String orderState(android.content.SharedPreferences db){
+        if(db.contains("before"))return "pending";
+        return db.getLong("day",0)==dailyDate()&&db.getInt("orders",0)>0?"sent":"open";
     }
     boolean linked(){return LINKED_APP.equals(getPackageName());}
     private Intent pairedApp(){
@@ -225,6 +253,13 @@ public final class Main extends Activity {
     }
     @Override protected void onActivityResult(int code,int result,Intent data){
         super.onActivityResult(code,result,data);
+        if(code==SCREEN){
+            final Pending start=pending;
+            pending=null;
+            if(start!=null&&result==RESULT_OK&&data!=null)view.post(()->start.launch(data));
+            else notice("未授权本轮屏幕共享，未启动任务");
+            return;
+        }
         if(code==PORT_FILE){
             if(result==RESULT_OK&&data!=null&&data.getData()!=null)readInventory(data.getData());
             return;
@@ -266,6 +301,9 @@ public final class Main extends Activity {
 
     final class Local {
         @JavascriptInterface public String mode(){return linked()?"linked":"offline";}
+        @JavascriptInterface public String todayOrder(){
+            return linked()?orderState(getSharedPreferences("daily-limits",Context.MODE_PRIVATE)):"";
+        }
         @JavascriptInterface public boolean connected(){return linked()&&service!=null;}
         @JavascriptInterface public boolean portFile(){
             if(closed||reading||!visible||!loaded||service!=null&&service.busy())return false;
@@ -311,25 +349,34 @@ public final class Main extends Activity {
                 catch(Exception e){notice("请在系统设置中手动查看无障碍服务");}
             });
         }
+        @JavascriptInterface public void testCard(){
+            if(!linked())return;
+            runOnUiThread(()->{
+                Link link=service;
+                if(visible&&loaded&&!closed&&pending==null&&!reading&&view.hasWindowFocus()&&link!=null&&!link.busy())
+                    link.test(Main.this);
+            });
+        }
         @JavascriptInterface public boolean startLocal(String raw){
             if(!linked()||!visible||!loaded||reading||closed||service==null||raw==null||raw.length()>8192)return false;
             Link target=service;
-            if(target.busy())return false;
+            if(target.busy()||pending!=null)return false;
             runOnUiThread(()->{
-                if(!visible||closed||service!=target||target.busy()||!view.hasWindowFocus())return;
+                if(!visible||closed||service!=target||target.busy()||pending!=null||!view.hasWindowFocus())return;
                 try{
                     JSONObject request=new JSONObject(raw);
-                    if(request.length()!=3||!Boolean.TRUE.equals(request.get("confirmed")))throw new IllegalArgumentException();
+                    boolean mirror=Boolean.TRUE.equals(request.opt("mirror"));
+                    if(request.length()!=(mirror?4:3)||!Boolean.TRUE.equals(request.get("confirmed")))throw new IllegalArgumentException();
                     String type=request.getString("type");
                     JSONObject plan=request.getJSONObject("plan");
-                    if(!(("scan".equals(type)||"tour".equals(type)||"supplies".equals(type)||"shelf".equals(type))&&plan.length()==0)&&!"run".equals(type))throw new IllegalArgumentException();
-                    PackageManager pm=getPackageManager();
-                    Intent launch=pm.getLaunchIntentForPackage(GAME);
-                    if(launch==null||!verified(pm,GAME,GAME_CERT)){notice("未找到签名匹配的战舰少女R国服官网版");return;}
-                    target.start(type,plan);
-                    try{startActivity(launch);}
-                    catch(Exception e){target.cancel("无法打开游戏，已停止");}
-                }catch(Exception e){notice("本轮参数未通过本机校验，请检查勾选项");}
+                    if(!(("scan".equals(type)||"tour".equals(type)||"supplies".equals(type)||"shelf".equals(type)||"portCheck".equals(type)||"fleetRead".equals(type))&&plan.length()==0)&&!"run".equals(type)&&!"daily".equals(type)&&!"waitVoyage".equals(type))throw new IllegalArgumentException();
+                    Pending job=new Pending(target,type,plan);
+                    if(!mirror){job.launch(null);return;}
+                    if(!"portCheck".equals(type)&&!"daily".equals(type)&&!"fleetRead".equals(type)&&!"waitVoyage".equals(type))throw new IllegalArgumentException();
+                    pending=job;
+                    startActivityForResult(getSystemService(android.media.projection.MediaProjectionManager.class)
+                        .createScreenCaptureIntent(),SCREEN);
+                }catch(Exception e){pending=null;notice("本轮参数未通过本机校验，请检查勾选项");}
             });
             return true;
         }
@@ -364,7 +411,7 @@ public final class Main extends Activity {
             value->{if(!"true".equals(value))finish();});
     }
     @Override public void onDestroy(){
-        closed=true;reader.shutdownNow();
+        closed=true;pending=null;reader.shutdownNow();
         if(active==this)active=null;
         view.removeJavascriptInterface("LadyAndroid");
         view.destroy();

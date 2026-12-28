@@ -27,7 +27,45 @@
     V.code=code;V.query='';V.mapChapter=+code.split('-')[0];go('maps','atlas');
     $('map-detail')?.scrollIntoView({behavior:'instant',block:'start'});
   };
-  action('resumeMap',()=>visit(T.front(S).code));
+  function progressPlan(){
+    const {queue,first,blocked,mode,manual}=T.route(S,V.routeMode,V.routePick);
+    const m=L.mapBy(first);
+    if(m)V.code=first;
+    const draft=m&&!blocked?Fitting.lineup({...S,port:{...S.port,shipGoal:'首通'}},first):null;
+    const preview=draft?.ships||[];
+    const list=C.maps.filter(k=>!S.cleared.includes(k.code)).map(m=>[m.code,m.code+' '+m.name]);
+    const selected=S.config.map.fleet;
+    const body=segment('route-mode',{main:'从当前继续',gaps:'从头补漏',single:'只推一关'},mode)+
+      (mode==='single'?field('选一关',select('route-id',list,V.routePick,'单选海域')):'')+
+      (first?`<div class="port-overview"><span><small>下一关 · 余 ${queue.length} 关</small><b>${esc(first+' '+m.name)}${S.port.boss[first]!=null?' · '+S.port.boss[first]+'%':''}</b></span>${tag('第 '+selected+' 队','blue')}</div>
+        <div class="yard-order">${queue.slice(0,8).map((code,i)=>tag(code,!i?'blue':'')).join('')}${queue.length>8?tag('另 '+(queue.length-8)+' 关'):''}</div>`:
+        note('当前没有后续海域。可切到「从头补漏」核对前面的关卡。'))+
+      (blocked?note('尚未解锁。请先通过 '+blocked+'，不会直接出征。','Lock','warm'):'')+
+      (manual?note('第十章只提供配置建议，请在游戏中手动确认路线。','Map','warm'):'')+
+      (draft?`<h3>首通推荐 · ${preview.length} 艘</h3>
+        <div class="yard-order">${preview.map(s=>tag(s.name+' Lv.'+s.level,'blue')).join('')||'请先识别舰船并确认锁定主力。'}</div>
+        ${draft.warnings.length?note(draft.warnings.join('。'),'Info','warm'):''}`:'')+
+      `<div class="formgrid">${field('优先自然修理（分钟以内）',num('route-rest',S.port.natural,2880,0,'自然修理分钟'))}
+        ${field('推图快修上限（0 禁用）',num('route-budget',S.port.sortieCap,12,0,'推图快修上限'))}</div>`+
+      note('大破撤退，耐久看不清就停。回港优先换船、自然入浴。只有全部替补都不可用、超出等待时间且确认还有额度时才建议快修。')+
+      note('自动排列未通关海域，生成下一关的配队配装草案。此处不会更改游戏编队、花快修或直接出征。','Route');
+    const foot=act('close','返回','','btn secondary')+(first?act('seeRoute','看地图','Map','btn secondary'):'')+
+      (draft?act('routeFit','核对配队配装','Ship','btn primary'):act('mapProgress','海域总览','Map','btn primary'));
+    modal('接着推图',body,foot,true);
+  }
+  action('resumeMap',()=>{
+    V.routeMode=T.front(S).code?'main':'gaps';
+    V.routePick=T.front(S).code||T.route(S,'gaps').first;
+    progressPlan();
+  });
+  on('click','[data-route-mode]',b=>{V.routeMode=b.dataset.routeMode;progressPlan()});
+  on('change','#route-id',()=>{V.routePick=val('route-id');progressPlan()});
+  function keepRoute(){
+    const natural=fromNum('route-rest'),cap=fromNum('route-budget');
+    S.port.natural=natural;S.port.sortieCap=cap;UI.save();
+  }
+  action('seeRoute',()=>{keepRoute();visit(V.code)});
+  action('routeFit',()=>{keepRoute();S.fleetIndex=S.config.map.fleet-1;UI.planMap(V.code,'首通')});
   action('mapTeam',()=>UI.planMap(V.code));
   function edit(code){
     const m=L.mapBy(code);V.progressCode=code;

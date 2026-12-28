@@ -394,6 +394,9 @@ test('bath supply bar reads the tool count separately from fuel, steel and the q
    ['0',609,108,16],['全部入浴',815,102],['全部修理',1021,104]]
  const s=review(L.create(),frame(...pg))
  assert.equal(s.port.fast,134)
+ const textOnly=pg.slice(0,-2).concat([['全部入浴',870,107],['全部修理',1073,106]])
+ assert.equal(review(L.create(),frame(...textOnly)).port.fast,134)
+ assert.equal(R.read(frame(...textOnly,['全部修理',1066,107])).some(x=>x.key==='快修'),false)
  assert.deepEqual(s.port.stocks,[32691,null,40000,null])
  for(const bad of [pg.slice(0,-1),pg.filter((_,i)=>i!==3),pg.concat([['4',394,104,14]]),pg.concat([['确认',585,439]])]){
    assert.equal(R.read(frame(...bad)).some(x=>x.key==='快修'),false)

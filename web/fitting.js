@@ -82,9 +82,158 @@ window.Fitting=(function(C,G,H,L,R){
     const data=C.gear[name]?.[1]||{};
     return (Number(data[stat])||0)*1000+Number(data.命中||0)*10+Number(data.回避||0)+Number(data.索敌||0);
   }
-  function fit(s,indices,goal='均衡',now=Date.now()){
+  const ownedTitle=name=>typeof name==='string'&&Object.prototype.hasOwnProperty.call(C.gear,name);
+  function lastMounts(ship,team,pos){
+    const x=ship?.sighting;
+    if(!x||x.team!==team||x.pos!==pos||ship.name!==x.name||ship.level!==x.level||ship.type!==x.type||
+       (ship.lock||'unknown')!==x.lock||JSON.stringify(ship.equipped||[])!==JSON.stringify(x.before))return null;
+    return x.gear;
+  }
+  function observeMounts(p,ship,team,pos,gear,at=Date.now()){
+    if(!ship||!p.ships.includes(ship)||!Number.isInteger(team)||team<0||team>=4||
+       !Number.isInteger(pos)||pos<0||pos>=6||!Number.isSafeInteger(at)||at<1||at>8e12||
+       !Array.isArray(gear)||gear.length!==4||!gear.every(n=>n===null||ownedTitle(n)))
+      throw Error('舰队实装读数无效');
+    const original=(ship.equipped||[]).slice(),confirmed=gear.filter(Boolean);
+    const sameSet=JSON.stringify(confirmed.slice().sort())===JSON.stringify(original.slice().sort());
+    if(!ship.verifiedGear&&!p.kitPlans.some(plan=>plan.name===ship.name)&&sameSet&&confirmed.length===ship.slots&&
+       gear.slice(0,ship.slots).every(Boolean))ship.equipped=confirmed;
+    ship.sighting={team,pos,at,gear:gear.slice(),before:(ship.equipped||[]).slice(),
+      name:ship.name,level:ship.level,type:ship.type,lock:ship.lock||'unknown'};
+  }
+  function recentGear(ship){
+    const x=ship.sighting;
+    return x&&lastMounts(ship,x.team,x.pos)||[];
+  }
+  // A sighting is not a warehouse scan. If a newly seen copy might have come
+  // from the recorded spare pool, do not promise that pool until it is checked.
+  function protectNewHolders(p,stock){
+    const uncertain=new Set();
+    for(const ship of p.ships){
+      const prior=(ship.equipped||[]).slice();
+      for(const name of recentGear(ship)){
+        if(!name||!(stock[name]>0))continue;
+        const i=prior.indexOf(name);
+        if(i>=0)prior.splice(i,1);
+        else if((p.observed['gear|'+name]||0)<=ship.sighting.at){
+          stock[name]=0;uncertain.add(name);
+        }
+      }
+    }
+    return [...uncertain];
+  }
+  function holders(p,name){
+    const names=[];
+    for(const v of p.ships){
+      if(v.equipped?.includes(name))names.push(v.name);
+      else if(recentGear(v).includes(name))names.push(v.name+'（新识别）');
+    }
+    for(const row of p.sharedMounts||[])if(row.name===name&&row.qty)names.push(row.ship+'（同名待核对）');
+    if(!names.length&&p.mounted[name])names.push('已装备，归属待核对');
+    return [...new Set(names)];
+  }
+  function resolve(s,team,pos){
+    const key=L.norm(s.fleets[team]?.[pos]?.ship||'');
+    if(!key)return null;
+    const matches=s.port.ships.filter(x=>L.norm(x.name)===key);
+    const main=matches.filter(x=>x.lock==='main');
+    return main.length===1?main[0]:matches.length===1?matches[0]:null;
+  }
+  const catalogLabels=Object.entries(C.gear).map(([name,[kind,stats]])=>({name,normalized:L.norm(name),stats}));
+  const fullLabels=new Set(catalogLabels.map(v=>v.normalized.replace(/\(装备\)$/,'')));
+  function mountName(a,b){
+    if(![a,b].every(v=>v?.on===true&&Array.isArray(v.stats)))return null;
+    const titles=[a,b].map(v=>[v.name,v.caption].filter(t=>typeof t==='string'&&t.length<=40&&L.norm(t).length>=2)
+      .map(t=>L.norm(t).replace(/^[|丨]+|[|丨]+$/g,'')).filter(t=>t.length>=2));
+    if(titles.some(names=>!names.length))return null;
+    const exact=new Set(titles.flat().filter(t=>fullLabels.has(t)));
+    if(exact.size>1)return null;
+    const read=v=>{
+      const pairs={};
+      for(const row of v.stats){
+        const m=String(row).normalize('NFKC').replace(/[\s:：]/g,'').replace(/−/g,'-').match(/^(命中|火力|轰炸|回避|索敌|耐久|鱼雷|装甲|对空|对潜|航速|幸运|射程)([+-]?[0-9]+(?:\.[0-9]+)?|超长|长|中|短)$/);
+        if(!m)continue;
+        const value=m[1]==='射程'?m[2]:Number(m[2]);
+        if(m[1] in pairs&&pairs[m[1]]!==value)return null;
+        pairs[m[1]]=value;
+      }
+      return pairs;
+    };
+    const one=read(a),two=read(b);
+    if(!one||!two)return null;
+    const agreed=Object.keys(one).filter(k=>one[k]===two[k]).length;
+    const coverage=Object.keys({...one,...two}).length;
+    const found=catalogLabels.filter(({normalized,stats})=>{
+      const full=normalized.replace(/\(装备\)$/,'');
+      if(exact.size&&!exact.has(full))return false;
+      if(![one,two].every(dict=>Object.entries(dict).every(([key,value])=>stats[key]===value)))return false;
+      if(titles.every(names=>names.some(n=>n===normalized||n===full)))return true;
+      // Long captions move. Accept overlapping ends when they reconstruct the entire
+      // title, both frames agree on one stat and a second independent stat is present.
+      if(agreed>=1&&coverage>=2&&titles.some((first,i)=>first.some(prefix=>
+        prefix.length>=3&&full.startsWith(prefix)&&titles[1-i].some(suffix=>
+          suffix.length>=3&&full.endsWith(suffix)&&prefix.length+suffix.length>=full.length+1))))return true;
+      if(agreed<2)return false;
+      return titles.every(names=>names.some(n=>n.length>=3&&normalized.includes(n)||
+        n.length>=5&&(normalized.includes(n.slice(1))||normalized.includes(n.slice(0,-1)))));
+    });
+    return found.length===1?found[0].name:null;
+  }
+  function readMounts(frames){
+    if(!Array.isArray(frames)||frames.length!==2||!frames.every(f=>Array.isArray(f)&&f.length===4))return null;
+    return frames[0].map((a,j)=>mountName(a,frames[1][j]));
+  }
+  function matchFleet(s,team,read){
+    if(!Array.isArray(read)||read.length>6||team<1||team>4||!Number.isInteger(team))throw Error('队号或站位无效');
+    const seen=new Set();
+    const short=n=>L.norm(n.replace(/[（(][^()（）]+[）)]$/,''));
+    return read.map(({name,level,type,position})=>{
+      if(!Number.isInteger(position)||position<0||position>5||seen.has(position))throw Error('站位有重复');
+      seen.add(position);
+      const ids=[];
+      if(Number.isInteger(level)&&level>=1&&level<=130&&typeof name==='string'&&name.trim()){
+        const exact=s.port.ships.some(v=>L.norm(v.name)===L.norm(name)&&v.level===level);
+        s.port.ships.forEach((v,i)=>{
+          if((exact?L.norm(v.name)===L.norm(name):short(v.name)===short(name))&&v.level===level&&
+            (!type||typeOf(v)===type||v.type===type))ids.push(i);
+        });
+      }
+      return {position,i:ids.length===1?ids[0]:-1};
+    });
+  }
+  const currentKit=ship=>Array.from({length:slotsOf(ship)},(_,j)=>ship.equipped?.[j]||'');
+  function reserved(p,ship){
+    const rec=p.kitPlans?.find(v=>v.name===ship.name);
+    return rec&&JSON.stringify(rec.before)===JSON.stringify(currentKit(ship))?rec:null;
+  }
+  function reserveKit(s,row,role){
+    const ship=s.port.ships[row.i];
+    if(!ship||!roles.includes(role)||row.protected||row.name!==ship.name||ship.lock!=='main'||!ship.slots||
+       ship.slots!==row.slots.length||!ownHull(ship.name))throw Error('请先确认上锁主力、装备槽和已有配装');
+    const fresh=fit(s,[row.i],role,Date.now(),row.i).rows[0];
+    if(!fresh||!row.slots.every((slot,j)=>slot.name===fresh.slots[j].name&&slot.old===fresh.slots[j].old))throw Error('可用装备有变化，请重新推荐');
+    const before=currentKit(ship),gear=row.slots.map(x=>x.name);
+    if(!gear.some((v,i)=>v&&v!==before[i]))throw Error('当前没有可替换的闲置装备');
+    s.port.kitPlans=s.port.kitPlans.filter(r=>r.name!==ship.name);
+    s.port.kitPlans.push({name:ship.name,role,at:Date.now(),gear,before});
+  }
+  const ownHull=name=>Object.prototype.hasOwnProperty.call(C.shipNames,name);
+  function fit(s,indices,goal='均衡',now=Date.now(),revisit=-1){
     const p=s.port,stock={...p.gear},rows=[],missing=[],warnings=[];
     const {active,unique}=H.availability(p,now);
+    const uncertain=protectNewHolders(p,stock);
+    const holds={},takenBy=new Map();
+    for(const saved of p.kitPlans||[]){
+      const ship=p.ships.find(v=>v.lock==='main'&&v.name===saved.name);
+      if(!ship||p.ships[revisit]===ship||reserved(p,ship)!==saved)continue;
+      saved.gear.forEach((item,n)=>{
+        if(!item||item===saved.before[n])return;
+        (holds[saved.name]??=[])[n]=stock[item]>0;
+        if(stock[item]>0)stock[item]--;
+        if(!takenBy.has(item))takenBy.set(item,new Set());
+        takenBy.get(item).add(ship.name+'（已预留）');
+      });
+    }
     const pool=Object.keys(stock).filter(n=>stock[n]>0);
     const seen=new Set();
     for(const i of new Set(indices)){
@@ -97,7 +246,8 @@ window.Fitting=(function(C,G,H,L,R){
       const type=typeOf(ship),criteria=roleList(ship,goal),slots=[];
       if(!ship.slots)warnings.push(ship.name+' · 暂按 '+slotsOf(ship)+' 格试排，请核对实际槽数');
       if(!criteria.length)warnings.push(ship.name+' · 特殊舰种，请按游戏适配表手动配置');
-      const current=Array.from({length:slotsOf(ship)},(_,j)=>ship.equipped?.[j]||'');
+      const current=currentKit(ship),plan=i===revisit?null:reserved(p,ship);
+      const frozen=i!==revisit&&(ship.verifiedGear||!!plan);
       for(let j=0;j<current.length;j++){
         const old=current[j],rule=criteria[j];
         if(!rule){
@@ -106,13 +256,32 @@ window.Fitting=(function(C,G,H,L,R){
         const [kind,stat]=rule;
         const good=name=>name&&C.gear[name]?.[0]===kind;
         const best=pool.filter(name=>stock[name]>0&&good(name)).sort((a,b)=>score(b,stat)-score(a,stat))[0];
+        const preferred=[...new Set([...Object.keys(p.gear),...Object.keys(p.mounted),...p.ships.flatMap(v=>v.equipped||[])])]
+          .filter(n=>good(n)&&(p.gear[n]>0||p.mounted[n]>0||p.ships.some(v=>v.equipped?.includes(n))))
+          .sort((a,b)=>score(b,stat)-score(a,stat))[0]||'';
+        const owners=preferred?[...holders(p,preferred),...(takenBy.get(preferred)||[])]:[];
+        if(uncertain.includes(preferred)&&!warnings.includes(preferred+' · 新识别到实装，需重新核对闲置数量'))
+          warnings.push(preferred+' · 新识别到实装，需重新核对闲置数量');
+        const ideal=byType.get(kind)?.slice().sort((a,b)=>score(b.name,stat)-score(a.name,stat))[0]?.name||'';
+        if(frozen){
+          const kept=plan?.gear[j]||old,valid=kept===old||holds[ship.name]?.[j];
+          if(!valid)warnings.push(ship.name+' · 预留库存有变化，需重新核对');
+          const upgrade=best&&good(kept)&&score(best,stat)>score(kept,stat)?best:'';
+          slots.push({old,name:kept,stat,kind,ideal,preferred,owners,upgrade,
+            source:!valid?'待核对':kept===old?'保留':'已预留'});
+          continue;
+        }
         let name=good(old)?old:'',source=name?'原装':'待补';
-        if(best&&(!name||score(best,stat)>score(name,stat))){name=best;stock[name]--;source='库存'}
+        if(best&&(!name||score(best,stat)>score(name,stat))){
+          name=best;stock[name]--;source='库存';
+          if(!takenBy.has(name))takenBy.set(name,new Set());
+          takenBy.get(name).add(ship.name+'（本次计划）');
+        }
         if(!name){missing.push({ship:ship.name,j,kind,stat});if(old){name=old;source='待核对'}}
         const delta=source==='库存'&&good(old)?(C.gear[name][1][stat]||0)-(C.gear[old][1][stat]||0):null;
-        slots.push({old,name,kind,stat,source,delta});
+        slots.push({old,name,kind,stat,source,delta,preferred,ideal,owners});
       }
-      rows.push({i,name:ship.name,type,level:ship.level,slots,trained:status(ship).trained});
+      rows.push({i,name:ship.name,type,level:ship.level,slots,protected:!!frozen,trained:status(ship).trained});
     }
     return {rows,stock,warnings,missing};
   }
@@ -257,7 +426,7 @@ window.Fitting=(function(C,G,H,L,R){
     }).sort((a,b)=>b.excess-a.excess||b.idle-a.idle);
   }
   const origins={manual:'手配 DIY',observed:'游戏识别',suggested:'推图推荐',training:'养成推荐',preset:'参考队'};
-  const purposes=['主力演习','练级取装','测试备用','测试备用'];
+  const purposes=['主力演习','推图','自由编成','潜艇养成'];
   const opponents={mixed:'常规混编',carriers:'全航母、装母，无反潜',air:'航空为主，有护卫',sub:'潜艇为主'};
   function knownTeam(s,i,{main,active}){
     const names=s.fleets[i].map(x=>x.ship.trim()).filter(Boolean);
@@ -325,5 +494,5 @@ window.Fitting=(function(C,G,H,L,R){
     out.warnings.unshift('优先用养成清单，其次选接近目标等级的上锁舰。旗舰在前，水面与潜艇分开，不动其他三队。');
     return out;
   }
-  return {gift,torpedoes,roles,typeOf,slotsOf,roleList,status,count,fit,duplicates,lineup,upgrades,exchange,audit,origins,purposes,opponents,huntTeams,exercise,trainingTeam};
+  return {gift,torpedoes,roles,typeOf,slotsOf,roleList,status,count,holders,resolve,matchFleet,observeMounts,lastMounts,mountName,readMounts,reserved,reserveKit,fit,duplicates,lineup,upgrades,exchange,audit,origins,purposes,opponents,huntTeams,exercise,trainingTeam};
 })(window.CATALOG,window.GUIDE,window.Harbor,window.Lex,window.PortReader);

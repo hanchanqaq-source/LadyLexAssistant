@@ -58,6 +58,7 @@ final class Inspection {
                     battleFooter.matcher(r.text).matches())continue;
                 if(yardType(kind)!=null&&r.text.equals("点击开始"+yardType(kind))&&r.score>=.86&&
                     r.x>1380&&r.x<1550&&rowIndex(r.y,232)>=0)continue;
+
                 throw new IllegalArgumentException("画面变化或出现弹窗，已停止检查");
             }
             out.add(r);
@@ -148,6 +149,14 @@ final class Inspection {
         return false;
     }
     int[] action(String name,JSONObject p)throws Exception{
+        if(name.equals("returnVoyage"))return Voyages.list(new DailyPage(p))?new int[]{
+            Math.round(61*p.getInt("width")/1920f),Math.round(56*p.getInt("height")/1080f)}:null;
+        if(name.equals("returnShipCard"))return Outfit.matches(p,null)?new int[]{
+            Math.round(67*p.getInt("width")/1920f),Math.round(68*p.getInt("height")/1080f)}:null;
+        if(name.equals("returnDock"))return FleetRead.header(p)?new int[]{
+            Math.round(61*p.getInt("width")/1920f),Math.round(56*p.getInt("height")/1080f)}:null;
+        if(name.equals("returnFormula"))return Factory.page(p)?new int[]{
+            Math.round(62*p.getInt("width")/1920f),Math.round(56*p.getInt("height")/1080f)}:null;
         JSONArray spec=rules.getJSONObject("steps").optJSONArray(name);
         if(spec==null)return null;
         try{String kind=spec.getString(0);if(!match(rows(p,kind),kind))return null;}
@@ -183,13 +192,156 @@ final class Inspection {
     private Vision vision;
     private Vision.Device device;
     private JSONObject current;
-    private JSONObject fresh()throws Exception{
+    // Reconnect only from an interrupted task LIST. Never retry a transaction
+    // or send a second request from a battle, construction or reward dialog.
+    static boolean brokenList(JSONObject page)throws Exception{
+        int w=page.getInt("width"),h=page.getInt("height");
+        JSONArray data=page.getJSONArray("lines");
+        if(h<640||Math.abs((double)w/h-16.0/9)>.018||data.length()>90)return false;
+        Set<String> found=new HashSet<>();
+        String[] labels={"主线","日常","周常","限时","请检查您的网络连接","重试"};
+        int[] xs={548,795,1044,1290,796,918},ys={26,26,26,26,430,587};
+        boolean objective=false;
+        for(int i=0;i<data.length();i++){
+            Line row=new Line(data.getJSONObject(i),w,h);
+            if(row.text.matches(".*(账号|登录|支付|确认|确定|取消|购买|快速|加速|消耗|钻石|领取奖励|提交|验证码|密码|退出|重置|协议|充值|是否|使用道具|断开连接).*"))return false;
+            if(row.text.startsWith("任务目标")&&row.x>425&&row.x<650&&row.y>110&&row.y<930&&row.score>=.86)objective=true;
+            int n=Arrays.asList(labels).indexOf(row.text);
+            if(n<0)continue;
+            if(n<=3&&row.y>106)continue;
+            if(row.score<.89||Math.abs(row.x-xs[n])>49||Math.abs(row.y-ys[n])>32||!found.add(labels[n]))return false;
+        }
+        return objective&&found.size()==labels.length;
+    }
+    private String navigation(JSONObject page)throws Exception{
+        for(String step:new String[]{"backFromQuest","backFromBattle","closeResources","closeMenu","backFromYard","returnFormula","returnDock","returnShipCard","returnVoyage"})
+            if(action(step,page)!=null)return step;
+        return null;
+    }
+    // An explicit request may enter the existing character on the selected
+    // server. No authentication, server switching, acknowledgements or retries.
+    void awaitHome(Vision v,Vision.Device d)throws Exception{awaitHome(v,d,null);}
+    void awaitHome(Vision v,Vision.Device d,Voyages trips)throws Exception{
+        long until=SystemClock.elapsedRealtime()+65000;
+        int titles=0,blanks=0,frames=0,maxLines=0;
+        boolean entered=false,recovered=false;
+        int broken=0,returns=0,unreadFactory=0;
+        android.graphics.Point priorBath=null;
+        String previous=null;
+        d.stage("等待母港");
+        while(d.live()&&SystemClock.elapsedRealtime()<until){
+            Bitmap b=d.frame();
+            JSONObject p;
+            android.graphics.Point bath;
+            try{
+                p=v.startup(b);refineYard(v,p,b);Bath.refine(v,p,b);bath=Bath.recover(p,b);
+                if((frames==1||frames==5)&&bath==null)Bath.diagnostics(p,b);
+            }finally{b.recycle();}
+            if(!d.live())break;
+            if(action("resources",p)!=null)return;
+            if(trips!=null&&trips.resumeAtStart(p,v,this,d)){previous=null;titles=0;continue;}
+            if(brokenList(p)){
+                if(recovered)throw new IllegalStateException("任务页仍然断线，未重复提交");
+                if(++broken>=2){
+                    int x=Math.round(963*p.getInt("width")/1920f),y=Math.round(610*p.getInt("height")/1080f);
+                    d.stage("恢复任务页");
+                    if(!d.move(x,y,x,y,0))throw new IllegalStateException("已离开任务页");
+                    recovered=true;SystemClock.sleep(3300);
+                }
+                previous=null;titles=0;SystemClock.sleep(540);continue;
+            }
+            broken=0;
+            String next=navigation(p);
+            if(next==null&&bath!=null&&bath.equals(priorBath)){
+                if(++returns>4)throw new IllegalStateException("浴场未能正常返回");
+                d.stage("返回母港");
+                int x=Math.round(bath.x*p.getInt("width")/1920f),y=Math.round(bath.y*p.getInt("height")/1080f);
+                if(!d.move(x,y,x,y,0))throw new IllegalStateException("浴场已中断");
+                priorBath=null;previous=null;titles=0;SystemClock.sleep(1700);continue;
+            }
+            priorBath=next==null?bath:null;
+            if(next==null&&(frames==1||frames==5))Outfit.diagnostics(p);
+            boolean hasYard=false;
+            JSONArray content=p.getJSONArray("lines");
+            for(int i=0;i<content.length();i++)
+                if(content.getJSONObject(i).getString("text").matches("开始建造|开始开发"))hasYard=true;
+            unreadFactory=hasYard&&next==null?unreadFactory+1:0;
+            if(unreadFactory>=8)throw new IllegalStateException("工厂页库存或空位不清，没有提交");
+            if(next!=null&&next.equals(previous)){
+                if(++returns>4)throw new IllegalStateException("未能从检查页返回母港");
+                d.stage("返回母港");
+                int[] a=action(next,p);
+                if(!d.move(a[0],a[1],a[0],a[1],0))throw new IllegalStateException("返回母港已中断");
+                previous=null;titles=0;SystemClock.sleep(1700);continue;
+            }
+            previous=next;
+            frames++;
+            int lines=p.getJSONArray("lines").length();
+            maxLines=Math.max(lines,maxLines);
+            blanks=p.optBoolean("blank")?blanks+1:0;
+            if(frames<=3||frames%5==0)android.util.Log.i("LadyLexStatus","startup "+p.getInt("width")+"x"+p.getInt("height")+
+                " frame="+frames+" flat="+blanks+" labels="+lines+" title="+p.optBoolean("enter"));
+            if(blanks>=9&&until-SystemClock.elapsedRealtime()<47000)
+                throw new IllegalStateException("系统截图连续为空白，未操作，请检查模拟器显示设置");
+            if(!entered&&p.optBoolean("enter",false)){
+                if(++titles>=2){
+                    int x=Math.round(1698*p.getInt("width")/1920f);
+                    int y=Math.round(935*p.getInt("height")/1080f);
+                    if(!d.move(x,y,x,y,0))throw new IllegalStateException("标题页切换，已停止");
+                    entered=true;
+                    d.stage("正在进港");
+                    SystemClock.sleep(1800);
+                }
+            }else titles=0;
+            SystemClock.sleep(550);
+        }
+        throw new IllegalStateException("未确认母港，已读 "+frames+" 帧，最多 "+maxLines+" 条文字");
+    }
+    static void refineYard(Vision v,JSONObject p,Bitmap b)throws Exception{
+        JSONArray data=p.getJSONArray("lines");
+        Set<String> tabs=new HashSet<>();
+        int w=p.getInt("width"),h=p.getInt("height");
+        JSONObject[] number=new JSONObject[3];
+        for(int i=0;i<data.length();i++){
+            JSONObject raw=data.getJSONObject(i);
+            if(raw.getJSONArray("box").getInt(1)>h*.18)continue;
+            Line r=new Line(raw,w,h);
+            if(r.y<82&&r.score>.82&&r.text.matches("建造|解装|开发|废弃"))tabs.add(r.text);
+            int s=slot(r);
+            if(s>=0){
+                if(number[s]!=null)return;
+                number[s]=raw;
+            }
+        }
+        if(tabs.size()!=4)return;
+        for(int s=0;s<3;s++){
+            JSONObject old=number[s];
+            int x=1306+210*s;
+            JSONObject hit=v.digits(b,x,107,x+144,172,true);
+            if(hit==null)continue;
+            Line r=new Line(hit,w,h);
+            if(r.score<.92||slot(r)!=s)continue;
+            if(old==null)data.put(hit);
+            else if(r.text.equals(old.getString("text")))old.put("score",r.score);
+            else throw new IllegalStateException("工厂库存局部读数不一致");
+            // The full-screen detector may merge an icon and its adjacent
+            // amount. Only suppress a weak hit anchored on the known icon
+            // when the isolated numeric field has been read independently.
+            for(int i=data.length()-1;i>=0;i--){
+                Line weak=new Line(data.getJSONObject(i),w,h);
+                if(slot(weak)==-2&&weak.score<.84&&Math.abs(weak.x-(1258+210*s))<=13&&
+                    weak.y>=108&&weak.y<143)data.remove(i);
+            }
+        }
+    }
+    JSONObject fresh()throws Exception{
         if(!device.live())throw new IllegalStateException("游戏已离开前台");
         Bitmap b=device.frame();
         try{
             if(w==0){w=b.getWidth();h=b.getHeight();}
             if(w!=b.getWidth()||h!=b.getHeight())throw new IllegalStateException("屏幕大小改变，已停止检查");
             JSONObject result=vision.scan(b);
+            refineYard(vision,result,b);
             if(!device.live())throw new IllegalStateException("游戏已离开前台");
             return result;
         }finally{b.recycle();}
@@ -202,11 +354,17 @@ final class Inspection {
         }
         return counts;
     }
-    private void step(String name)throws Exception{step(name,null,null);}
+    JSONObject sync()throws Exception{return current=fresh();}
+    int maxPages()throws Exception{return rules.getInt("cardsMax");}
+    void step(String name)throws Exception{step(name,null,null);}
     private void step(String name,String record,JSONArray pages)throws Exception{
+        android.util.Log.i("LadyLexStatus","inspect "+name);
         int[] m=action(name,current);
+        for(int wait=0;wait<3&&m==null&&name.matches("develop|buildTab|backFromYard|enterYard|backFromBattle");wait++){
+            SystemClock.sleep(420);current=fresh();m=action(name,current);
+        }
         JSONObject again;
-        if(m==null||!Arrays.equals(m,action(name,again=fresh())))throw new IllegalStateException("未连续确认同一页面，已暂停检查");
+        if(m==null||!Arrays.equals(m,action(name,again=fresh())))throw new IllegalStateException("未连续确认同一页面，已暂停检查（"+name+"）");
         if(record!=null){
             if(!Arrays.equals(quantities(current,record),quantities(again,record)))
                 throw new IllegalStateException("图纸或快建库存前后不同，请重新检查");
@@ -219,6 +377,34 @@ final class Inspection {
     }
     int blueprintCount(JSONObject page)throws Exception{
         return Integer.parseInt(quantities(cleaned("shipStock",page),"shipStock")[0]);
+    }
+    int[] inventory(JSONObject page)throws Exception{
+        String[] q=quantities(cleaned("shipStock",page),"shipStock");
+        return new int[]{Integer.parseInt(q[0]),Integer.parseInt(q[1]),Integer.parseInt(q[2])};
+    }
+    void atHome()throws Exception{
+        current=fresh();
+        if(action("resources",current)==null)throw new IllegalStateException("未确认母港，停止日常");
+    }
+    void bind(Vision v,Vision.Device d){device=d;vision=v;}
+    void enterLineup(Vision v,Vision.Device d)throws Exception{
+        device=d;vision=v;
+        device.stage("识别舰队");
+        atHome();
+        JSONObject again=fresh();
+        if(action("quests",again)==null)throw new IllegalStateException("未连续确认母港");
+        int x=Math.round(1574*w/1920f),y=Math.round(1012*h/1080f);
+        if(!d.move(x,y,x,y,0))throw new IllegalStateException("进入船坞已取消");
+        SystemClock.sleep(1870);
+        current=fresh();
+    }
+    void openYard()throws Exception{
+        atHome();step("openMenu");step("yardPanel");step("enterYard");
+    }
+    void leaveYard()throws Exception{
+        current=fresh();step("backFromYard");
+        if(action("closeMenu",current)!=null)step("closeMenu");
+        atHome();
     }
     int blueprints(Vision v,Vision.Device d)throws Exception{
         vision=v;device=d;
@@ -240,7 +426,7 @@ final class Inspection {
         if(action("closeMenu",current)!=null)step("closeMenu");
         if(action("resources",current)==null)throw new IllegalStateException("已读图纸，请确认是否回到母港");
     }
-    void run(Vision v,Vision.Device d,JSONArray pages)throws Exception{
+    void tasks(Vision v,Vision.Device d,JSONArray pages)throws Exception{
         vision=v;device=d;
         device.stage("港区资源");
         current=fresh();
@@ -266,8 +452,16 @@ final class Inspection {
                 step("scroll");
             }
         }
-        step("backFromQuest");device.stage("战役和核心");
+        step("backFromQuest");
+        if(action("resources",current)==null)atHome();
+    }
+    void run(Vision v,Vision.Device d,JSONArray pages)throws Exception{
+        tasks(v,d,pages);
+        device.stage("战役和核心");
         step("sail");step("battle");
+        for(int attempt=0;attempt<4&&action("backFromBattle",current)==null;attempt++){
+            SystemClock.sleep(490);current=fresh();
+        }
         pages.put(cleaned("battle",current));step("backFromBattle");
         if(action("resources",current)==null)throw new IllegalStateException("已读完，请核对是否回到母港");
     }

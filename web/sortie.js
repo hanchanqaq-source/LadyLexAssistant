@@ -12,6 +12,29 @@ window.Sortie=(function(C,G,L,H){
     }
     return {code,done:done.size,all:order.length,percent:p.boss[code]??null,source};
   }
+  function route(s,mode,selection){
+    const cleared=new Set(s.cleared),start=front(s).code;
+    if(!['main','gaps','single'].includes(mode))throw Error('请选择推图方式');
+    let keys=mode==='single'?[selection]:mode==='gaps'?order:order.includes(start)?order.slice(order.indexOf(start)):[];
+    const queue=keys.filter(k=>order.includes(k)&&!cleared.has(k));
+    const first=queue[0],required=s.port.mapLocks[first];
+    const blocked=required&&!cleared.has(required)?required:'';
+    return {queue,first,blocked,mode,manual:!!first&&first.startsWith('10-')};
+  }
+  function repairChoice(p,{atPort,ships,minutes,substitute,spent,allowFast,stock}){
+    const stop={action:'stop',remaining:0};
+    if(!Array.isArray(ships)||!ships.length||ships.length>6||typeof atPort!=='boolean')return stop;
+    if(!atPort&&ships.includes('大破'))return {action:'retreat',remaining:0};
+    if(!ships.every(v=>['正常','轻伤','小破','中破','大破'].includes(v)))return stop;
+    if(!atPort)return {action:ships.includes('中破')?'retreat':'continue',remaining:0};
+    if(!Number.isFinite(minutes)||minutes<0||minutes>7*1440||typeof substitute!=='boolean')return stop;
+    if(!minutes)return {action:'continue',remaining:0};
+    if(substitute)return {action:'rotate',remaining:0};
+    if(minutes<=p.natural)return {action:'natural',remaining:0};
+    const budget=allowFast===true&&Number.isSafeInteger(stock)&&stock>=0&&Number.isInteger(spent)&&spent>=0
+      ?Math.max(0,Math.min(p.sortieCap-spent,stock-p.reserve)):0;
+    return {action:budget>0?'quick':'wait',remaining:budget};
+  }
   function rank(s,goal='rate',push=false){
     const measured=L.compare(s.sessions),listed=G.routes.map(([code])=>code);
     const rows=L.uniq([...measured.map(x=>x.code),...listed,...s.cleared]).filter(eligible).map(code=>{
@@ -71,5 +94,5 @@ window.Sortie=(function(C,G,L,H){
     if(s.port.sessionMinutes!==45)plan.sessionMinutes=s.port.sessionMinutes;
     return plan;
   }
-  return {eligible,front,rank,today,readiness,windowEnd,rotation};
+  return {eligible,front,route,repairChoice,rank,today,readiness,windowEnd,rotation};
 })(window.CATALOG,window.GUIDE,window.Lex,window.Harbor);

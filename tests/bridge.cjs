@@ -70,7 +70,7 @@ const executablePath=process.env.LEX_BROWSER||['C:/Program Files (x86)/Microsoft
         const code=requests[0].copy
         assert.match(code,/^MRA:\/\/tab-sharing\/v1\//)
         const config=JSON.parse(zlib.inflateRawSync(Buffer.from(code.split('/').at(-1),'base64url')))
-        assert.deepEqual(config.t.map(t=>t.tn),['自动远征','自动演习','结束前任务'])
+        assert.deepEqual(config.t.map(t=>t.tn),['自动远征','结束前任务'])
         await click('close')
         await click('settings');await click('import')
         await page.locator('#backup-input').fill(desktopBackup)
@@ -94,7 +94,7 @@ const executablePath=process.env.LEX_BROWSER||['C:/Program Files (x86)/Microsoft
       }else{
         const [msg]=await pop()
         assert.equal(msg.cmd,'run');assert.equal(msg.confirmed,true);assert.equal(msg.plan.exitGame,false)
-        assert.deepEqual(msg.plan.items.map(v=>v.kind),['expedition','exercise','claim'])
+        assert.deepEqual(msg.plan.items.map(v=>v.kind),['expedition','claim'])
         await send('step','收发远征')
         await click('close')
         await click('clearSelection')

@@ -13,7 +13,7 @@ python -X utf8 scripts/prepare.py desktop
 pwsh -File .\scripts\build_windows.ps1
 ```
 
-双击项目根目录的 `太太.exe`。请保留同目录的 `太太.exe.config`、`desktop.py`、`lady`、`runtime` 和 `web`。不要把可执行文件单独移动到桌面，可创建快捷方式。`.local/profile` 存放个人清单与设置。
+双击项目根目录的 `太太助手.exe`。请保留同目录的 `太太助手.exe.config`、`desktop.py`、`lady`、`runtime` 和 `web`。不要把可执行文件单独移动到桌面，可创建快捷方式。`.local/profile` 存放个人清单与设置。
 
 ### 可选的 MuMu 绑定
 
@@ -37,9 +37,9 @@ python -X utf8 scripts/prepare.py android
 python -X utf8 scripts/build_android.py
 ```
 
-生成 `packages/太太-Android.apk`。脚本使用 Android 35 平台、Build Tools 35 和 Temurin JDK 17。在本机首次签名时生成 `.private/local-signing.p12` 和配套密码文件。请妥善保存，后续覆盖安装需要同一把签名密钥。不要公开这两个文件。应用本身不申请联网、录屏、无障碍或 Root 权限。
+生成 `packages/太太助手-Android-普通.apk`。脚本使用 Android 35 平台、Build Tools 35 和 Temurin JDK 17。在本机首次签名时生成 `.private/local-signing.p12` 和配套密码文件。请妥善保存，后续覆盖安装需要同一把签名密钥。不要公开这两个文件。应用本身不申请联网、录屏、无障碍或 Root 权限。
 
-需要联动版时运行 `python -X utf8 scripts/build_android.py both`。同时生成普通版和适用于 Android 11 起的 `packages/太太-Android-联动.apk`。只有联动版声明无障碍服务，授权由本人在安卓系统管理。`qa` 构建独立测试包，用于合成识别测试。
+需要联动版时运行 `python -X utf8 scripts/build_android.py both`。同时生成普通版和适用于 Android 11 起的 `packages/太太助手-Android-联动.apk`。只有联动版声明无障碍和可选的媒体投影前台服务。需要时，由本人为单次会话同意系统共享，离开游戏或本轮结束即停。`qa` 构建独立测试包，用于合成识别测试。
 
 第三方执行组件可选。以下命令只下载并校验上游安卓包，放在 `packages` 目录。权限、配置和启动流程见[安卓独立使用](../README.md#安卓独立使用)。
 
@@ -60,7 +60,7 @@ python -X utf8 scripts/prepare.py mra
 ```powershell
 & .\runtime\MRA\python\python.exe -X utf8 -m unittest discover -s tests
 python -X utf8 tests/package_check.py
-$check = Start-Process -FilePath .\太太.exe -ArgumentList '--verify' -WindowStyle Hidden -Wait -PassThru
+$check = Start-Process -FilePath .\太太助手.exe -ArgumentList '--verify' -WindowStyle Hidden -Wait -PassThru
 if ($check.ExitCode -ne 0) { throw '桌面自检失败' }
 Get-Content -Encoding utf8 .cache/desktop-verify.txt
 ```

@@ -7,9 +7,10 @@
     const n='第 '+a.fleet+' 编队 · '+a.formation;
     switch(k){
       case 'expedition':return '收取已完成的远征，按原配置续派';
-      case 'exercise':return G.slots[L.clock().slot]+'场 · '+n+' · 不刷新';
+      case 'exercise':return G.slots[L.clock().slot]+'场 · '+n+(S.port.skipSubs?' · 跳过潜艇':'')+' · 不刷新';
       case 'battle':return a.core+'核心 · '+(a.hard?'困难':'普通')+' · '+a.count+' 次';
       case 'build':{
+        if(S.port.pursue){const {target}=DayPlan.draw(S.port);return target?'每日一建 · 补图鉴 · '+target.name:'每日一建 · 等待确认缺船'}
         const r=G.recipes[a.recipe||S.port.recipe];
         return r.label+' · '+r.cost.join(' / ')+' · '+a.count+' 次 · 至少留 '+S.port.buildReserve+' 张蓝图';
       }
@@ -55,7 +56,7 @@
         <div class="date">${ic('CalendarDays',16)} ${c.month} 月 ${c.dom} 日 <span></span> 星期${c.weekday}</div>
         <h1>${hello}，提督</h1>
         <div class="hero-progress"><button data-progress="daily">日常 <b>${d.done}</b> / ${d.all} ${ic('ChevronRight',15)}</button><span></span><button data-progress="weekly">周常 <b>${w.done}</b> / ${w.all} ${ic('ChevronRight',15)}</button></div>
-        <div class="hero-actions">${launch}${act('smartDay','按进度安排','ListChecks','btn glass')}</div>
+        <div class="hero-actions">${launch}${UI.connected()?act('dailyRound','一键日常','ListChecks','btn glass'):act('smartDay','按进度安排','ListChecks','btn glass')}</div>
       </div>
       <div class="signature">CV–2 &nbsp; / &nbsp; LEXINGTON</div>
     </div>
@@ -64,6 +65,7 @@
       <div>${panel(`<div class="tasks-head">${subnav()}${act('presets','常用方案','Layers','link')}</div>`,
       `<div class="joblist">${groups.map(entry).join('')}</div>
         <div class="row spread jobbottom">${btn('data-go="maps/atlas"','添加推图','Plus','link')}${btn('data-go="ops/decisive"','添加决战','Plus','link')}<span class="fill"></span>${act('clearSelection','清空选择','','link subdued')}</div>`,'jobs')}
+        ${panel(title('单独执行',act('waitVoyage','等待远征','Clock3','btn secondary')),'<p class="muted">只等一批远征回港，日常无需等待。</p>','special-job')}
         ${UI.dailyChecks()}
       </div>
       <aside>${UI.profileCard()}${schedule()}${seasonal()}${panel(title('执行记录',act('log','查看','ChevronRight','link')),`<p class="muted">${esc(V.last||S.runs[0]||'尚未执行任务')}</p>`)}</aside>
@@ -103,7 +105,7 @@
     if(a.fleet)fields+=field('出战编队',select('op-fleet',[1,2,3,4].map(n=>[n,'第 '+n+' 编队 · '+(S.fleets[n-1].some(x=>x.ship)?Fitting.origins[S.port.fleetSource[n-1]]:'无草案')]),a.fleet,'编队'),'span2');
     if(a.formation)fields+=field('阵型',select('op-formation',G.formations,a.formation,'阵型'));
     if(a.nodes)fields+=field('战斗节点数',select('op-nodes',[1,2,3,4,5,6],a.nodes,'战斗节点数'));
-    if(k==='build')fields+=field('每日一建 · 选择目标',select('op-recipe',Object.entries(G.recipes).map(([k,v])=>[k,v.label]),S.port.recipe,'建造公式'),'span2');
+    if(k==='build')fields+=act('drawBook','每日补图鉴','Ship','btn secondary span2')+field('每日一建 · 选择目标',select('op-recipe',Object.entries(G.recipes).map(([k,v])=>[k,v.label]),S.port.recipe,'建造公式'),'span2');
     if(a.count)fields+=field('重复次数 · 最多 '+L.maxCount[k],num('op-count',a.count,L.maxCount[k],1,'次数'));
     if(k==='build')fields+=field('至少保留几张蓝图',num('op-reserve',S.port.buildReserve,9999999,1,'蓝图至少保留'))+
       field('最新库存（留空沿用盘点）',num('op-stock','',9999999,0,'手动核对舰船蓝图'));
@@ -115,6 +117,7 @@
     if(k==='battle')fields+=act('coreSettings','按库存选核心','SlidersHorizontal','btn secondary span2');
     if(k==='decisive')fields+=btn('data-manage="repair"','快修上限 · 本轮最多 '+DayPlan.budget(S)+' 次','Bath','btn secondary span2');
     if(k==='exercise'){
+      fields+=check('id="op-skipSubs"',S.port.skipSubs,'对方有一艘潜艇也跳过。看不清舰种时也跳过。','span2');
       fields+=field('按当前对手看建议',select('op-enemy',Object.entries(Fitting.opponents),'mixed','对手舰种'),'span2')+
         '<div id="op-team-note" class="span2">'+exerciseNote(a.fleet,'mixed')+'</div>'+
         '<div class="span2">'+note('本轮使用保存的同一队号和阵型。换队请先核对游戏中的实际队员。好友对战另计，需自行发起。')+'</div>';
@@ -171,6 +174,7 @@
       a[key]=typeof v==='boolean'?$(id).checked:typeof v==='number'?($(id).tagName==='SELECT'?+val(id):fromNum(id)):val(id);
     }
     L.validateConfig(k,a);
+    if(k==='exercise')S.port.skipSubs=$('op-skipSubs').checked;
     if(k==='battle'&&a.core!==S.config.battle.core)S.port.mode='manual';
     if(k==='build'){
       const key=val('op-recipe');if(!L.own(G.recipes,key))throw Error('请重新选择建造公式');
@@ -181,12 +185,65 @@
         PortReader.touch(S.port,'stocks',Date.now(),'item|建造图纸');
       }
       S.port.buildReserve=reserve;
-      S.port.recipe=key;S.port.repeatBuild=$('op-repeat').checked;
+      S.port.recipe=key;S.port.repeatBuild=!S.port.pursue&&$('op-repeat').checked;
+      if(S.port.pursue)a.count=1;
     }
     S.config[k]=a;
     if(!S.selected.includes(k))S.selected.push(k);
     if(k==='map')V.code=a.code;
     close();refresh();toast('已勾选'+G.operations[k][0]);
+  });
+
+  function bookRows(){
+    const {seen,target,pending,completed}=DayPlan.draw(V.yard);
+    const query=val('yardSearch'),show=val('yardFilter');
+    const rows=Object.keys(C.buildable).filter(name=>{
+      const [number]=C.buildable[name];
+      return (show==='all'||(show==='unseen'?!seen.has(name)&&!V.yard.wishes.includes(name):
+        show==='queued'?V.yard.wishes.includes(name):seen.has(name)))&&L.matching(name+' '+C.shipNames[name]+' '+number,query);
+    }).sort((a,b)=>Number(seen.has(a))-Number(seen.has(b))||C.buildable[a][0]-C.buildable[b][0]);
+    $('yardLead').innerHTML=`<div class="port-overview"><span><small>下一艘 · 每日最多 1 张</small>
+      <b>${target?esc(target.name)+'　'+target.cost.join(' / '):'请核对图鉴后添加目标'}</b></span>${tag('待建 '+pending.length+'　已得 '+completed.length,'blue')}</div>
+      ${pending.length?'<div class="yard-order">'+pending.map((r,i)=>btn('data-first="'+esc(r.name)+'"',(i+1)+' '+r.name,'',i?'pill':'pill selected','移到首位')).join('')+'</div>':''}`;
+    $('yardList').innerHTML=(rows.slice(0,V.yardLimit).map(name=>{
+      const r=DayPlan.shipInfo(name),yes=seen.has(name),inBook=V.yard.wishes.includes(name);
+      const held=S.port.ships.some(x=>x.name===name);
+      return `<div class="draw-option"><div><b>${esc(name)}</b> ${tag(r.type)} <small>图鉴 ${r.number} · ${r.time} · 油弹钢铝 ${r.cost.join(' / ')}</small></div>
+        <div class="row wraprow">${yes?held?tag('船坞已见','green'):btn('data-album="'+esc(name)+'"','已点亮 · 撤回','','link'):
+        btn('data-album="'+esc(name)+'"','已点亮','','link')}${yes&&!inBook?'':btn('data-yard-wish="'+esc(name)+'"',inBook?'移出队列':'确认缺少',inBook?'':'Plus',inBook?'link subdued':'btn secondary')}</div></div>`;
+    }).join('')||empty('没有符合的舰船。可切换「全部」查看已有记录。'))+
+      (rows.length>V.yardLimit?act('moreYard','再看 20 艘','','link full'):'');
+  }
+  action('drawBook',()=>{
+    V.yard={...S.port,album:S.port.album.slice(),wishes:S.port.wishes.slice()};V.yardLimit=20;
+    const {seen}=DayPlan.draw(V.yard);
+    const unresolved=Object.keys(C.buildable).filter(name=>!seen.has(name)&&!V.yard.wishes.includes(name)).length;
+    modal('每日补图鉴',`<div id="yardLead"></div>
+      ${check('id="dailyPursue"',S.port.pursue,'用目标配方，每天只建一艘。获得后下一天换目标。','book-enabled')}
+      <p>船坞里没找到的船可能早已点亮图鉴。只把核实过的缺船加入队列，点队列里的名字可移到首位。结果随机。</p>
+      <div class="row filters">${search('yardSearch','','搜舰名、编号或舰种')}${select('yardFilter',[['unseen','待核对 '+unresolved],['queued','我的队列'],['seen','已点亮'],['all','全部']], 'unseen','图鉴范围')}</div>
+      <div id="yardList"></div><p>按舰 R 百科有建造时间的 ${Object.keys(C.buildable).length} 艘筛选。当前可建名单以游戏预览为准。${link(C.sources['舰船获得方式'],'查看来源')}</p>`,
+      act('close','返回','','btn secondary')+act('saveWishes','保存目标','Check','btn primary'),true);
+    bookRows();
+  });
+  on('input','#yardSearch',()=>{V.yardLimit=20;bookRows()});
+  on('change','#yardFilter',()=>{V.yardLimit=20;bookRows()});
+  on('click','[data-yard-wish]',b=>{toggle(V.yard.wishes,b.dataset.yardWish);bookRows()});
+  on('click','[data-album]',b=>{toggle(V.yard.album,b.dataset.album);bookRows()});
+  on('click','[data-first]',b=>{
+    const k=b.dataset.first;V.yard.wishes=[k,...V.yard.wishes.filter(x=>x!==k)];bookRows();
+  });
+  action('moreYard',()=>{V.yardLimit+=20;bookRows()});
+  action('saveWishes',()=>{
+    const p=V.yard;
+    DayPlan.rememberShips(p);
+    const data=Harbor.read({...S.port,wishes:p.wishes,album:p.album,pursue:$('dailyPursue').checked});
+    Object.assign(S.port,{wishes:data.wishes,album:data.album,pursue:data.pursue});
+    if(data.pursue){S.config.build.count=1;S.port.repeatBuild=false}
+    UI.backSheet();refresh();
+    if($('sheet-title')?.textContent==='一键日常')UI.dailyRound();
+    if($('op-count')&&V.edit==='build'&&data.pursue){$('op-count').value='1';$('op-repeat').checked=false;previewBuild()}
+    toast('图鉴队列已保存，未启动建造');
   });
 
   function quest(t){

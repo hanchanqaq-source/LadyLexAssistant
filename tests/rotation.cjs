@@ -39,6 +39,8 @@ const executablePath=process.env.LEX_BROWSER||['C:/Program Files (x86)/Microsoft
       await shot('map-progress')
       await click('dialog [data-action="resumeMap"]')
       assert.equal(await page.evaluate(()=>UI.V.code),'9-1')
+      assert.match(await page.locator('dialog').innerText(),/从头补漏/)
+      await click('dialog [data-action="seeRoute"]')
       await act('mapTeam');assert.match(await page.locator('dialog').innerText(),/一键配队/);await hide()
       await click('[data-nav="ops"]');await click('[data-tab="loot"]')
       await act('addRun')

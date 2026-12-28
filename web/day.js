@@ -1,5 +1,35 @@
 'use strict';
 window.DayPlan=(function(L,G,H,R){
+  const catalog=window.CATALOG,extraRecipes={
+    heavy:{label:'高钢战列',cost:[500,30,650,201]},
+    lightCarrier:{label:'轻母',cost:[300,30,300,300]},
+    auxiliary:{label:'补给与重炮',cost:[200,30,200,30]}
+  };
+  function recipeFor(name){
+    return Object.hasOwn(catalog.buildable||{},name)?catalog.buildable[name][2]:null;
+  }
+  function shipInfo(name){
+    const key=recipeFor(name),recipe=G.recipes[key]||extraRecipes[key];
+    if(!recipe)return null;
+    const [number,time]=catalog.buildable[name];
+    return {name,number,time,key,type:catalog.shipNames[name],cost:recipe.cost.slice(),label:recipe.label};
+  }
+  function known(p){
+    return new Set([...p.album,...p.ships.map(r=>r.name)].filter(n=>Object.hasOwn(catalog.shipNames,n)));
+  }
+  function rememberShips(p){p.album=[...known(p)]}
+  function draw(p){
+    const seen=known(p);
+    const pending=p.wishes.filter(n=>!seen.has(n)).map(shipInfo).filter(Boolean);
+    return {target:pending[0]||null,pending,seen,completed:p.wishes.filter(n=>seen.has(n))};
+  }
+  function drawRequest(s,now=Date.now()){
+    const p=s.port,target=draw(p).target;
+    if(!p.pursue||!target||blueprints(s).available<1||!Number.isInteger(p.items['建造图纸'])||
+       p.buildRequestedAt&&L.clock(p.buildRequestedAt).day===L.clock(now).day||
+       target.cost.some((n,i)=>!Number.isInteger(p.stocks[i])||p.stocks[i]<n))return null;
+    return {...target,count:1};
+  }
   function marked(s,kind,now){
     const t=s.port.observed['limit|'+kind];
     const today=L.clock(now);
@@ -52,14 +82,28 @@ window.DayPlan=(function(L,G,H,R){
     for(const q of extra)checks.push({key:q.key,title:q.title,state:'pending',progress:q.progress,max:q.max});
     return {state,skip,checks};
   }
+  function legacy(s,now=Date.now()){
+    const r=prepare(s,now);
+    r.state.selected=r.state.selected.filter(k=>{
+      if(k==='exercise'&&s.port.skipSubs){
+        r.skip.push('演习需识别潜艇，请用联动版「一键日常」');return false;
+      }
+      if(k==='build'&&s.port.pursue){
+        r.skip.push('补图鉴需核对目标配方，请用联动版「一键日常」');return false;
+      }
+      return true;
+    });
+    return r;
+  }
   function collection(s,now=Date.now()){
     return ['sign','mail'].filter(k=>s.port.daily[k]&&H.stateOf(s,k,now)!=='done');
   }
+  const timed=plan=>plan.items.some(x=>x.kind==='map'||x.kind==='decisive');
   function request(s,now=Date.now(),native=false){
-    const round=prepare(s,now),collect=native?collection(s,now):[];
+    const round=legacy(s,now),collect=native?collection(s,now):[];
     const plan=collect.length&&!round.state.selected.length?{items:[],exitGame:false}:L.plan(round.state);
     if(collect.length){plan.collect=collect;plan.exitGame=false}
-    if(native&&s.port.sessionMinutes!==45)plan.sessionMinutes=s.port.sessionMinutes;
+    if(native&&timed(plan)&&s.port.sessionMinutes!==45)plan.sessionMinutes=s.port.sessionMinutes;
     if(native&&plan.items.some(x=>x.kind==='build'))plan.buildReserve=s.port.buildReserve;
     if(plan.items.some(x=>x.kind==='decisive'))plan.fastBudget=budget(s,now);
     return plan;
@@ -94,5 +138,5 @@ window.DayPlan=(function(L,G,H,R){
     const round=prepare({...s,selected},now);
     return {selected:round.state.selected,core,reasons:[...round.skip,...reasons]};
   }
-  return {remaining,budget,blueprints,specials,prepare,request,collection,consume,suggest};
+  return {remaining,budget,blueprints,specials,prepare,legacy,request,collection,consume,suggest,timed,draw,shipInfo,recipeFor,drawRequest,rememberShips};
 })(window.Lex,window.GUIDE,window.Harbor,window.PortReader);

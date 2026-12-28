@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CACHE = ROOT / '.cache/wiki'
 CHAPTERS = '母港周边哨戒 扶桑海域攻略 星洲海峡突破 西行航线开辟 地中海死斗 北海风暴 比斯开湾战役 新大陆海域鏖战 南狭长海域 极地水域'.split()
 SUBS = ['U-47','U-505','U-81','U-96','U-2540','U-1206','U-1405','U-459','U-3008']
-PAGES = CHAPTERS + ['装备', '战利品与功勋', '远征', '舰队决战——沉默战士','舰娘图鉴'] + SUBS
+PAGES = CHAPTERS + ['装备', '战利品与功勋', '远征', '舰队决战——沉默战士','舰娘图鉴','舰船获得方式'] + SUBS
 SOURCES = {n: 'https://www.zjsnrwiki.com/wiki/' + quote(n) for n in PAGES}
 FIELDS = '火力 装甲 命中 回避 对空 对潜 鱼雷 轰炸 索敌 幸运 射程'.split()
 SHIP_TYPES = '装母 轻母 航母 航战 战列 战巡 重巡 轻巡 驱逐 潜艇 潜水 雷巡 补给 导巡 导驱 防驱 导战 防巡 防战 重炮 机场 要塞'.split()
@@ -177,6 +177,17 @@ def expeditions():
     return out
 
 
+def expedition_xp():
+    data=read('远征').xpath('.//table')[0].xpath('./tbody/tr')
+    if text(data[0][6])!='经验':
+        raise ValueError('Check expedition XP column')
+    result={text(row[0]): int(text(row[6])) for row in data[1:]
+            if len(row)>=12 and re.fullmatch(r'\d+-\d+',text(row[0]))}
+    if len(result)!=len(expeditions()) or result['1-2']!=45:
+        raise ValueError('Missing expedition XP')
+    return result
+
+
 def expedition_items():
     names={'Speed_repair':'快修','Speed_build':'快建','Blueprint-w':'建造图纸','Blueprint-e':'开发图纸'}
     items={}
@@ -216,12 +227,42 @@ def retrofit_costs():
     return out
 
 
+def normal_yard():
+    """Index only named, timed, standard construction entries. The in-game preview takes precedence."""
+    kinds = ship_names()
+    schemes = dict(战列='large',航母='carrier',装母='carrier',航战='carrier',轻母='lightCarrier',
+                   轻巡='small',驱逐='small',重巡='medium',战巡='medium',防驱='missile',导驱='missile',
+                   重炮='auxiliary',补给='auxiliary',潜艇='low')
+    entries = {}
+    for table in read('舰船获得方式').xpath('.//table'):
+        data = rows(table)
+        if not data or data[0][:5] != ['图鉴编号', '', '名称', '舰级', '建造时间']:
+            continue
+        for row in data[1:]:
+            if len(row) < 5 or not re.fullmatch(r'[0-9]{1,2}:[0-5]\d:[0-5]\d', row[4]):
+                continue
+            number, name = row[0], row[2]
+            if not number.isdecimal() or name not in kinds or kinds[name] not in schemes:
+                continue
+            key = schemes[kinds[name]]
+            if name in ('狮(战列舰)', '密苏里'):
+                key = 'heavy'
+            elif name in ('U-96','U-35','303','伊-400','U-103','S-189'):
+                key = 'small'
+            if name in entries:
+                raise ValueError('Ambiguous normal construction record')
+            entries[name] = [int(number), row[4], key]
+    if len(entries) < 190 or len(set(v[0] for v in entries.values())) != len(entries):
+        raise ValueError('Check the construction tables')
+    return entries
+
+
 def build():
     battle = read('舰队决战——沉默战士')
     chests = next(rows(t)[1:] for t in battle.xpath('.//table') if '随机舰娘箱列表' in text(t)[:23])
     data = dict(updated=date.today().isoformat(), chapters=CHAPTERS, fields=FIELDS,
                 maps=parse_maps(), shop=shop(), gear=gear(), expeditions=expeditions(), chests=chests,
-                expeditionItems=expedition_items(),shipNames=ship_names(),retros=ship_names(True),refits=retrofit_costs(),
+                expeditionItems=expedition_items(),expeditionXP=expedition_xp(),shipNames=ship_names(),retros=ship_names(True),refits=retrofit_costs(),buildable=normal_yard(),
                 sources=SOURCES, credit='舰R百科贡献者 · 数据摘取及重组 · CC BY-NC-SA 4.0',
                 license='https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh-hans')
     if len(data['maps']) < 43 or len(data['gear']) < 600 or len(data['shop']) < 300:

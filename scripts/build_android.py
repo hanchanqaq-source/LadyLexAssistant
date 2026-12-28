@@ -20,7 +20,7 @@ JDK=next((SDK/'jdk').glob('jdk-*'))
 PRIVATE=ROOT/'.private'
 STORE=PRIVATE/'local-signing.p12'
 PASS=PRIVATE/'local-signing.pass'
-OUTPUT=ROOT/'packages/太太-Android.apk'
+OUTPUT=ROOT/'packages/太太助手-Android-普通.apk'
 sys.path.insert(0,str(ROOT))
 from scripts.prepare import PACKAGES,digest
 from scripts.build_mobile import make_native,check_android
@@ -71,23 +71,27 @@ def prepare_assets(out,variant):
         ET.SubElement(rule,'data',{a+'mimeType':'image/*'})
     sources=['android/Main.java','android/Vision.java','android/Jobs.java','android/Pictures.java','android/CollectionsStep.java','android/ShipCards.java','android/Trophies.java']
     if linked:
-        sources.extend(['android/Inspection.java','android/Bath.java'])
+        sources.extend(['android/Inspection.java','android/Bath.java','android/FrameCopy.java','android/DailyRules.java','android/DailyPage.java','android/Factory.java','android/FleetRead.java','android/Outfit.java','android/Voyages.java','android/Daily.java'])
         tree.set('package','io.ladylex.link')
         tree.find('uses-sdk').set(a+'minSdkVersion','30')
-        app.set(a+'label','太太·联动版')
+        app.set(a+'label','太太助手')
         if variant=='linked':
+            for permission in ('FOREGROUND_SERVICE','FOREGROUND_SERVICE_MEDIA_PROJECTION'):
+                ET.SubElement(tree,'uses-permission',{a+'name':'android.permission.'+permission})
+            ET.SubElement(app,'service',{a+'name':'io.ladylex.assistant.ScreenShare',a+'exported':'false',
+                a+'foregroundServiceType':'mediaProjection'})
             app.set(a+'icon','@drawable/linked_icon')
             service=ET.SubElement(app,'service',{a+'name':'io.ladylex.assistant.GameService',
                 a+'exported':'true',a+'permission':'android.permission.BIND_ACCESSIBILITY_SERVICE',
-                a+'label':'太太 · 战舰少女R 联动'})
+                a+'label':'太太助手 · 战舰少女R 联动'})
             rule=ET.SubElement(service,'intent-filter')
             ET.SubElement(rule,'action',{a+'name':'android.accessibilityservice.AccessibilityService'})
             ET.SubElement(service,'meta-data',{a+'name':'android.accessibilityservice',a+'resource':'@xml/linked'})
-            sources+=['android/GameService.java']
+            sources+=['android/GameService.java','android/ScreenShare.java','android/ScreenTest.java']
         else:
             tree.set('package','io.ladylex.selftest')
             app.remove(activity)
-            app.set(a+'label','太太 · 离线自检')
+            app.set(a+'label','太太助手 · 离线自检')
             ET.SubElement(tree,'instrumentation',{a+'name':'io.ladylex.assistant.Check',
                 a+'targetPackage':'io.ladylex.selftest'})
             sources.append('android/Check.java')
@@ -100,7 +104,7 @@ def run(*args):
 
 
 def build(variant):
-    destination=OUTPUT if variant=='offline' else ROOT/('packages/太太-Android-联动.apk' if variant=='linked' else '.cache/reader-check.apk')
+    destination=OUTPUT if variant=='offline' else ROOT/('packages/太太助手-Android-联动.apk' if variant=='linked' else '.cache/reader-check.apk')
     os.environ['JAVA_HOME']=str(JDK)
     os.environ['PATH']=str(JDK/'bin')+os.pathsep+os.environ['PATH']
     PRIVATE.mkdir(exist_ok=True)

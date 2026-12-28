@@ -5,6 +5,14 @@ window.UI=(function(L,G,C){
   const win=window.chrome?.webview||null;
   const android=window.LadyAndroid||null;
   let readError=false, stored='';
+  const densities={fit:'自适应',dense:'多看内容',roomy:'大字舒适'};
+  const densityKey='lady.view.density';
+  function setDensity(name,remember=false){
+    if(!Object.prototype.hasOwnProperty.call(densities,name))name='fit';
+    document.documentElement.dataset.density=name;
+    if(remember)try{localStorage.setItem(densityKey,name)}catch{toast('本次显示偏好只在当前窗口有效')}
+  }
+  try{setDensity(localStorage.getItem(densityKey))}catch{setDensity('fit')}
   const S=L.create();
   try{stored=localStorage.getItem(key);if(stored)Object.assign(S,L.restore(stored))}catch{readError=true}
   const tabs={
@@ -49,6 +57,14 @@ window.UI=(function(L,G,C){
   const renderers={},actions={},handlers={click:[],input:[],change:[]};
   const on=(event,selector,fn)=>handlers[event].push([selector,fn]);
   const action=(name,fn)=>actions[name]=fn;
+  on('click','button[data-density]',b=>{
+    if(b.tagName!=='BUTTON')return;
+    setDensity(b.dataset.density,true);
+    for(const other of document.querySelectorAll('button[data-density]')){
+      other.classList.toggle('on',other===b);
+      other.setAttribute('aria-pressed',String(other===b));
+    }
+  });
   let toastTimer;
   function toast(text){
     $('toast').textContent=text;$('toast').classList.add('show');
@@ -57,7 +73,7 @@ window.UI=(function(L,G,C){
   }
   function save(){
     if(V.readonly){toast('旧数据未通过校验，本次更改仅在当前窗口有效');return}
-    try{L.prune(S);localStorage.setItem(key,L.backup(S))}catch{toast('本机存储不可用，请导出备份')}
+    try{DayPlan.rememberShips(S.port);L.prune(S);localStorage.setItem(key,L.backup(S))}catch{toast('本机存储不可用，请导出备份')}
   }
   const toggle=(arr,k)=>{const i=arr.indexOf(k);if(i<0)arr.push(k);else arr.splice(i,1)};
   // Keep live form controls, including unsaved selections and the internal scroll position.
@@ -112,7 +128,7 @@ window.UI=(function(L,G,C){
   function header(){
     const status=V.device;
     if(android)status.text=UI.linked?'联动版 · '+(UI.connected()?'已授权':'未授权'):'普通版 · 截图';
-    $('mast').innerHTML=`<div class="wrap mastinner"><button class="brand" data-go="home/today" aria-label="太太首页"><img src="assets/emblem.svg" alt=""><b>太太</b><span>战舰少女R 助手</span></button>
+    $('mast').innerHTML=`<div class="wrap mastinner"><button class="brand" data-go="home/today" aria-label="太太助手首页"><img src="assets/emblem.svg" alt=""><b>太太助手</b><span>战舰少女R</span></button>
       <nav aria-label="主导航">${Object.entries(tabs).map(([key,[name,icon]])=>btn('data-nav="'+key+'" aria-current="'+(key===V.page?'page':'false')+'"',name,icon,key===V.page?'active':'')).join('')}</nav>
       <div class="end"><button data-action="device" class="device" title="${esc(status.text)}"><i class="dot ${V.ready?'green':status.state==='front'?'blue':''}"></i>${esc(win?V.ready?'母港已识别':status.state==='front'?'MuMu 已连接':'MuMu 0 号':status.text)}</button>${act('settings','','Settings','iconbtn','设置与资料')}</div></div>`;
   }
@@ -172,5 +188,5 @@ window.UI=(function(L,G,C){
     if(readError)toast('原有进度未通过校验，已保护旧数据。可在设置中恢复备份。');
   }
   return {L,G,C,S,V,$,win,android,esc,ic,btn,act,tag,badge,note,empty,title,panel,fmt,duration,bar,link,opts,select,field,num,val,fromNum,
-    search,check,segment,tile,renderers,on,action,toast,save,toggle,close,modal,backTo,backSheet,go,navButton,header,subnav,dock,draw,refresh,listen};
+    search,check,segment,tile,renderers,on,action,toast,save,toggle,densities,setDensity,close,modal,backTo,backSheet,go,navButton,header,subnav,dock,draw,refresh,listen};
 })(window.Lex,window.GUIDE,window.CATALOG);

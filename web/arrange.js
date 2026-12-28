@@ -2,12 +2,16 @@
 (function(H,F){
   const {L,G,C,S,V,$,esc,ic,btn,act,tag,badge,note,empty,title,panel,link,select,field,num,val,fromNum,check,renderers,on,action,toast,save,toggle,close,modal,go,navButton,draw,refresh}=UI;
   function showSlots(row){
-    return `<article class="assignment"><div class="row spread"><b>${esc(row.name)} · Lv.${row.level}</b>${tag(row.type,'blue')}</div>${row.slots.map(({name,source,old,kind,stat,delta},j)=>{
+    return `<article class="assignment"><div class="row spread"><b>${esc(row.name)} · Lv.${row.level}</b>${tag(row.type,'blue')}</div>${row.slots.map(({name,source,old,kind,stat,delta,ideal,preferred,owners,upgrade},j)=>{
       const compare=source==='库存'&&old?old+' → ':'';
       const diff=delta!==null&&delta>0?' · '+stat+' +'+delta:'';
       const sub=source==='待核对'?'该位建议 '+kind+'，暂无合适闲置装备':name?L.stats(name)||'核对适配限制':kind;
+      const lines=[sub];
+      if(ideal&&ideal!==name&&ideal!==preferred)lines.push('图鉴参考 · '+ideal);
+      if(preferred&&preferred!==name)lines.push('港区优选 · '+preferred+(owners?.length?'，已给 '+owners.join('、'):''));
+      if(upgrade)lines.push('可升级为 '+upgrade+'，等你确认后再换');
       return `<div class="kit-row">${tag((j+1)+' · '+source,source==='原装'?'green':source==='库存'?'blue':'gold')}
-        <span class="fill"><b>${esc(compare+(name||'留空')+diff)}</b><small>${esc(sub)}</small></span></div>`;
+        <span class="fill"><b>${esc(compare+(name||'留空')+diff)}</b>${lines.map(t=>'<small>'+esc(t)+'</small>').join('')}</span></div>`;
     }).join('')}</article>`;
   }
   function copyDraft(rows){
@@ -58,8 +62,8 @@
       act('close','返回','','btn secondary')+(single?btn('data-hull="'+V.fitIndex+'"','核对档案','Pencil','btn primary'):
       V.draft.length?act('applyFleet','写入第 '+(S.fleetIndex+1)+' 队草案','Check','btn primary'):act('profile','识别港区','ScanLine','btn primary')),true);
   }
-  UI.planMap=code=>{
-    V.fitMode='map';V.fitRole='均衡';V.fitCode=code||S.port.currentMap||V.code;V.fitGoal=S.port.shipGoal;fleetPlan();
+  UI.planMap=(code,goal)=>{
+    V.fitMode='map';V.fitRole='均衡';V.fitCode=code||S.port.currentMap||V.code;V.fitGoal=goal||S.port.shipGoal;fleetPlan();
   };
   action('planFleet',()=>UI.planMap());
   action('trainingFleet',()=>{

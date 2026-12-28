@@ -6,7 +6,7 @@ import re
 
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "web"
-OUT = ROOT / "packages" / "太太-交互预览.html"
+OUT = ROOT / "packages" / "太太助手-交互预览.html"
 
 
 def digest(source):

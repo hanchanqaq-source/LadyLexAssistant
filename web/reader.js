@@ -148,7 +148,11 @@ window.PortReader=(function(C,G,L,H){
   function readBath(rows,k,emit){
     if(rows.some(r=>/^(?:确认|取消|购买|是否使用)/.test(r.text)))return;
     const anchors=[['选择受损舰船',52,68],['快速修理',484,120],['全部入浴',817,120],['全部修理',1020,120]]
-      .map(([label,x,y])=>rows.find(r=>r.text===label&&Math.abs(r.x/k-x)<49&&Math.abs(r.y/k-y)<20));
+      .map(([label,x,y],i)=>{
+        const hits=rows.filter(r=>r.text===label&&Math.abs(r.y/k-y)<20&&
+          (Math.abs(r.x/k-x)<49||i>=2&&Math.abs(r.x/k-x-51)<12));
+        return hits.length===1?hits[0]:null;
+      });
     if(anchors.some(r=>!r))return;
     const values=rows.filter(r=>r.x>78*k&&r.x<458*k&&Math.abs(r.y-anchors[1].y)<12*k&&/^\d{1,7}$/.test(r.text)).sort((a,b)=>a.x-b.x);
     if(values.length!==3||values.some((r,i)=>Math.abs(r.x/k-[107,246,359][i])>32))return;

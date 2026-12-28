@@ -38,14 +38,28 @@ public final class GameService extends AccessibilityService implements Main.Link
         wm=getSystemService(WindowManager.class);
         Main.service=this;
     }
-    @Override public boolean busy(){return current!=null;}
-    @Override public void start(String type,JSONObject plan)throws Exception{
-        if(current!=null||Main.service!=this||!("run".equals(type)||"scan".equals(type)||"tour".equals(type)||"supplies".equals(type)||"shelf".equals(type)))throw new IllegalStateException();
+    private volatile boolean testing;
+    @Override public boolean busy(){return current!=null||testing;}
+    @Override public void test(Main caller){
+        if(busy()||Main.service!=this||!caller.hasWindowFocus())return;
+        testing=true;
+        new ScreenTest(caller,this,worker,()->testing=false).run();
+    }
+    @Override public void start(String type,JSONObject plan,Intent permission)throws Exception{
+        if(busy()||Main.service!=this||!("run".equals(type)||"scan".equals(type)||"tour".equals(type)||"supplies".equals(type)||"shelf".equals(type)||"portCheck".equals(type)||"daily".equals(type)||"waitVoyage".equals(type)||"fleetRead".equals(type)))throw new IllegalStateException();
         if(!Main.verified(getPackageManager(),Main.GAME,Main.GAME_CERT))throw new IllegalStateException();
         final boolean tasks="run".equals(type);
-        if(!tasks&&plan.length()!=0)throw new IllegalArgumentException();
-        final Session s=new Session(type,tasks?Jobs.compile(this,plan):Collections.emptyList(),plan.optInt("fastBudget",0),plan.optJSONObject("rotation"),Jobs.sessionMinutes(plan));
+        final DailyRules daily="daily".equals(type)?new DailyRules(plan):null;
+        final int waitMinutes="waitVoyage".equals(type)?DailyRules.waitMinutes(plan):0;
+        if(!tasks&&waitMinutes==0&&daily==null&&plan.length()!=0)throw new IllegalArgumentException();
+        final Session s=new Session(type,tasks?Jobs.compile(this,plan):Collections.emptyList(),plan.optInt("fastBudget",0),plan.optJSONObject("rotation"),waitMinutes>0?waitMinutes+4:Jobs.sessionMinutes(plan));
+        s.voyageMinutes=waitMinutes;
         if(tasks)s.collection.addAll(CollectionsStep.kinds(plan));
+        if(daily!=null)s.daily=new Daily(GameService.this,daily);
+        if(permission!=null){
+            if(!s.portCheck)throw new IllegalArgumentException();
+            s.share=ScreenShare.begin(this,permission,()->s.stop("系统已结束临时共享"));
+        }
         current=s;
         worker.execute(s);
     }
@@ -130,6 +144,10 @@ public final class GameService extends AccessibilityService implements Main.Link
                 control("完成",0xf0174580,v->{s.reopen=true;s.stop("盘点结束");});
             }
             control("停止",0xf0b33636,v->s.stop("你已停止本轮"));
+            panel.addOnLayoutChangeListener((v,left,top,right,bottom,ol,ot,or,ob)->{
+                int[] xy=new int[2];v.getLocationOnScreen(xy);
+                s.bounds=new Rect(xy[0],xy[1],xy[0]+v.getWidth(),xy[1]+v.getHeight());
+            });
             wm.addView(panel,lp);
             s.panelReady=true;
             ui.post(new Runnable(){
@@ -143,12 +161,15 @@ public final class GameService extends AccessibilityService implements Main.Link
     }
 
     private final class Session implements Runnable,Vision.Device {
-        final boolean read,tour,supplies,shelf;
+        final boolean read,tour,supplies,shelf,portCheck,fleetRead;
         final int budget;
         final long startAt,untilTime;
         final List<Jobs.Job> jobs;
         final List<String> collection=new ArrayList<>();
         int attempts;
+        ScreenShare.Session share;
+        Daily daily;
+        int voyageMinutes;
         final AtomicBoolean manual=new AtomicBoolean();
         final long expires;
         final int sessionMinutes;
@@ -161,7 +182,9 @@ public final class GameService extends AccessibilityService implements Main.Link
         Session(String type,List<Jobs.Job> jobs,int budget,JSONObject rotation,int minutes){
             sessionMinutes=minutes;
             expires=now()+minutes*60000L;
-            read="scan".equals(type);supplies="supplies".equals(type);tour=supplies||"tour".equals(type);
+            fleetRead="fleetRead".equals(type);
+            portCheck="waitVoyage".equals(type)||"portCheck".equals(type)||"daily".equals(type)||fleetRead;
+            read="scan".equals(type);supplies=portCheck||"supplies".equals(type);tour=supplies||"tour".equals(type);
             shelf="shelf".equals(type);
             this.jobs=jobs;this.budget=budget;
             startAt=rotation==null?0:rotation.optLong("startAt");
@@ -182,11 +205,26 @@ public final class GameService extends AccessibilityService implements Main.Link
         synchronized void stop(String text){
             if(!running)return;
             running=false;reason=text;
-            ui.post(()->{if(current==this)removePanel();});
+            if(portCheck&&text!=null&&text.length()<=68&&text.matches("[，、。 0-9a-zA-Z（）一-龥·\\-]+"))
+                android.util.Log.i("LadyLexStatus","stage 已停止 "+text);
+            ui.post(()->{if(share!=null)share.finish();if(current==this)removePanel();});
+        }
+        private volatile Rect bounds;
+        private volatile String caption="准备中";
+        @Override public boolean ownLabel(String text,JSONArray box,int w,int h){
+            // MediaProjection includes our stop control. Exclude its own words
+            // only within this session's actual Android view, never the game area.
+            Rect r=bounds;
+            if(share==null||r==null||box.length()!=4||w!=screenW||h!=screenH||
+                    !(text.equals("停止")||text.equals(caption)))return false;
+            int x=box.optInt(0),y=box.optInt(1);
+            return r.contains(x+box.optInt(2)/2,y+box.optInt(3)/2)&&x>=r.left-4&&
+                x+box.optInt(2)<=r.right+6&&y>=r.top-4&&y+box.optInt(3)<=r.bottom+6;
         }
         @Override public void stage(String name){
+            if(portCheck)android.util.Log.i("LadyLexStatus","stage "+name);
             final String value=name.length()>7?name.substring(0,7):name;
-            ui.post(()->{if(status!=null&&current==this&&running)status.setText(value);});
+            ui.post(()->{if(status!=null&&current==this&&running){caption=value.replace(" ","");status.setText(value);}});
         }
         @Override public Bitmap frame()throws Exception{
             long pause=lastFrame+420-now();
@@ -194,6 +232,13 @@ public final class GameService extends AccessibilityService implements Main.Link
             int win=window();
             if(!panelReady||win<0)throw new IllegalStateException("离开游戏");
             lastFrame=now();
+            if(share!=null){
+                Point size=new Point();wm.getDefaultDisplay().getRealSize(size);
+                Bitmap b=share.take(size,()->window()==win);
+                if(window()!=win){b.recycle();throw new IllegalStateException("页面已切换");}
+                screenW=b.getWidth();screenH=b.getHeight();
+                return b;
+            }
             CompletableFuture<Bitmap> future=new CompletableFuture<>();
             TakeScreenshotCallback callback=new TakeScreenshotCallback(){
                 @Override public void onFailure(int code){future.completeExceptionally(new IllegalStateException("无法读屏"));}
@@ -201,6 +246,8 @@ public final class GameService extends AccessibilityService implements Main.Link
                     Bitmap wrapper=null;
                     try(HardwareBuffer buf=result.getHardwareBuffer()){
                         if(!running||future.isCancelled()||window()!=win)throw new IllegalStateException();
+                        if((buf.getUsage()&HardwareBuffer.USAGE_PROTECTED_CONTENT)!=0)
+                            throw new IllegalStateException("受保护画面已停止");
                         wrapper=Bitmap.wrapHardwareBuffer(buf,result.getColorSpace());
                         if(wrapper==null)throw new IllegalStateException();
                         Bitmap b=wrapper.copy(Bitmap.Config.ARGB_8888,false);
@@ -268,10 +315,12 @@ public final class GameService extends AccessibilityService implements Main.Link
         @Override public void run(){
             JSONArray pages=new JSONArray();
             try{
-                long until=now()+16000;
+                long until=now()+25000,stableAt=0;
+                int candidate=-1;
                 while(running&&now()<until){
                     int found=window();
-                    if(found>=0){currentWindow=found;started=true;break;}
+                    if(found<0||found!=candidate){candidate=found;stableAt=now();}
+                    if(found>=0&&now()-stableAt>=1600){currentWindow=found;started=true;break;}
                     SystemClock.sleep(250);
                 }
                 if(!started){stop("未检测到全屏游戏，请先手动登录国服官网版");return;}
@@ -287,10 +336,25 @@ public final class GameService extends AccessibilityService implements Main.Link
                     }
                     else if(tour){
                         Inspection inspector=new Inspection(GameService.this);
-                        inspector.run(v,this,pages);
-                        if(supplies){
-                            inspector.yard(pages);
-                            new Bath(GameService.this,v,this).inspectStock(pages);
+                        if(portCheck)inspector.awaitHome(v,this,voyageMinutes>0||daily!=null&&daily.voyageSelected()?new Voyages(GameService.this):null);
+                        if(voyageMinutes>0){
+                            inspector.bind(v,this);
+                            Voyages.Result r=new Voyages(GameService.this).run(inspector,this,voyageMinutes);
+                            if(live()){reopen=true;stop(r.message());}
+                            return;
+                        }
+                        if(fleetRead){
+                            inspector.enterLineup(v,this);
+                            new FleetRead(v,this).run(pages);
+                            inspector.atHome();
+                        }
+                        else if(daily!=null)daily.run(v,this,inspector,pages);
+                        else{
+                            inspector.run(v,this,pages);
+                            if(supplies){
+                                inspector.yard(pages);
+                                new Bath(GameService.this,v,this).inspectStock(pages);
+                            }
                         }
                         if(live()){reopen=true;stop("已回到母港");}
                     }
@@ -326,9 +390,10 @@ public final class GameService extends AccessibilityService implements Main.Link
             finally{
                 if(running)stop("已停止");
                 ui.post(()->{
+                    if(share!=null)share.finish();
                     if(current!=this)return;
                     current=null;removePanel();
-                    String result=read||tour||shelf?reason+" · "+pages.length()+" 页待核对":reason;
+                    String result=daily!=null?daily.report(reason):read||tour||shelf?reason+" · "+pages.length()+" 页待核对":reason;
                     Main.deliver(pages,result);
                     Toast.makeText(GameService.this,result,Toast.LENGTH_SHORT).show();
                     if(reopen){

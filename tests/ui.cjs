@@ -86,7 +86,7 @@ const browserOptions={headless:true,executablePath:browserPath}
       await shot('shop')
       await nav('fleet')
       await click('[data-preset="0"]')
-      await page.locator('[data-ship="0"]').first().waitFor()
+      await page.locator('.member-row').first().waitFor()
       assert.equal(await page.locator('[data-ship="0"]').inputValue(),'胡德')
       await shot('fleet')
       await tab('training')

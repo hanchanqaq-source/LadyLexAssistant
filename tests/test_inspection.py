@@ -121,6 +121,11 @@ class InspectionTests(unittest.TestCase):
         line='战役中获得B胜及以上结算评分将消耗战役挑战次数以及获得奖励'
         self.assertEqual(action('backFromBattle',extend(BATTLE,(line,52,988))),('tap',61,57))
         self.assertIsNone(action('backFromBattle',extend(BATTLE,(line,319,550))))
+        for line in ('战役挑战次数会在每日0：00刷新，每日可使用钻石重置一次','战役挑战次数会在每日0:00刷新,每日可使用钻石重置一次'):
+            self.assertEqual(action('backFromBattle',extend(BATTLE,(line,52,988))),('tap',61,57))
+            self.assertIsNone(action('backFromBattle',extend(BATTLE,(line,52,660))))
+            self.assertIsNone(action('backFromBattle',extend(BATTLE,(line+'，确认',52,988))))
+            self.assertIsNone(action('resources',extend(PORT,(line,52,988))))
         for prefix in ('当日','当'):
             warning=prefix+'连续消耗七次战役挑战次数都没有获得核心时，第八次挑战成功必定获得一个改造核心'
             page=extend(BATTLE,(warning,52,988))

@@ -10,6 +10,7 @@ import java.util.concurrent.TimeUnit;
 import org.json.JSONObject;
 import org.json.JSONArray;
 import java.util.Arrays;
+import java.util.Collections;
 
 /** Synthetic tests run without an activity, accessibility service or connection to a game. */
 public final class Check extends Instrumentation {
@@ -20,6 +21,308 @@ public final class Check extends Instrumentation {
     static void hit(JSONObject p,String t,int x,int y)throws Exception{
         p.getJSONArray("lines").put(new JSONObject().put("text",t).put("score",.98)
             .put("box",new org.json.JSONArray(new int[]{x,y,68,32})));
+    }
+    private void checkNumbers(Vision v)throws Exception{
+        verifyOrder(v);
+        JSONObject dock=new JSONObject("{width:1920,height:1080,lines:[]}");
+        hit(dock,"编队",296,23);hit(dock,"补给",548,23);hit(dock,"装备",792,23);hit(dock,"修理舰船",1706,27);
+        hit(dock,"战列(S国)",146,641);hit(dock,"LV.102★★★★",146,680);hit(dock,"测试舰",228,742);hit(dock,"100/102",304,712);
+        if(!FleetRead.header(dock))throw new AssertionError("lineup header");
+        JSONObject ship=FleetRead.member(Daily.lines(dock),0);
+        if(ship==null||!ship.getString("name").equals("测试舰")||ship.getInt("level")!=102||
+            FleetRead.member(Daily.lines(dock),1)!=null)throw new AssertionError("roster clip");
+        hit(dock,"战巡(E国)",1524,639);hit(dock,"Lv.",1525,681);hit(dock,"106",1577,681);hit(dock,"示例",1624,742);
+        JSONObject last=FleetRead.member(Daily.lines(dock),5);
+        if(last==null||last.getInt("level")!=106)throw new AssertionError("split level read");
+        hit(dock,"71",1584,680);
+        if(FleetRead.member(Daily.lines(dock),5)!=null)throw new AssertionError("ambiguous split level");
+        hit(dock,"另一艘",236,742);
+        if(FleetRead.member(Daily.lines(dock),0)!=null)throw new AssertionError("overlapping names");
+        hit(dock,"确定",178,442);
+        if(FleetRead.header(dock))throw new AssertionError("not plain lineup");
+        JSONObject aTeam=new JSONObject().put("team",1).put("ships",new org.json.JSONArray().put(ship));
+        JSONObject bTeam=new JSONObject().put("team",1).put("ships",new org.json.JSONArray().put(last));
+        FleetRead.supplement(aTeam,bTeam);
+        if(aTeam.getJSONArray("ships").length()!=2)throw new AssertionError("return to team");
+        try{FleetRead.supplement(aTeam,new JSONObject(bTeam.toString()).put("team",2));throw new AssertionError("changed tab");}
+        catch(IllegalStateException expected){}
+        JSONObject kit=new JSONObject("{width:1920,height:1080,lines:[]}");
+        hit(kit,"演示舰",1183,52);hit(kit,"当前装备",1740,215);
+        hit(kit,"耐久",1473,761);hit(kit,"装甲",1476,794);hit(kit,"火力",1691,757);hit(kit,"索敌",1691,932);
+        hit(kit,"406毫米炮",1175,389);hit(kit,"火力+21",1176,436);hit(kit,"命中+6",1176,476);
+        if(!Outfit.matches(kit,"演示舰")||Outfit.matches(kit,"同名测试"))throw new AssertionError("kit identity");
+        hit(kit,"卸下",1218,545);
+        if(Outfit.matches(kit,"演示舰"))throw new AssertionError("unsafe kit popup");
+        Bitmap fields=Bitmap.createBitmap(1920,1080,Bitmap.Config.ARGB_8888);
+        Canvas form=new Canvas(fields);form.drawColor(Color.rgb(24,45,70));
+        Paint ink=new Paint(Paint.ANTI_ALIAS_FLAG);ink.setColor(Color.rgb(255,215,40));
+        ink.setTextSize(30);ink.setFakeBoldText(true);
+        int pos=1326;
+        for(String value:new String[]{"52","6","319"}){
+            form.drawText(value,pos,153,ink);
+            JSONObject out=v.digits(fields,pos-20,107,pos+124,172,true);
+            if(out==null||!out.optString("text").equals(value))throw new AssertionError("read short number "+value);
+            pos+=210;
+        }
+        if(v.digits(fields,500,107,640,172,true)!=null)throw new AssertionError("empty stock");
+        JSONObject inventory=new JSONObject("{width:1920,height:1080,lines:[]}");
+        int xx=300;
+        for(String tab:new String[]{"建造","解装","开发","废弃"}){hit(inventory,tab,xx,20);xx+=248;}
+        hit(inventory,"开始建造",1508,314);
+        hit(inventory,"152",1256,119);
+        JSONObject icon=inventory.getJSONArray("lines").getJSONObject(5);
+        icon.put("score",.77);
+        Inspection yard=new Inspection(getTargetContext());
+        JSONObject ambiguous=new JSONObject(inventory.toString());
+        ambiguous.getJSONArray("lines").getJSONObject(5).put("score",.98);
+        hit(inventory,"319",1742,125);
+        Inspection.refineYard(v,inventory,fields);
+        if(!Arrays.equals(yard.inventory(inventory),new int[]{52,6,319}))throw new AssertionError("icon read as amount");
+        Inspection.refineYard(v,ambiguous,fields);
+        if(yard.action("develop",ambiguous)!=null)throw new AssertionError("unexpected fourth number");
+        fields.recycle();
+    }
+    private void verifyOrder(Vision vision)throws Exception{
+        Factory factory=new Factory(getTargetContext());
+        JSONObject plain=new JSONObject("{width:1920,height:1080,lines:[]}");
+        String[] labels={"燃料","弹药","钢材","铝材","建造日志","建造预览","批量建造","建造","船坞容量","32/80"};
+        int[] xs={326,1068,324,1068,1622,1624,1626,1670,1632,1636};
+        int[] ys={216,216,651,653,698,585,819,927,222,277};
+        for(int n=0;n<labels.length;n++)hit(plain,labels[n],xs[n],ys[n]);
+        if(!Factory.page(plain)||Factory.room(plain)!=48)throw new AssertionError("single order");
+        if(Factory.wheel("490130600400",Factory.LOW)!=0||Factory.wheel(Factory.LOW,Factory.LOW)!=-1)
+            throw new AssertionError("wheel order");
+        if(Factory.direction("490130600400",Factory.LOW,0)!=-1||
+                Factory.direction("090030060030",Factory.LOW,1)!=1)throw new AssertionError("wheel steps");
+        if(Factory.wheel("030030600400",Factory.LOW)!=7||Factory.isolated("030030600400","030030300410",6)||
+            !Factory.isolated("030030600400","030030300400",6))throw new AssertionError("wheel inertia");
+        if(!Factory.changed("490130600400","390130600400",0)||Factory.changed("490130600400","390140600400",0))
+            throw new AssertionError("wrong field moved");
+        if(Factory.changed("490130600400","490130600400",0))throw new AssertionError("no movement");
+        if(!Factory.affordable(new int[]{31,30,60,30},Factory.LOW)||Factory.affordable(new int[]{30,29,60,30},Factory.LOW))
+            throw new AssertionError("cost mismatch");
+        JSONObject full=new JSONObject(plain.toString());
+        full.getJSONArray("lines").getJSONObject(9).put("text","80/80");
+        if(Factory.room(full)!=0)throw new AssertionError("full dock");
+        for(String bad:new String[]{"使用快速建造","钻石","批量建造","取消","是否","购买","网络异常","确定","建造"}){
+            JSONObject changed=new JSONObject(plain.toString());
+            hit(changed,bad,1674,929);
+            if(Factory.page(changed))throw new AssertionError("ambiguous build "+bad);
+        }
+        Bitmap canvas=Bitmap.createBitmap(1920,1080,Bitmap.Config.ARGB_8888);
+        Canvas dest=new Canvas(canvas);dest.drawColor(Color.rgb(237,237,237));
+        Paint brush=new Paint(Paint.FILTER_BITMAP_FLAG);
+        brush.setColor(Color.rgb(234,208,51));dest.drawRect(1590,811,1860,890,brush);
+        brush.setColor(Color.rgb(36,124,216));dest.drawRect(1590,912,1860,1006,brush);
+        if(!Factory.buttons(canvas))throw new AssertionError("single and batch");
+        for(String pattern:new String[]{"490130600400","030030060030"}){
+            brush.setColor(Color.rgb(237,237,237));dest.drawRect(300,365,1510,967,brush);
+            for(int i=0;i<12;i++){
+                Bitmap glyph=Factory.template(getTargetContext(),pattern.charAt(i)-'0');
+                int x=Factory.x(i),y=Factory.y(i),dw=Math.round(glyph.getWidth()*.75f),dh=Math.round(glyph.getHeight()*.75f);
+                dest.drawBitmap(glyph,null,new Rect(x-dw,y-dh,x+dw,y+dh),brush);
+                glyph.recycle();
+            }
+            String code=factory.read(vision,canvas,true);
+            if(!pattern.equals(code)||Factory.low(code)!=pattern.startsWith("030"))
+                throw new AssertionError("wheel check "+code);
+        }
+        brush.setColor(Color.YELLOW);dest.drawRect(1590,912,1860,1006,brush);
+        if(Factory.buttons(canvas))throw new AssertionError("wrong button colour");
+        brush.setColor(Color.BLACK);dest.drawRect(376,378,476,492,brush);
+        if(factory.read(vision,canvas,true)!=null)throw new AssertionError("damaged spinner");
+        canvas.recycle();
+    }
+    private void checkEntry()throws Exception{
+        Bitmap source=Bitmap.createBitmap(256,144,Bitmap.Config.ARGB_8888);
+        if(!Vision.flatFrame(source))throw new AssertionError("blank image");
+        Canvas scene=new Canvas(source);scene.drawColor(Color.rgb(2,40,100));
+        Paint paint=new Paint();paint.setColor(Color.rgb(201,194,8));
+        scene.drawRect(117,0,256,144,paint);
+        if(Vision.flatFrame(source))throw new AssertionError("flat threshold");
+        java.nio.ByteBuffer padded=java.nio.ByteBuffer.allocate(144*1040);
+        java.nio.ByteBuffer rgba=java.nio.ByteBuffer.allocate(144*1024);
+        source.copyPixelsToBuffer(rgba);
+        for(int i=0;i<144;i++){padded.position(i*1040);padded.put(rgba.array(),i*1024,1024);}
+        padded.flip();
+        Bitmap alt=FrameCopy.unpack(padded,256,144,1040,4);
+        if(Vision.flatFrame(alt)||Color.red(alt.getPixel(165,80))<169||
+           Color.blue(alt.getPixel(40,142))<80)throw new AssertionError("RGBA row order");
+        padded.rewind();padded.limit(padded.limit()-1);
+        try{FrameCopy.unpack(padded,256,144,1040,4);throw new AssertionError("partial last row");}
+        catch(IllegalStateException expected){}
+        alt.recycle();source.recycle();
+        JSONObject p=new JSONObject("{\"width\":1920,\"height\":1080,\"lines\":[]}");
+        hit(p,"账号管理",66,883);hit(p,"适龄提示",1792,125);
+        hit(p,"点击换区",1360,770);hit(p,"进入游戏",1590,901);
+        JSONArray lines=p.getJSONArray("lines");
+        if(!Vision.titleOnly(lines,1920,1080)||Vision.titleOnly(lines,1080,1920))
+            throw new AssertionError("entry geometry");
+        for(String bad:new String[]{"验证码","账号登录","卡密","确认","重新连接","隐私政策","充值","进入游戏","公告","同意","切换账号"}){
+            JSONObject q=new JSONObject(p.toString());hit(q,bad,895,573);
+            if(Vision.titleOnly(q.getJSONArray("lines"),1920,1080))throw new AssertionError("unsafe entry "+bad);
+        }
+        lines.getJSONObject(3).put("score",.64);
+        if(Vision.titleOnly(lines,1920,1080))throw new AssertionError("entry confidence");
+        boolean blocked=false;
+        try{Vision.discardMenu(lines);}catch(IllegalArgumentException ex){blocked=true;}
+        if(!blocked)throw new AssertionError("standard scan must not process account screens");
+    }
+    private void checkDaily()throws Exception{
+        JSONObject offline=new JSONObject("{width:1920,height:1080,lines:[]}");
+        hit(offline,"主线",545,22);hit(offline,"日常",794,32);hit(offline,"周常",1044,24);
+        hit(offline,"限时",1292,26);hit(offline,"请检查您的网络连接",796,431);hit(offline,"重试",918,588);
+        if(Inspection.brokenList(offline))throw new AssertionError("unknown transaction");
+        hit(offline,"任务目标:进行5次修理",492,760);
+        if(!Inspection.brokenList(offline))throw new AssertionError("task list disconnect");
+        hit(offline,"领取奖励",1520,343);
+        if(Inspection.brokenList(offline))throw new AssertionError("no reward retry");
+        JSONObject args=new JSONObject("{count:1,reserve:12,supply:true,repair:true,expedition:true,claim:true,"+
+            "exercise:true,skipSubs:true,fleet:1,formation:'梯形阵',target:''}");
+        DailyRules settings=new DailyRules(args);
+        for(String key:new String[]{"fastBudget","exitGame","gems","develop","mail","extra","target"}){
+            try{new DailyRules(new JSONObject(args.toString()).put(key,false));throw new AssertionError(key);}
+            catch(IllegalArgumentException expected){}
+        }
+        for(Object n:new Object[]{-1,2,4,5,3.5,"3",true}){
+            try{new DailyRules(new JSONObject(args.toString()).put("count",n));throw new AssertionError("bad cap");}
+            catch(IllegalArgumentException expected){}
+        }
+        JSONObject q=new JSONObject("{width:1920,height:1080,lines:[]}");
+        hit(q,"让港区更热闹",494,690);hit(q,"任务目标:进行12次建造",494,770);
+        hit(q,"任务完成度：",1478,704);hit(q,"0％",1650,700);
+        hit(q,"舰队休整",494,148);hit(q,"任务目标:进行5次修理",496,230);
+        hit(q,"任务完成度:",1478,164);hit(q,"60%",1648,158);
+        DailyRules.Goals goals=new DailyRules.Goals();
+        goals.add(q);goals.add(q);
+        if(goals.builds()!=12||goals.due("repair")!=2||goals.due("supply")!=0||goals.expeditions())
+            throw new AssertionError("progress must be exact");
+        JSONObject changed=new JSONObject(q.toString());
+        changed.getJSONArray("lines").getJSONObject(3).put("text","100%");
+        goals.add(changed);
+        if(goals.builds()!=0)throw new AssertionError("ambiguous progress");
+        JSONObject prize=new JSONObject("{width:1920,height:1080,lines:[]}");
+        hit(prize,"大获全胜",488,141);
+        hit(prize,"任务目标:获得20次胜利",496,230);
+        hit(prize,"前往",1628,307);
+        if(new DailyPage(prize).prize()!=null)throw new AssertionError("never claim a go-to");
+        prize.getJSONArray("lines").remove(2);
+        hit(prize,"领取奖励",1582,307);
+        DailyPage.Candidate candidate=new DailyPage(prize).prize();
+        if(candidate==null||candidate.y!=335||candidate.x!=1680)
+            throw new AssertionError("explicit reward");
+        for(String danger:new String[]{"前往","领取奖励","领取需要消耗","购买","重试","邮件","是否","立刻完成"}){
+            JSONObject unsure=new JSONObject(prize.toString());
+            hit(unsure,danger,1581,308);
+            if(new DailyPage(unsure).prize()!=null)throw new AssertionError("claim overlap "+danger);
+        }
+        JSONObject receipt=new JSONObject("{width:1920,height:1080,lines:[]}");
+        hit(receipt,"获得奖励",600,271);
+        for(String label:new String[]{"燃料","弹药","钢材","铝材"})hit(receipt,label,670,400);
+        hit(receipt,"确认",912,596);
+        if(!new DailyPage(receipt).receipt())throw new AssertionError("reward acknowledgment");
+        hit(receipt,"取消",1200,597);
+        if(new DailyPage(receipt).receipt())throw new AssertionError("no ambiguous dialog");
+        if(!Daily.suitable(Arrays.asList("战列","雷巡","航母","驱逐","轻巡","重巡"),true)||
+            Daily.suitable(Arrays.asList("战列","潜艇","航母","驱逐","轻巡","重巡"),true)||
+            Daily.suitable(Arrays.asList("战列","空位","空位","空位","空位","待核对"),false)||
+            Daily.suitable(Arrays.asList("战列","航母"),true)||
+            Daily.suitable(Collections.nCopies(6,"潜艇"),true)||!Daily.suitable(Collections.nCopies(6,"潜艇"),false)||
+            Daily.suitable(Collections.nCopies(6,"空位"),false))throw new AssertionError("opponent filter");
+        JSONObject voyageReport=new JSONObject("{width:1920,height:1080,lines:[]}");
+        hit(voyageReport,"远征完成",844,43);
+        hit(voyageReport,"升级剩余经验",686,244);
+        hit(voyageReport,"+45",722,174);
+        hit(voyageReport,"获得资源:",984,152);
+        hit(voyageReport,"获得道具:",984,444);
+        hit(voyageReport,"快速修理工具",1018,669);
+        hit(voyageReport,"远征成功！",1200,412);
+        hit(voyageReport,"点击继续..",1648,974);
+        DailyPage complete=new DailyPage(voyageReport);
+        if(!Voyages.summary(complete)||complete.plain()||Voyages.memberXP(complete)!=45)throw new AssertionError("reward item");
+        for(String word:new String[]{"快速修理工具","使用快速修理工具","确定","钻石","重试","取消","支付"}){
+            JSONObject unsafeReport=new JSONObject(voyageReport.toString());
+            hit(unsafeReport,word,903,508);
+            if(Voyages.summary(new DailyPage(unsafeReport)))throw new AssertionError("ambiguous voyage reward");
+        }
+        Voyages trips=new Voyages(getTargetContext());
+        JSONObject sea=new JSONObject("{width:1920,height:1080,lines:[]}");
+        int topX=300;
+        for(String tab:new String[]{"出征","演习","远征","战役","决战"}){hit(sea,tab,topX,22);topX+=248;}
+        for(int j=0;j<3;j++){
+            hit(sea,"第"+"一二三".charAt(j)+"章",128,147+j*147);
+            hit(sea,new String[]{"舰炮演练","作战演练","近海巡逻"}[j],512,170+j*214);
+            hit(sea,"派遣舰队",590,252+j*214);
+        }
+        hit(sea,"已完成",1352,390);
+        hit(sea,"收获奖励",1661,483);
+        DailyPage missing=new DailyPage(sea);
+        if(trips.chapter(missing)!=1||trips.reward(missing,1,1))throw new AssertionError("return needs clock");
+        hit(sea,"00:00:00",1603,380);
+        DailyPage returned=new DailyPage(sea);
+        if(!trips.reward(returned,1,1)||trips.reward(returned,2,1)||trips.reward(returned,1,0))
+            throw new AssertionError("expedition route match");
+        JSONObject covered=new JSONObject(sea.toString());
+        covered.getJSONArray("lines").remove(5);
+        hit(covered,"停止",47,566);
+        if(!trips.reward(new DailyPage(covered),1,1))throw new AssertionError("three route names verify covered chapter");
+        covered.getJSONArray("lines").remove(5);
+        if(trips.reward(new DailyPage(covered),1,1))throw new AssertionError("no guessing an unlabelled chapter");
+        JSONObject going=new JSONObject(sea.toString());
+        JSONArray l=going.getJSONArray("lines");
+        for(int j=0;j<3;j++)l.remove(l.length()-1);
+        hit(going,"远征取消",1624,476);
+        hit(going,"远征中...",1404,395);
+        hit(going,"00:29:43",1606,389);
+        if(!trips.departed(new DailyPage(going),1,1)||trips.reward(new DailyPage(going),1,1))
+            throw new AssertionError("dotted active expedition");
+        hit(going,"收获奖励",1664,484);
+        if(trips.departed(new DailyPage(going),1,1))throw new AssertionError("conflicting expedition status");
+        hit(sea,"确认",628,637);
+        if(trips.reward(new DailyPage(sea),1,1))throw new AssertionError("voyage overlay");
+        JSONObject restart=new JSONObject("{width:1920,height:1080,lines:[]}");
+        hit(restart,"继续远征",761,241);hit(restart,"是否使用该编队继续远征？",650,377);
+        hit(restart,"取消",1110,627);hit(restart,"确认",678,630);
+        if(!Voyages.continuation(new DailyPage(restart)))throw new AssertionError("same team");
+        hit(restart,"停止",38,568);
+        if(!Voyages.continuation(new DailyPage(restart)))throw new AssertionError("assistant stop button");
+        JSONObject conflict=new JSONObject(restart.toString());
+        hit(conflict,"停止",610,360);
+        if(Voyages.continuation(new DailyPage(conflict)))throw new AssertionError("blocking gesture");
+        hit(restart,"消耗",790,444);
+        if(Voyages.continuation(new DailyPage(restart)))throw new AssertionError("paid voyage");
+        DailyRules.Goals absent=new DailyRules.Goals();
+        hit(q,"10%",1644,703);
+        absent.add(q);
+        if(absent.builds()!=0)throw new AssertionError("ambiguous percentage");
+        android.content.SharedPreferences db=getTargetContext().getSharedPreferences("synthetic-round",0);
+        db.edit().clear().commit();
+        DailyRules.Book book=new DailyRules.Book(settings,db);
+        if(book.allowed(15,12)!=1||book.allowed(12,12)!=0||book.allowed(13,12)!=1||
+           book.allowed(15,1)!=1||book.allowed(15,0)!=0)throw new AssertionError("reserves");
+        int[] before={15,2,50};
+        if(!"open".equals(Main.orderState(db)))throw new AssertionError("new session");
+        book.beforeTap(before,12);
+        if(!"pending".equals(Main.orderState(db)))throw new AssertionError("pending ledger");
+        book=new DailyRules.Book(settings,db);
+        if(book.allowed(15,12)!=0||book.reconcile(new int[]{15,2,50})||book.reconcile(new int[]{14,1,50})||
+           book.reconcile(new int[]{14,2,49})||!book.reconcile(new int[]{14,2,50})||book.allowed(30,12)!=0)
+            throw new AssertionError("restart or fast item");
+        if(!Factory.LOW.equals(Factory.recipe(getTargetContext(),"U-505"))||
+            !"120030120030".equals(Factory.recipe(getTargetContext(),"U-96")))throw new AssertionError("recipe");
+        try{Factory.recipe(getTargetContext(),"unknown");throw new AssertionError("unknown build");}
+        catch(IllegalArgumentException expected){}
+        for(String key:new String[]{"target","formation","fleet","skipSubs","exercise"}){
+            try{new DailyRules(new JSONObject(args.toString()).put(key,""));if(!key.equals("target"))throw new AssertionError("bad plan");}
+            catch(IllegalArgumentException expected){}
+        }
+        if(DailyRules.waitMinutes(new JSONObject("{minutes:30}"))!=30)throw new AssertionError("wait");
+        for(String bad:new String[]{"{minutes:0}","{minutes:30,fast:true}","{minutes:'30'}","{minutes:2400}"}){
+            try{DailyRules.waitMinutes(new JSONObject(bad));throw new AssertionError("bad wait session");}
+            catch(IllegalArgumentException expected){}
+        }
+        if(!"sent".equals(Main.orderState(db)))throw new AssertionError("receipt on restart");
+        if(new DailyRules.Book(settings,db).allowed(100,12)!=0)throw new AssertionError("daily limit lost");
     }
     private void checkTour()throws Exception{
         Inspection i=new Inspection(getTargetContext());
@@ -78,6 +381,9 @@ public final class Check extends Instrumentation {
         hit(p,"当连续消耗七次战役挑战次数都没有获得核心时，第八次挑战成功必定获得一个改造核心",52,988);
         if(i.action("backFromBattle",p)==null||i.cleaned("battle",p).toString().contains("消耗"))
             throw new AssertionError("battle explanation");
+        hit(p,"战役挑战次数会在每日0：00刷新，每日可使用钻石重置一次",52,988);
+        int[] back=i.action("backFromBattle",p);
+        if(back==null||back[0]!=61||back[1]!=57)throw new AssertionError("footer can only return");
         hit(p,"消耗资源",52,988);
         if(i.action("backFromBattle",p)!=null)throw new AssertionError("battle blocked");
     }
@@ -254,12 +560,27 @@ public final class Check extends Instrumentation {
             if(Bath.panel(list,b)!=null)throw new AssertionError("unknown quick switch");
             p.setColor(Color.rgb(194,194,196));c.drawRect(872,165,952,198,p);
             if(!"normal".equals(Bath.panel(list,b))||Bath.dismiss(list,b)!=null)throw new AssertionError("no closing on injured ships");
+            JSONObject noFourth=new JSONObject(list.toString());
+            noFourth.getJSONArray("lines").remove(3);
+            if(Bath.panel(noFourth,b)!=null||Bath.dismiss(noFourth,b)!=null)
+                throw new AssertionError("missing label must never allow bath");
             hit(list,"61000",163,152);hit(list,"77000",364,155);hit(list,"87",536,154);
             JSONArray strip=Bath.stock(list).getJSONArray("lines");
             if(strip.length()!=7||strip.toString().contains("耗时")||
                 !"87".equals(strip.getJSONObject(6).getString("text")))throw new AssertionError("read fast inventory");
             list.getJSONArray("lines").remove(5);list.getJSONArray("lines").remove(4);
-            if(!"empty".equals(Bath.panel(list,b))||Bath.dismiss(list,b)==null)throw new AssertionError("empty close");
+            if(Bath.dismiss(list,b)!=null)throw new AssertionError("unrecognized non-empty body");
+            p.setColor(Color.rgb(237,237,237));c.drawRect(110,246,1790,967,p);
+            hit(list,"检查入浴",32,488);hit(list,"停止",47,567);
+            if(!"empty".equals(Bath.panel(list,b))||Bath.dismiss(list,b)==null||Bath.recover(list,b)==null)
+                throw new AssertionError("empty list with assistant overlay");
+            JSONObject emptyList=new JSONObject(list.toString());
+            emptyList.getJSONArray("lines").remove(3);
+            p.setColor(Color.rgb(35,121,215));c.drawRect(1500,140,1737,212,p);
+            if(!"empty".equals(Bath.panel(emptyList,b))||Bath.dismiss(emptyList,b)==null)
+                throw new AssertionError("empty list, double blue buttons, only safe to exit");
+            hit(list,"确认",790,624);
+            if(Bath.recover(list,b)!=null)throw new AssertionError("blocking dialog on empty list");
         }finally{b.recycle();}
     }
     private void checkView(JSONObject frame)throws Exception{
@@ -314,6 +635,9 @@ public final class Check extends Instrumentation {
                 answer.putString("ocr",output.getJSONArray("lines").toString());
                 if(output.getJSONArray("lines").length()<5||!output.toString().contains("潜艇"))throw new AssertionError("missing Chinese OCR");
                 checkView(output);
+                checkEntry();
+                checkNumbers(v);
+                checkDaily();
                 checkTour();
                 checkTrophies();
                 checkShipCards();

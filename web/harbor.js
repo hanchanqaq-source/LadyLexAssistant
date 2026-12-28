@@ -14,8 +14,9 @@ window.Harbor=(function(C,G){
   const create=()=>({
     cores:Array(5).fill(null),targets:Array(5).fill(0),enabled:Array(5).fill(true),mode:'lowest',coreDate:'',
     chapter:1,teams:1,leaders:Array(4).fill(null),comps:Array(4).fill(''),stocks:Array(4).fill(null),
-    resource:'自动',interval:60,horizon:240,assigned:[],notes:{},repairs:[],fast:null,reserve:0,cap:0,depart:0,natural:30,
+    resource:'自动',expTrain:false,expTurn:0,interval:60,horizon:240,assigned:[],notes:{},repairs:[],fast:null,reserve:0,cap:0,depart:0,natural:30,
     ships:[],gear:{},gearLocks:{},inventory:{},pendingGear:[],mounted:{},sharedMounts:[],currentMap:'',boss:{},suppressed:[],daily:{...daily},checks:{},train:'',shipGoal:'首通',
+    kitPlans:[],wishes:[],album:[],pursue:false,skipSubs:true,sortieCap:0,
     fleetSource:['manual','manual','manual','manual'],sessionMinutes:45,recipe:'low',buildRequestedAt:0,buildReserve:1,buildHeld:0,returns:[],mapLocks:{},
     seen:{},verified:{},expected:{},observed:{},quotes:{},items:{},special:[],stage:'',disks:null,limits:{},repeatBuild:false,commander:null,lootEnd:0
   });
@@ -36,6 +37,7 @@ window.Harbor=(function(C,G){
     ok(arr(p.cores,5,known)&&arr(p.targets,5,x=>int(x))&&arr(p.enabled,5,bool)&&['lowest','target','manual'].includes(p.mode));
     ok(str(p.coreDate,30)&&int(p.chapter,1,10)&&int(p.teams,1,4)&&arr(p.leaders,4,x=>x===null||int(x,1,130)));
     ok(arr(p.comps,4,x=>str(x,55))&&arr(p.stocks,4,known)&&resources.includes(p.resource));
+    ok(bool(p.expTrain)&&int(p.expTurn,0,100000));
     ok(int(p.interval,0,2880)&&int(p.horizon,15,2880)&&known(p.fast)&&int(p.reserve)&&int(p.cap,0,12)&&time(p.depart));
     ok(Array.isArray(p.assigned)&&p.assigned.length<=4&&p.assigned.every(x=>obj(x)&&int(x.team,5,8)&&route(x.id)));
     ok(Array.isArray(p.returns)&&p.returns.length<=150&&p.returns.every(x=>obj(x)&&int(x.team,5,8)&&route(x.id)&&
@@ -52,6 +54,12 @@ window.Harbor=(function(C,G){
       (x.full===undefined||bool(x.full))&&(x.verifiedGear===undefined||bool(x.verifiedGear))&&
       (x.slots===undefined||int(x.slots,1,5))&&(x.trainCopy===undefined||bool(x.trainCopy))&&
       (x.equipped===undefined||(Array.isArray(x.equipped)&&x.equipped.length<=5&&x.equipped.every(g=>g===''||own(C.gear,g))))));
+    for(const {sighting:x} of p.ships)if(x!==undefined){
+      ok(obj(x)&&str(x.name,50)&&classes.includes(x.type)&&int(x.level,1,130)&&
+        ['main','copy','unknown'].includes(x.lock)&&int(x.team,0,3)&&int(x.pos,0,5)&&time(x.at)&&
+        arr(x.gear,4,n=>n===null||typeof n==='string'&&own(C.gear,n))&&
+        Array.isArray(x.before)&&x.before.length<=5&&x.before.every(n=>n===''||typeof n==='string'&&own(C.gear,n)));
+    }
     for(const name of ['seen','verified'])ok(obj(p[name])&&Object.entries(p[name]).every(([k,n])=>own(areas,k)&&time(n)));
     ok(obj(p.observed)&&Object.keys(p.observed).length<6000&&Object.entries(p.observed).every(([k,t])=>str(k,150)&&time(t)));
     ok(obj(p.expected)&&Object.entries(p.expected).every(([k,v])=>['ships','gear'].includes(k)&&int(v,0,99999)));
@@ -75,6 +83,15 @@ window.Harbor=(function(C,G){
     ok(Array.isArray(p.pendingGear)&&p.pendingGear.length<=800&&p.pendingGear.every(x=>obj(x)&&str(x.name,80)&&int(x.qty,1,9999)&&['locked','open','unknown'].includes(x.lock)));
     ok(arr(p.fleetSource,4,x=>['manual','observed','suggested','training','preset'].includes(x)));
     ok([45,120,240,480].includes(p.sessionMinutes)&&typeof p.recipe==='string'&&own(G.recipes,p.recipe));
+    ok(Array.isArray(p.kitPlans)&&p.kitPlans.length<=1200&&new Set(p.kitPlans.map(x=>x?.name)).size===p.kitPlans.length);
+    for(const row of p.kitPlans){
+      ok(obj(row)&&own(C.shipNames,row.name)&&str(row.role,12)&&time(row.at)&&
+        [row.before,row.gear].every(a=>Array.isArray(a)&&a.length>0&&a.length<=5&&a.every(n=>n===''||own(C.gear,n)))&&
+        row.before.length===row.gear.length);
+    }
+    const uniqueNames=(list,source)=>Array.isArray(list)&&list.length<=Object.keys(source).length&&
+      new Set(list).size===list.length&&list.every(name=>typeof name==='string'&&own(source,name));
+    ok(uniqueNames(p.wishes,C.buildable||{})&&uniqueNames(p.album,C.shipNames)&&bool(p.pursue)&&bool(p.skipSubs)&&int(p.sortieCap,0,12));
     ok(time(p.buildRequestedAt)&&int(p.buildReserve,1)&&int(p.buildHeld));
     // Old backups recorded a start but not its quantity. Wait for a newer count.
     if(!own(input,'buildHeld')&&p.buildRequestedAt&&!(p.observed['item|建造图纸']>p.buildRequestedAt)){
@@ -143,7 +160,8 @@ window.Harbor=(function(C,G){
     const p=s.port,norm=window.Lex.norm;
     const taken=new Set([...s.fleets.flat().map(x=>x.ship),...s.training].map(norm));
     const {main,active}=availability(p,now);
-    const pool=[...main.values()].filter(v=>v&&active(v)&&!taken.has(norm(v.name))&&v.type!=='未指定').sort((a,b)=>a.level-b.level);
+    const pool=[...main.values()].filter(v=>v&&active(v)&&!taken.has(norm(v.name))&&v.type!=='未指定'&&(!p.expTrain||v.level<120)).sort((a,b)=>a.level-b.level);
+    if(p.expTrain&&pool.length)pool.push(...pool.splice(0,(p.expTurn*5)%pool.length));
     const result=new Map();
     // Reserve high-level flagships and the least replaceable hulls first.
     for(const r of [...list].sort((a,b)=>b.level-a.level)){
@@ -166,7 +184,19 @@ window.Harbor=(function(C,G){
       result.set(r,{...r,ready:!missing.length,names:hulls.map(v=>v.name),members:hulls.map(v=>v.name+' Lv.'+v.level),
         why:missing.length?'缺少 '+missing.join('、'):'按最低舰种要求拟队，旗舰在前'});
     }
-    return list.map(r=>result.get(r));
+    // Only fill optional seats when every mandatory composition has been reserved.
+    const extra=pool.filter(v=>!taken.has(norm(v.name)));
+    return list.map(r=>{
+      const team=result.get(r),xp=C.expeditionXP[r.id]||0;
+      if(p.expTrain&&team.ready){
+        for(const hull of extra.splice(0,Math.max(0,6-team.names.length))){
+          team.names.push(hull.name);team.members.push(hull.name+' Lv.'+hull.level);
+        }
+        team.why='先满足远征条件，再用闲置主力补空位';
+      }
+      const interval=p.interval?Math.ceil(r.minutes/p.interval)*p.interval:r.minutes;
+      return {...team,xp,crewXP:xp*team.names.length,rateXP:interval?Math.round(xp*600/interval)/10:0};
+    });
   }
   function routes(p){
     const w=weights(p),want=resources.indexOf(p.resource)>=6;
@@ -175,7 +205,7 @@ window.Harbor=(function(C,G){
       const effective=p.interval?Math.ceil(minutes/p.interval)*p.interval:minutes;
       const amount=want?(p.resource===item?bonus:0):values.reduce((v,n,i)=>v+n*w[i],0);
       const score=amount*60/effective;
-      return {id,name,minutes,team,level,chapter,values,item,bonus,score,rate:Math.round(100*score)/100,wait:effective-minutes};
+      return {id,name,minutes,team,level,chapter,xp:C.expeditionXP[id],values,item,bonus,score,rate:Math.round(100*score)/100,wait:effective-minutes};
     }).filter(r=>r.chapter<=p.chapter&&r.minutes<=p.horizon&&r.score>0)
       .sort((a,b)=>b.score-a.score||a.wait-b.wait||b.minutes-a.minutes);
   }

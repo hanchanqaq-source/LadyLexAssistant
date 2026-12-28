@@ -30,7 +30,7 @@
     return (p.resource==='自动'&&w.some(n=>n!==1)?'补缺评分 ':'每小时 ')+r.rate;
   }
   function bonuses(r){
-    return r.values.map((v,i)=>v?tag(H.materials[i]+' '+v,'blue'):'').join('')+(r.bonus?tag(r.item+' 0～'+r.bonus,'gold'):'');
+    return tag('每艘经验 '+r.xp,'green')+r.values.map((v,i)=>v?tag(H.materials[i]+' '+v,'blue'):'').join('')+(r.bonus?tag(r.item+' 0～'+r.bonus,'gold'):'');
   }
   function received(p){
     const total=H.returnStats(p);
@@ -54,15 +54,19 @@
     p.resource=fast?'快修':'快建';p.interval=fast?30:60;
     p.horizon=Math.max(p.interval,p.horizon);refresh();
   });
-  action('supportTeams',()=>{
+  function supportTeams(){
     const p=S.port;
     const rows=H.support(S,H.assign(p));
-    const intro=note('按当前推荐路线拟队。只用已登记的唯一上锁舰，避开已编入前四队、养成清单、占用和入浴中的舰船。请核对同名舰、在途远征和补给。');
+    const intro=UI.check('id="expTrain"',p.expTrain,'空位带练未满 120 级的上锁主力','consent')+
+      (p.expTrain?act('nextSupport','换一批','RefreshCw','link'):'')+note('按当前推荐路线拟队。只用已登记的唯一上锁舰，避开已编入前四队、养成清单、占用和入浴中的舰船。请核对同名舰、在途远征和补给。');
     const body=rows.map(r=>'<article class="assignment"><b>第 '+r.teamNumber+' 队 · '+esc(r.id+' '+r.name)+'</b><p>'+
-      esc(r.team||'不限舰种')+' · 旗舰 ≥ '+r.level+' 级</p><p>'+esc(r.members.join('、'))+'</p><small>'+esc(r.why)+'</small></article>').join('');
+      esc(r.team||'不限舰种')+' · 旗舰 ≥ '+r.level+' 级</p><p>'+esc(r.members.join('、'))+'</p>'+(r.ready?'<p>每艘 '+r.xp+' 经验 · 按收取间隔每小时约 '+r.rateXP+' · 全队每趟 '+r.crewXP+'</p>':'')+'<small>'+esc(r.why)+'</small></article>').join('');
     modal('远征配队建议',intro+body+note('首次派遣时按上面的顺序在游戏中选舰。本机保存的是路线，收发远征沿用游戏原队。'),
       act('close','返回远征','','btn secondary')+act('copySupport','复制名单','ClipboardCopy','btn primary'));
-  });
+  }
+  action('supportTeams',supportTeams);
+  on('change','#expTrain',b=>{S.port.expTrain=b.checked;S.port.expTurn=0;UI.save();supportTeams()});
+  action('nextSupport',()=>{S.port.expTurn=(S.port.expTurn+1)%100001;UI.save();supportTeams()});
   action('copySupport',()=>UI.copy(H.support(S,H.assign(S.port)).map(r=>'第 '+r.teamNumber+' 队 '+r.id+' '+(r.members.join('、')||r.why)).join('\n')));
   function chosen(p,r){
     const index=r.teamNumber-5,unsure=p.leaders[index]===null||r.team&&!p.comps[index];
@@ -91,6 +95,8 @@
       ${!p.seen.expedition?note('尚未核对解锁进度，先只显示第一章。请在「条件」里确认或识别。'):''}
       ${fieldset('route-resource',p.resource,H.resources,'优先补什么')}
       <div class="row gap wraprow">${btn('data-route-focus="快修"','半小时收快修','Bath','btn secondary')}${btn('data-route-focus="快建"','每小时收快建','Hammer','btn secondary')}</div>
+      <p class="muted">出发需要满补给。远征本身不扣油弹，经验按普通成功估算。</p>
+      <div class="row gap wraprow">${act('waitVoyage','等待远征','Clock3','btn secondary')}${link('远征','远征规则')}</div>
       <p class="muted">1-2 作战演练有机会掉快修，1-4 反潜演练有机会掉快建。道具数量按资料上限估算。</p>
       <div class="row gap wraprow">${btn('data-manage="stocks"','核对资源','Layers','link')}${act('profile','识别港区','ScanLine','link')}</div>
       <p class="muted">${H.materials.map((m,i)=>m.slice(0,1)+' '+(p.stocks[i]??'—')).join(' · ')}</p>`)}

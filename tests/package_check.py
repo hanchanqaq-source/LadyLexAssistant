@@ -3,6 +3,7 @@ from pathlib import Path
 from hashlib import sha256
 from zipfile import ZipFile, ZIP_STORED
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -18,7 +19,7 @@ class Packages(unittest.TestCase):
     def test_control_is_isolated_and_only_local_models_are_bundled(self):
         for linked in (False,True):
             package='io.ladylex.link' if linked else 'io.ladylex.assistant'
-            apk=ROOT/'packages'/('太太-Android-联动.apk' if linked else '太太-Android.apk')
+            apk=ROOT/'packages'/('太太助手-Android-联动.apk' if linked else '太太助手-Android-普通.apk')
             self.assertTrue(apk.is_file())
             with ZipFile(apk) as z:
                 self.assertIsNone(z.testzip())
@@ -43,9 +44,13 @@ class Packages(unittest.TestCase):
                 shutil.copyfile(apk,check)
                 permissions=subprocess.check_output([BUILD/'aapt.exe','dump','permissions',check])
                 manifest=subprocess.check_output([BUILD/'aapt.exe','dump','xmltree',check,'AndroidManifest.xml'])
-                self.assertNotIn(b'uses-permission:',permissions)
+                names=set(re.findall(rb"uses-permission: name='([^']+)'",permissions))
+                self.assertEqual(names,{b'android.permission.FOREGROUND_SERVICE',
+                                        b'android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION'} if linked else set())
+                self.assertEqual(permissions.count(b'uses-permission:'),len(names))
+                self.assertEqual(b'io.ladylex.assistant.ScreenShare' in manifest,linked)
                 self.assertIn(package.encode(),permissions)
-                self.assertIn(b'1.2.0',manifest)
+                self.assertIn(b'1.3.0',manifest)
                 self.assertIn(b'io.ladylex.link',manifest)
                 self.assertEqual(b'BIND_ACCESSIBILITY_SERVICE' in manifest,linked)
                 self.assertEqual(b'io.ladylex.assistant.GameService' in manifest,linked)
@@ -54,7 +59,7 @@ class Packages(unittest.TestCase):
             subprocess.run([BUILD/'apksigner.bat','verify',apk],check=True)
             subprocess.run([BUILD/'zipalign.exe','-c','4',apk],check=True)
     def test_native_app_and_verified_runtime_are_portable(self):
-        for file in ['太太.exe','runtime/desktop/Microsoft.Web.WebView2.Core.dll',
+        for file in ['太太助手.exe','runtime/desktop/Microsoft.Web.WebView2.Core.dll',
                      'runtime/desktop/Microsoft.Web.WebView2.WinForms.dll','runtime/desktop/WebView2Loader.dll',
                      'runtime/MRA/python/python.exe']:
             p=ROOT/file
@@ -65,7 +70,7 @@ class Packages(unittest.TestCase):
                          '1dcbf5c5b4ee815912eca55d4d4f83366c8422959e8373b5c71a9cae02d0ad3d')
 
     def test_android_assets_certificate_and_permission_budget(self):
-        apk=ROOT/'packages/太太-Android.apk'
+        apk=ROOT/'packages/太太助手-Android-普通.apk'
         self.assertTrue(apk.exists())
         with ZipFile(apk) as z:
             self.assertIsNone(z.testzip())

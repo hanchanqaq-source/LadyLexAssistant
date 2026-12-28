@@ -7,6 +7,29 @@ require('../web/harbor.js')
 require('../web/model.js')
 const H=Harbor,L=Lex
 const time=Date.parse('2026-12-27T17:00:00+08:00')
+test('spare seats after required ships, no duplicate mains or copies and no changes to fleets',()=>{
+ const s=L.create(),p=s.port
+ p.ships=Array.from({length:20},(_,n)=>({name:'ship'+n,level:n+1,type:n===1?'轻巡':'驱逐',busy:n===2,lock:n===3?'copy':'main'}))
+ p.ships[0].level=120
+ s.fleets[0][0].ship='ship5'
+ s.training.push('ship4')
+ p.expTrain=true;p.interval=30
+ const rows=[{id:'1-2',team:'1驱逐',level:2,minutes:30,teamNumber:5},{id:'2-1',team:'1轻巡2驱逐',level:1,minutes:120,teamNumber:6}]
+ const before=L.backup(s)
+ const out=H.support(s,rows,time),names=out.flatMap(r=>r.names)
+ assert.equal(out[0].xp,45);assert.equal(out[0].rateXP,90)
+ assert.equal(out[0].crewXP,270)
+ assert.ok(out[1].names.includes('ship1'))
+ assert.equal(new Set(names).size,12)
+ assert.ok(names.every(n=>n==='ship1'||Number(n.slice(4))>=6))
+ assert.equal(before,L.backup(s))
+ p.expTurn=1;p.interval=60
+ const next=H.support(s,rows,time)
+ assert.equal(next[0].rateXP,45)
+ assert.notDeepEqual(next[0].names,out[0].names)
+ assert.ok(next[1].names.includes('ship1'))
+ assert.equal(H.read(p).expTurn,1)
+})
 test('support drafts use unique free locked ships, avoid main and resting fleets, never move ships',()=>{
   const s=L.create(),p=s.port
   const ship=(name,level=20,extra={})=>({name,type:'驱逐',lock:'main',level,busy:false,...extra})

@@ -43,9 +43,9 @@ internal static class Program {
 
     internal static void Error(string text,Exception ex) {
         ExitCode=1;
-        var message=text+"。请检查 Edge WebView2 与太太的运行目录。\r\n"+ex.Message;
+        var message=text+"。请检查 Edge WebView2 与太太助手的运行目录。\r\n"+ex.Message;
         if (Verify) File.WriteAllText(Path.Combine(Root,".cache","desktop-verify.txt"),message);
-        else MessageBox.Show(message,"太太",MessageBoxButtons.OK,MessageBoxIcon.Warning);
+        else MessageBox.Show(message,"太太助手",MessageBoxButtons.OK,MessageBoxIcon.Warning);
     }
 }
 
@@ -63,7 +63,7 @@ internal sealed class LadyWindow : Form {
     bool checkedApp;
 
     internal LadyWindow() {
-        Text="太太  ·  战舰少女R 助手";
+        Text="太太助手  ·  战舰少女R";
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         StartPosition=FormStartPosition.CenterScreen;
         AutoScaleMode=AutoScaleMode.Dpi;

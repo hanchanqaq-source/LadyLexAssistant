@@ -19,6 +19,8 @@
 - [舰R百科整理的 NGA 练船表与路线](https://www.zjsnrwiki.com/wiki/新手入门/推荐角色与游戏技巧)和[9-2 路线演示](https://www.bilibili.com/video/BV1eFP5zWEAB)用于练船与打捞参考。推荐表以活动攻坚为目标，取 2026 年 12 月 1 日版本。路线排序、配装建议与兑换优先级属于本项目的建议，需要结合已有船、装备、资源和实际战损。
 - [往期周年活动攻略](https://www.taptap.cn/moment/854569262600162352)及[贴吧讨论](https://c.tieba.baidu.com/p/11066233575?fr=good)用于梳理活动任务类型，不作为当前活动的开放依据。
 
+[舰船获得方式](https://www.zjsnrwiki.com/wiki/舰船获得方式)用于筛选有常规建造时间的参考目标。配方按舰种分组，未推断建造概率。图鉴是否点亮、限时可建范围请在游戏中复核。[经验计算](https://www.zjsnrwiki.com/wiki/经验计算)与[远征](https://www.zjsnrwiki.com/wiki/远征)用于显示成员基础经验与路线条件，经验不计入资源收益。
+
 ## GitHub 同类项目
 
 | 参考 | 本项目的取舍 |

@@ -19,6 +19,7 @@ public final class Vision implements AutoCloseable {
         Bitmap frame() throws Exception;
         boolean move(int x,int y,int x2,int y2,int ms);
         void stage(String name);
+        default boolean ownLabel(String text,JSONArray box,int w,int h){return false;}
     }
     public interface BoolFn extends Callback { byte invoke(Pointer p); }
     public interface Fill extends Callback { byte invoke(Pointer p,Pointer dst); }
@@ -106,7 +107,7 @@ public final class Vision implements AutoCloseable {
             return out.toString("UTF-8");
         }
     }
-    private static synchronized File resources(Context c) throws Exception{
+    static synchronized File resources(Context c) throws Exception{
         File dir=new File(c.getNoBackupFilesDir(),"ocr-v327-01");
         File marker=new File(dir,".ready");
         if(marker.isFile())return dir;
@@ -290,6 +291,50 @@ public final class Vision implements AutoCloseable {
         if(loot!=null)answer.put("loot",loot);
         return answer;
     }
+    // Short numbers are missed by the full-screen text detector. Isolate
+    // the coloured ink inside a known slot and recognise the whole row twice.
+
+    JSONObject digits(Bitmap image,int left,int top,int right,int bottom,boolean yellow)throws Exception{
+
+        int w=image.getWidth(),h=image.getHeight();
+        int a=Math.round(left*w/1920f),b=Math.round(top*h/1080f);
+        int c=Math.round(right*w/1920f),d=Math.round(bottom*h/1080f);
+        if(a<0||b<0||c>w||d>h||c-a<8||d-b<12||(c-a)*(d-b)>350000)return null;
+        int x1=c,x2=a,y1=d,y2=b,n=0;
+        int[] pix=new int[(c-a)*(d-b)];
+        image.getPixels(pix,0,c-a,a,b,c-a,d-b);
+        for(int y=b;y<d;y++)for(int x=a;x<c;x++){
+            int color=pix[(y-b)*(c-a)+x-a],r=(color>>16)&255,g=(color>>8)&255,blue=color&255;
+
+            if(yellow?r>160&&g>107&&blue<110:r>181&&g>181&&blue>181){
+                x1=Math.min(x1,x);x2=Math.max(x2,x+1);y1=Math.min(y1,y);y2=Math.max(y2,y+1);n++;
+            }
+        }
+        int ink=y2-y1;
+
+        if(n<14||ink<8||x1<=a||y1<=b||x2>=c||y2>=d)return null;
+        String value=null;
+        double score=1;
+        for(int pad:new int[]{Math.max(2,ink/7),Math.max(4,ink/5)}){
+            int x=Math.max(a,x1-pad),y=Math.max(b,y1-pad);
+            int dx=Math.min(c,x2+pad)-x,dy=Math.min(d,y2+pad)-y;
+            if(dx<16){int more=16-dx;x=Math.max(a,Math.min(x-more/2,c-16));dx=16;}
+            if(dy<16){int more=16-dy;y=Math.max(b,Math.min(y-more/2,d-16));dy=16;}
+            if(x+dx>c||y+dy>d)return null;
+            Bitmap crop=Bitmap.createBitmap(image,x,y,dx,dy);
+            JSONArray lines;
+            try{lines=scanText(crop,false,true).getJSONArray("lines");}
+            finally{if(crop!=image)crop.recycle();}
+            if(lines.length()!=1)return null;
+            JSONObject line=lines.getJSONObject(0);
+            String t=line.getString("text");
+            score=Math.min(score,line.getDouble("score"));
+            if(!(score>=.91)||!t.matches("0|[1-9][0-9]{0,5}")||value!=null&&!value.equals(t))return null;
+            value=t;
+        }
+        return new JSONObject().put("text",value).put("score",score)
+            .put("box",new JSONArray(new int[]{x1,y1,x2-x1,y2-y1}));
+    }
     static boolean discardMenu(JSONArray hits)throws Exception{
         boolean reward=false;
         Set<String> labels=new HashSet<>();
@@ -305,7 +350,67 @@ public final class Vision implements AutoCloseable {
         if(labels.containsAll(Arrays.asList("商城","活动","建造","图鉴","好友","战备券","战利品","登录奖励","升级奖励")))return true;
         throw new IllegalArgumentException("账号、协议或支付页面不做识别");
     }
-    private JSONObject scanText(Bitmap bitmap)throws Exception{
+    // Only at the beginning of an explicitly confirmed round. The title
+    // detector returns a boolean, never account text, server names or IDs.
+    static boolean titleOnly(JSONArray hits,int w,int h)throws Exception{
+        if(h<640||h>4320||Math.abs((double)w/h-16.0/9)>.018||hits.length()>45)return false;
+        String[] labels={"账号管理","点击换区","进入游戏","适龄提示"};
+        int[] xs={66,1360,1590,1792},ys={883,770,901,125};
+        boolean[] seen=new boolean[4];
+        for(int i=0;i<hits.length();i++){
+            JSONObject row=hits.getJSONObject(i);
+            String text=row.optString("text","").replaceAll("\\s+","");
+            int n=Arrays.asList(labels).indexOf(text);
+            if(n<0){
+                if(text.matches(".*(账号|帐号|登录|登入|验证|密码|卡密|付款|充值|购买|支付|同意|协议|隐私|授权|实名|手机号|切换|选区|确认|确定|取消|退出|连接失败|重连|重新连接|公告|维护|更新|错误|钻石|未成年|防沉迷|领取|角色创建|绑定|选择服务器).*"))return false;
+                continue;
+            }
+            JSONArray box=row.optJSONArray("box");
+            if(seen[n]||!(row.optDouble("score")>=.90)||box==null||box.length()!=4||
+                Math.abs(box.getInt(0)*1920.0/w-xs[n])>53||Math.abs(box.getInt(1)*1080.0/h-ys[n])>37||
+                box.getInt(2)<=0||box.getInt(3)<=0||box.getInt(0)+box.getInt(2)>w||box.getInt(1)+box.getInt(3)>h)return false;
+            seen[n]=true;
+        }
+        return seen[0]&&seen[1]&&seen[2]&&seen[3];
+    }
+    static boolean flatFrame(Bitmap b){
+        int w=b.getWidth(),h=b.getHeight(),lo=765,hi=0;
+        for(int y=h/12;y<11*h/12;y+=Math.max(1,h/33)){
+            for(int x=w/5;x<19*w/20;x+=Math.max(1,w/36)){
+                int color=b.getPixel(x,y);
+                int light=((color>>16)&255)+((color>>8)&255)+(color&255);
+                lo=Math.min(lo,light);hi=Math.max(hi,light);
+            }
+        }
+        return hi-lo<25;
+    }
+    JSONObject startup(Bitmap bitmap)throws Exception{
+        JSONObject p=scanText(bitmap,true);
+        if(flatFrame(bitmap))p.put("blank",true);
+        return p;
+    }
+    String strip(Bitmap b,int l,int t,int r,int bottom,double score)throws Exception{
+        int x=l*b.getWidth()/1920,y=t*b.getHeight()/1080;
+        Bitmap tile=Bitmap.createBitmap(b,x,y,r*b.getWidth()/1920-x,bottom*b.getHeight()/1080-y);
+        try{
+            Bitmap large=Bitmap.createScaledBitmap(tile,(r-l)*2,(bottom-t)*2,true);
+            try{
+                JSONArray a=scanText(large,false,true).getJSONArray("lines");
+                if(a.length()!=1||a.getJSONObject(0).getDouble("score")<score)return null;
+                return a.getJSONObject(0).getString("text");
+            }finally{if(large!=tile)large.recycle();}
+        }finally{tile.recycle();}
+    }
+    int figure(Bitmap crop)throws Exception{
+        JSONArray lines=scanText(crop,false,true).getJSONArray("lines");
+        if(lines.length()!=1)return -1;
+        JSONObject first=lines.getJSONObject(0);
+        String text=first.getString("text");
+        return first.getDouble("score")>=.91&&text.matches("[0-9]")?text.charAt(0)-'0':-1;
+    }
+    private JSONObject scanText(Bitmap bitmap)throws Exception{return scanText(bitmap,false);}
+    private JSONObject scanText(Bitmap bitmap,boolean startup)throws Exception{return scanText(bitmap,startup,false);}
+    private JSONObject scanText(Bitmap bitmap,boolean startup,boolean direct)throws Exception{
         enabled=false;
         int w=bitmap.getWidth(),h=bitmap.getHeight();
         Pointer image=api.MaaImageBufferCreate(),info=api.MaaStringBufferCreate();
@@ -313,7 +418,7 @@ public final class Vision implements AutoCloseable {
             pixels(bitmap,image);
             JSONArray out=new JSONArray();
             JSONObject answer=new JSONObject().put("width",w).put("height",h).put("lines",out);
-            long id=api.MaaTaskerPostRecognition(task,"OCR","{\"roi\":[0,0,"+w+","+h+"],\"threshold\":0.53}",image);
+            long id=api.MaaTaskerPostRecognition(task,"OCR","{\"roi\":[0,0,"+w+","+h+"],\"threshold\":0.53,\"only_rec\":"+direct+"}",image);
             api.MaaTaskerWait(task,id);
             Memory ids=new Memory(8*16),size=new Memory(8),reco=new Memory(8);
             size.setLong(0,16);
@@ -323,11 +428,14 @@ public final class Vision implements AutoCloseable {
             Pointer raw=api.MaaStringBufferGet(info);
             if(raw==null)return answer;
             JSONArray hits=new JSONObject(raw.getString(0,"UTF-8")).optJSONArray("all");
+            if(startup&&hits!=null&&titleOnly(hits,w,h))return answer.put("enter",true);
+
             if(hits==null||discardMenu(hits))return answer;
             for(int i=0;i<hits.length();i++){
                 JSONObject r=hits.getJSONObject(i);
                 String s=r.optString("text","").replaceAll("\\s+","");
                 if(s.isEmpty()||s.length()>86||r.optDouble("score",0)<.53||s.matches("(?i).*(UID|用户ID|提督名|手机号|[0-9]{10,}|@).*"))continue;
+                if(!direct&&input!=null&&input.ownLabel(s,r.getJSONArray("box"),w,h))continue;
                 if(out.length()<210)out.put(new JSONObject().put("text",s).put("score",r.getDouble("score")).put("box",r.getJSONArray("box")));
             }
             return answer;

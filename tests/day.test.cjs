@@ -4,6 +4,19 @@ global.window=global
 for(const name of ['catalog','guide','harbor','model','reader','day'])require('../web/'+name+'.js')
 const D=DayPlan,H=Harbor,L=Lex,R=PortReader
 const t=Date.parse('2026-12-27T17:00:00+08:00')
+test('legacy jobs cannot silently bypass a submarine filter or a wish-list recipe',()=>{
+  const s=L.create()
+  s.port.items['建造图纸']=10
+  s.selected=['exercise','build','expedition']
+  s.port.skipSubs=true;s.port.pursue=true
+  const safe=D.legacy(s,t)
+  assert.deepEqual(safe.state.selected,['expedition'])
+  assert.deepEqual(D.request(s,t,true).items.map(v=>v.kind),['expedition'])
+  assert.equal(safe.skip.length,2)
+  assert.deepEqual(s.selected,['exercise','build','expedition'])
+  s.port.skipSubs=false;s.port.pursue=false
+  assert.deepEqual(D.request(s,t,true).items.map(v=>v.kind),['expedition','exercise','build'])
+})
 const capture=(s,raw,now=t)=>R.merge(s,R.read(raw).filter(r=>r.checked),now)
 test('midnight sign-in and three o’clock tasks do not reset each other',()=>{
   const s=L.create();s.port.daily.sign=true
@@ -63,10 +76,12 @@ test('blueprint reserve survives retries, skipped runs, stale imports and a new 
   assert.deepEqual(D.prepare(newRecord,t+240).state.selected,['build','repair'])
   for(const invalid of [-1,0,1.4,10000000])assert.throws(()=>H.read({...copy.port,buildReserve:invalid}))
 })
-test('time limit applies to local execution and never grants additional gestures or spending',()=>{
+test('only maps and decisive battles carry a user duration, never routine tasks',()=>{
   const s=L.create()
   assert.equal(D.request(s,t,true).sessionMinutes,undefined)
   s.port.sessionMinutes=240
+  assert.equal(D.request(s,t,true).sessionMinutes,undefined)
+  s.selected=['map']
   const plan=D.request(s,t,true)
   assert.equal(plan.sessionMinutes,240)
   assert.equal(plan.fastBudget,undefined)
