@@ -16,7 +16,7 @@ window.Sortie=(function(C,G,L,H){
   // or change a ship's availability, progress or actual repair state.
   function recent(s,now=Date.now()){
     const stamp=L.clock(now),info={trip:'',bath:''};
-    let sawBath=false;
+    let sawBath=false,lastCheck=0,earliest=0;
     for(const line of s.runs||[]){
       const match=/^(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d) · (.+)$/.exec(line);
       if(!match)continue;
@@ -33,8 +33,11 @@ window.Sortie=(function(C,G,L,H){
       }
       const daily=/^日常 · [^｜]+｜(.+)$/.exec(record);
       const bath=daily?.[1].split('，').find(v=>/^(已安排自然入浴|浴场还有舰船)/.test(v));
-      if(!sawBath&&(bath||record.startsWith('已安排自然入浴'))){
-        sawBath=true;
+      if(bath||record.startsWith('已安排自然入浴')){
+        const first=!sawBath;
+        if(first){sawBath=true;lastCheck=at}
+        // An unconfirmed new booking must not revive an old countdown.
+        if(!first&&(!earliest||at>lastCheck))continue;
         let end;
         if(bath){
           const estimate=/^(?:已安排自然入浴|浴场还有舰船)（最早约 (\d{4}-\d{2}-\d{2} \d{2}:\d{2}) 结束）$/.exec(bath);
@@ -47,11 +50,15 @@ window.Sortie=(function(C,G,L,H){
           if(!duration||+duration[1]>2880)continue;
           end=at+Number(duration[1])*60000;
         }
+        // A later scan can see a different occupied berth. Keep an earlier
+        // estimate for a ship still due at the time of that scan.
+        if(!first&&(end<=lastCheck||end>=earliest||!earliest||earliest<=lastCheck))continue;
+        earliest=end;
         const day=Math.floor(end/86400000)-Math.floor(stamp.t/86400000);
         if(end>stamp.t)info.bath='浴场最早约'+(['','明天 ','后天 '][day]||'')+new Date(end).toISOString().slice(11,16)+' 结束';
         else if(stamp.t-end<3600000)info.bath='预计已到出浴时间，请核对舰况';
       }
-      if(info.trip&&sawBath)break;
+      if(info.trip&&sawBath&&!earliest)break;
     }
     return info;
   }

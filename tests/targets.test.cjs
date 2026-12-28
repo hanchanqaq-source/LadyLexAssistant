@@ -31,6 +31,19 @@ test('last trip and estimated bath finish are local hints only, with rollover an
   s.runs=[trip+'<b>',bath.replace('25分钟','99999分钟'),bath.replace('12-27','12-29')]
   assert.deepEqual(T.recent(s,now),{trip:'',bath:''})
 })
+test('a later glance at a different bath timer cannot postpone a scheduled ship check',()=>{
+  const early='2026-12-26 10:22:14 · 日常 · 中断｜已检查6页，已安排自然入浴（最早约 2026-12-26 10:43 结束），已续派'
+  const later='2026-12-26 10:25:16 · 日常 · 已回港｜浴场还有舰船（最早约 2026-12-26 11:18 结束）'
+  const trip='2026-12-26 10:21:00 · 2-5已结束，尚未通关 · 战斗 2 场'
+  const s={runs:[later,trip,early]}
+  const now=Date.parse('2026-12-26T10:28:00+08:00')
+  assert.equal(T.recent(s,now).bath,'浴场最早约10:43 结束')
+  assert.equal(T.recent(s,now+16*60000).bath,'预计已到出浴时间，请核对舰况')
+  s.runs.unshift(later.replace('10:25:16','10:45:03'))
+  assert.equal(T.recent(s,now+18*60000).bath,'浴场最早约11:18 结束')
+  s.runs=[later,'2026-12-26 10:22:14 · 已安排自然入浴，最早约14分钟结束，未使用快修']
+  assert.equal(T.recent(s,now).bath,'浴场最早约10:36 结束')
+})
 test('a fresh clearance opens the next gap in the atlas without changing the pinned main route or farming map',()=>{
   const s=L.create()
   s.port.currentMap='7-4'

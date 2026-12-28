@@ -154,8 +154,17 @@ final class Daily {
                         throw new IllegalStateException("任务奖励未能核实，没有继续领取");
                     if(Main.dailyDate()!=day)throw new IllegalStateException("任务已换日，未继续领奖");
                     tap(again.page,r.x,r.y,1520);
-                    String receipt=inspection.taskReward();
-                    if(receipt==null||!receipt.equals(inspection.taskReward()))
+                    String receipt=null;
+                    boolean verified=false,previousValid=false;
+                    for(int i=0;i<6&&device.live();i++){
+                        String frame=inspection.taskReward();
+                        if(receipt!=null&&frame!=null&&!receipt.equals(frame))break;
+                        if(frame!=null&&previousValid&&frame.equals(receipt)){verified=true;break;}
+                        previousValid=frame!=null;
+                        if(previousValid)receipt=frame;
+                        if(!RunSafety.waitFor(device::live,360))break;
+                    }
+                    if(!verified)
                         throw new IllegalStateException("已点任务领奖，未确认回执，停止重复操作");
                     tap(again.page,959,621,1610);
                     if(r.same(questPage().prize()))throw new IllegalStateException("奖励按钮未变化，停止重复操作");

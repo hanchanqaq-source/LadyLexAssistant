@@ -87,6 +87,30 @@ public final class Check extends Instrumentation {
             hit(blocked,danger,1200,597);
             if(new DailyPage(blocked).receipt("获得")!=null)throw new AssertionError("unsafe receipt "+danger);
         }
+        JSONObject torch=new JSONObject(receipt.toString());
+        JSONArray rewards=torch.getJSONArray("lines");
+        for(int k=0;k<4;k++)rewards.remove(5);
+        rewards.getJSONObject(2).put("text","100");
+        rewards.getJSONObject(4).put("text","100");
+        hit(torch,"快速建造工具",930,507);
+        JSONObject banner=rewards.getJSONObject(rewards.length()-1);
+        if(new DailyPage(torch).receipt("获得")!=null)throw new AssertionError("reward requires torch image");
+        for(String label:new String[]{"快速建造工具","快速建造","速建造工具","建造工"}){
+            banner.put("text",label);
+            if(!"build-tool/100/100".equals(new DailyPage(torch).receipt("获得",false,true)))
+                throw new AssertionError("torch reward label scroll");
+        }
+        for(String label:new String[]{"立即建造","快速建造费用","使用快速建造工具","快速修理工具","建造"}){
+            banner.put("text",label);
+            if(new DailyPage(torch).receipt("获得",false,true)!=null)
+                throw new AssertionError("not a verified build-tool reward");
+        }
+        banner.put("text","快速建造工具");
+        rewards.getJSONObject(4).put("text","150");
+        if(new DailyPage(torch).receipt("获得",false,true)!=null)throw new AssertionError("unexpected ammo");
+        rewards.getJSONObject(4).put("text","100");
+        hit(torch,"10",1027,461);
+        if(new DailyPage(torch).receipt("获得",false,true)!=null)throw new AssertionError("unexpected stacked tool");
         JSONObject bonus=new JSONObject(receipt.toString());
         JSONArray lines=bonus.getJSONArray("lines");
         for(int k=0;k<8;k++)lines.remove(1);
@@ -109,7 +133,11 @@ public final class Check extends Instrumentation {
             if(DailyPage.repairIcon(tool))throw new AssertionError("green alone");
             fill.setColor(Color.rgb(253,200,100));canvas.drawRect(1037,364,1058,384,fill);
             fill.setColor(Color.rgb(184,191,190));canvas.drawRect(1001,418,1024,437,fill);
-            if(!DailyPage.repairIcon(tool))throw new AssertionError("repair item pixels");
+            if(!DailyPage.repairIcon(tool)||DailyPage.buildIcon(tool))throw new AssertionError("repair item pixels");
+            fill.setColor(Color.rgb(210,80,74));canvas.drawRect(998,435,1018,466,fill);
+            if(DailyPage.buildIcon(tool))throw new AssertionError("red alone");
+            fill.setColor(Color.rgb(140,141,139));canvas.drawRect(971,386,987,402,fill);
+            if(!DailyPage.buildIcon(tool)||DailyPage.repairIcon(tool))throw new AssertionError("torch and metal nozzle");
         }finally{tool.recycle();}
         JSONObject split=new JSONObject("{width:1920,height:1080,lines:[]}");
         hit(split,"击退敌军舰队",496,690);hit(split,"任务目标:舰队出征，获得",498,772);
@@ -556,6 +584,32 @@ public final class Check extends Instrumentation {
         if(!BattleReport.permit(skipped,"2-5",1,1,63,63)||BattleReport.permit(skipped,"2-5",1,0,63,63)||
             BattleReport.permit(skipped,"2-5",1,1,0,63)||BattleReport.permit(onward,"2-5",1,1,63,63))
             throw new AssertionError("detour changes fuel only and cannot grant permission");
+        JSONObject postTurn=new JSONObject(question.toString());
+        postTurn.getJSONArray("lines").getJSONObject(6).put("text","40.0%");
+        postTurn.getJSONArray("lines").remove(7);
+        int[] strips={0};
+        BattleReport.GaugeReader both=(fuel,pad)->{strips[0]++;return fuel?"30.0%":"40.0%";};
+        if(BattleReport.permit(new DailyPage(postTurn),"2-5",3,1,63,63)||
+           !BattleReport.permit(new DailyPage(postTurn),"2-5",3,1,63,63,both)||strips[0]!=2)
+            throw new AssertionError("two confirmations of missing fuel, after failed detour");
+        for(String wrong:new String[]{"3O.0%","20.0%","30",null,"300%","40.0%"}){
+            if(BattleReport.permit(new DailyPage(postTurn),"2-5",3,1,63,63,
+                   (fuel,pad)->pad==0?"30.0%":wrong))throw new AssertionError("uncertain fuel strip");
+        }
+        hit(postTurn,"30.0%",1168,583);
+        postTurn.getJSONArray("lines").getJSONObject(7).put("score",.72);
+        if(!BattleReport.permit(new DailyPage(postTurn),"2-5",3,1,63,63,both)||
+            BattleReport.permit(new DailyPage(postTurn),"2-5",3,1,63,62,both))
+            throw new AssertionError("local gauge cannot override damage");
+        for(String wrong:new String[]{"20.0%","30.1%","0%","3.0","30% 20%"}){
+            postTurn.getJSONArray("lines").getJSONObject(7).put("text",wrong);
+            if(BattleReport.permit(new DailyPage(postTurn),"2-5",3,1,63,63,both))
+                throw new AssertionError("never override a conflicting fuel reading");
+        }
+        postTurn.getJSONArray("lines").getJSONObject(7).put("text","30%");
+        hit(postTurn,"30%",1176,588);
+        if(BattleReport.permit(new DailyPage(postTurn),"2-5",3,1,63,63,both))
+            throw new AssertionError("ambiguous fuel positions");
         shorter.getJSONArray("lines").getJSONObject(6).put("text","20.0%");
         shorter.getJSONArray("lines").getJSONObject(7).put("text","0.0%");
         if(BattleReport.permit(new DailyPage(shorter),"2-5",4,2,63,63))throw new AssertionError("dry ship");
@@ -1723,6 +1777,37 @@ public final class Check extends Instrumentation {
             if(Bath.panel(list,b)!=null)throw new AssertionError("unknown quick switch");
             p.setColor(Color.rgb(194,194,196));c.drawRect(872,165,952,198,p);
             if(!"normal".equals(Bath.panel(list,b))||Bath.dismiss(list,b)!=null)throw new AssertionError("no closing on injured ships");
+            JSONObject noisySwitch=new JSONObject(list.toString());
+            JSONObject sw=noisySwitch.getJSONArray("lines").getJSONObject(1);
+            sw.put("text","快速修理0").put("box",new JSONArray(new int[]{723,159,235,38}));
+            if(Bath.panel(noisySwitch,b)!=null||Bath.switchIndex(noisySwitch)!=1)
+                throw new AssertionError("ambiguous switch needs local evidence");
+            sw.put("text","167快速修理").put("box",new JSONArray(new int[]{606,155,253,44}));
+            if(Bath.switchIndex(noisySwitch)!=1)throw new AssertionError("merged stock and switch");
+            sw.put("text","使用快速修理");
+            if(Bath.switchIndex(noisySwitch)!=-1)throw new AssertionError("never rewrite a prompt");
+            sw.put("text","快速修理0").put("box",new JSONArray(new int[]{724,474,234,38}));
+            if(Bath.switchIndex(noisySwitch)!=-1)throw new AssertionError("unrelated quick repair text");
+            sw.put("box",new JSONArray(new int[]{723,159,235,38}));
+            hit(noisySwitch,"确定",840,690);
+            if(Bath.switchIndex(noisySwitch)!=-1)throw new AssertionError("unexpected confirmation");
+            JSONObject twoCards=new JSONObject(list.toString());
+            hit(twoCards,"49/65",574,774);
+            if(Bath.panel(twoCards,b)!=null||Bath.recover(twoCards,b)==null)
+                throw new AssertionError("incomplete second card can only exit at the verified cross");
+            hit(twoCards,"耗时：",400,948);
+            hit(twoCards,"00:22:10",484,950);
+            if(!"normal".equals(Bath.panel(twoCards,b)))throw new AssertionError("two separate repair cards");
+            JSONObject misplaced=new JSONObject(twoCards.toString());
+            misplaced.getJSONArray("lines").getJSONObject(6).getJSONArray("box").put(0,284);
+            if(Bath.panel(misplaced,b)!=null)throw new AssertionError("duplicate HP in one column");
+            JSONObject changed=new JSONObject(twoCards.toString());
+            changed.getJSONArray("lines").getJSONObject(6).put("text","47/65");
+            if(Bath.sameCards(twoCards,changed)||!Bath.sameCards(twoCards,new JSONObject(twoCards.toString())))
+                throw new AssertionError("require stable cards");
+            hit(twoCards,"使用道具",900,520);
+            if(Bath.recover(twoCards,b)!=null||Bath.panel(twoCards,b)!=null)
+                throw new AssertionError("unexpected modal over damaged ships");
             JSONObject noFourth=new JSONObject(list.toString());
             noFourth.getJSONArray("lines").remove(3);
             if(Bath.panel(noFourth,b)!=null||Bath.dismiss(noFourth,b)!=null)

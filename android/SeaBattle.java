@@ -327,7 +327,7 @@ final class SeaBattle {
         while(device.live()&&SystemClock.elapsedRealtime()<end){
             DailyPage p;
             int mask=0,result;
-            boolean badge,green,dry;
+            boolean badge,green,dry,permit;
             char node='?';
             Bitmap b=device.frame();
             try{
@@ -347,6 +347,8 @@ final class SeaBattle {
                 green=result==1&&BattleReport.allBands(b);
                 if(result==1)mask=BattleReport.read(p,b,plan,inspector.reportReader());
                 badge=state.equals("exp")&&p.plain()&&p.rows.size()<=13&&rewardShape(b);
+                permit=!returnOnly&&BattleReport.permit(p,plan.code,count,attempts,firstMask,finalMask,
+                    BattleReport.local(b,inspector.reportReader()));
             }finally{b.recycle();}
             if(atPort(p)){
                 if(!last.equals("port")){last="port";waitFor(440);continue;}
@@ -357,7 +359,6 @@ final class SeaBattle {
                 throw new IllegalStateException("战斗已超过核验时限，停止出击");
             String formation=antisub?"单横阵":"单纵阵";
             int y=Arena.formation(p,formation);
-            boolean permit=!returnOnly&&BattleReport.permit(p,plan.code,count,attempts,firstMask,finalMask);
             String drop=badge?arrival(p,true):null;
             if(uncertain==1&&state.equals("exp"))android.util.Log.i("LadyLexStatus","sea reward shape="+badge+
                 " group="+p.has("舰|潜艇")+" symbol="+p.has("★")+" lines="+p.rows.size());
@@ -435,6 +436,8 @@ final class SeaBattle {
                         reason=6;resumedReturn=false;
                         guarded(p,"return",1406,662,2700);
                     }else if(screen.equals("choice")){
+                        android.util.Log.i("LadyLexStatus","sea supplies="+BattleReport.gaugeLog(p)+
+                            " checks="+earlierPermit+"/"+permit+" detours="+attempts);
                         if(earlierPermit&&permit){
                             device.stage("全队核实前进");
                             firstMask=finalMask=lastMask=0;

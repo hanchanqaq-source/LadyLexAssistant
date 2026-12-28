@@ -136,16 +136,47 @@ final class Bath {
     }
     private static final String[] HEADS={"选择受损舰船","快速修理","全部入浴","全部修理"};
     private static final int[][] AREAS={{69,54,319,124},{711,145,862,204},{1294,154,1455,209},{1597,154,1757,209}};
+    static int switchIndex(JSONObject page)throws Exception{
+        int w=page.getInt("width"),h=page.getInt("height"),index=-1;
+        JSONArray data=page.getJSONArray("lines");
+        if(data.length()<4||data.length()>180||h<640||h>4320||Math.abs((double)w/h-16.0/9)>.018)return -1;
+        List<Row> rows=new ArrayList<>();
+        for(int i=0;i<data.length();i++){
+            Row r=new Row(data.getJSONObject(i),w,h);
+            if(STOP.matcher(r.text).find())return -1;
+            if(r.text.contains("快速修")){
+                if(index!=-1||r.x<493||r.x>754||r.y<132||r.y>182||r.right<791||r.right>994||
+                   !r.text.matches("[0-9]{0,6}[|｜]?快速修理?[○〇口O0o。·.□]{0,2}"))return -1;
+                index=i;
+            }else rows.add(r);
+        }
+        return aligned(rows,HEADS[0],81,74,.84)&&aligned(rows,HEADS[2],1226,150,.84)&&
+            aligned(rows,HEADS[3],1532,148,.84)?index:-1;
+    }
     static void refine(Vision v,JSONObject page,Bitmap image)throws Exception{
+        if(!sameSize(page,image))return;
         List<Row> rows=parse(page,true);
-        if(rows.isEmpty()||!sameSize(page,image))return;
+        if(rows.isEmpty()){
+            int index=switchIndex(page);
+            if(index<0)return;
+            // The count or circular switch can touch this label. Read only the label.
+            // Its text cannot prove the switch position or supply a stock value.
+            String left=v.strip(image,711,145,862,204,.93),right=v.strip(image,718,150,859,201,.93);
+            android.util.Log.i("LadyLexStatus","bath switch label="+HEADS[1].equals(left)+"/"+HEADS[1].equals(right));
+            if(!HEADS[1].equals(left)||!HEADS[1].equals(right))return;
+            int w=image.getWidth(),h=image.getHeight();
+            page.getJSONArray("lines").getJSONObject(index).put("text",HEADS[1]).put("score",.93)
+                .put("box",new JSONArray(new int[]{sx(724,w),sy(158,h),sx(133,w),sy(41,h)}));
+            rows=parse(page,true);
+            if(rows.isEmpty())return;
+        }
         boolean[] read=new boolean[4];
         int found=0;
         for(int i=0;i<4;i++){
             int[] a=AREAS[i];
             if(aligned(rows,HEADS[i],i==2?1226:i==3?1532:a[0]+8,a[1]+12,.84)){found++;read[i]=true;}
         }
-        if(found<2||found==4)return;
+        if(found<2)return;
         int w=image.getWidth(),h=image.getHeight();
         for(int i=0;i<4;i++)if(!read[i]){
             int[] a=AREAS[i];
@@ -161,25 +192,114 @@ final class Bath {
             else if(matches==0)data.put(new JSONObject().put("text",t).put("score",.9).put("box",
                 new JSONArray(new int[]{sx(a[0],w),sy(a[1]+6,h),sx(a[2]-a[0],w),sy(36,h)})));
         }
+        refineCards(v,page,image);
+    }
+    // Keep a timer on one card from corroborating an unreadable HP on another.
+    private static int hpSlot(Row row){
+        if(row.y<739||row.y>796||!row.text.matches("[0-9]{1,3}/[0-9]{1,3}"))return -1;
+        int slot=Math.round((row.x-284)/290f);
+        return slot>=0&&slot<6&&Math.abs(row.x-284-290*slot)<46?slot:-1;
+    }
+    private static int timeSlot(Row row){
+        if(row.y<912||row.y>980||!row.text.contains("耗时"))return -1;
+        int slot=Math.round((row.x-110)/290f);
+        return slot>=0&&slot<6&&Math.abs(row.x-110-290*slot)<44?slot:-1;
+    }
+    private static String cardKey(List<Row> rows){
+        int timers=0,health=0;
+        String[] values=new String[6];
+        for(Row r:rows){
+            if(r.y>805&&r.text.contains("耗时")){
+                int slot=timeSlot(r);
+                if(slot<0||r.score<.79||(timers&(1<<slot))!=0)return null;
+                timers|=1<<slot;
+            }
+            if(r.y<=690||r.y>=835||!r.text.matches("[0-9]{1,3}/[0-9]{1,3}"))continue;
+            int slot=hpSlot(r);
+            if(slot<0||r.score<=.79||(health&(1<<slot))!=0)return null;
+            String[] parts=r.text.split("/");
+            int current=Integer.parseInt(parts[0]),max=Integer.parseInt(parts[1]);
+            if(current<=0||current>=max||max>300)return null;
+            values[slot]=r.text;
+            health|=1<<slot;
+        }
+        return health>0&&health==timers&&(health&(health+1))==0?Arrays.toString(values):null;
+    }
+    static boolean sameCards(JSONObject first,JSONObject second)throws Exception{
+        String key=cardKey(parse(first,true));
+        return key!=null&&key.equals(cardKey(parse(second,true)));
+    }
+    private static void refineCards(Vision v,JSONObject page,Bitmap image)throws Exception{
+        List<Row> rows=parse(page,true);
+        if(!headers(rows)||cardKey(rows)!=null)return;
+        int w=image.getWidth(),h=image.getHeight();
+        for(int i=0;i<6;i++){
+            boolean clock=false,ratio=false,card=false;
+            int x=290*i;
+            for(Row r:rows){
+                if(i==timeSlot(r))clock=true;
+                if(i==hpSlot(r))ratio=true;
+                if(r.x>90+x&&r.x<352+x&&r.y>=698&&r.y<860&&r.score>.86&&
+                   (r.text.contains("号舰")||r.text.toUpperCase(Locale.ROOT).matches("LV[.]?[0-9]{1,3}.*")))card=true;
+            }
+            if(!card||clock==ratio)continue;
+            boolean hp=clock;
+            int l=(hp?263:101)+x,t=hp?771:939,r=(hp?354:174)+x,b=hp?798:982;
+            String a=v.strip(image,l,t,r,b,.91);
+            if(a==null||!(hp?a.matches("[0-9]{1,3}/[0-9]{1,3}"):a.matches("耗时[:：]?")))continue;
+            String other=v.strip(image,l-4,t-2,r+2,b+2,.91);
+            if(!a.equals(other))continue;
+            page.getJSONArray("lines").put(new JSONObject().put("text",a).put("score",.91).put("box",
+                new JSONArray(new int[]{sx(l,w),sy(t,h),sx(r-l,w),sy(b-t,h)})));
+        }
+    }
+    private static boolean headers(List<Row> rows){
+        return aligned(rows,"选择受损舰船",81,74,.84)&&aligned(rows,"快速修理",724,158,.84)&&
+            aligned(rows,"全部入浴",1226,150,.84)&&aligned(rows,"全部修理",1532,148,.84);
     }
     static void diagnostics(JSONObject p,Bitmap b)throws Exception{
         List<Row> rows=parse(p,true);
-        if(rows.size()>26)return;
+        int clocks=0,ratios=0;
+        for(Row r:rows){
+            if(timeSlot(r)>=0)clocks|=1<<timeSlot(r);
+            if(hpSlot(r)>=0&&r.score>.79)ratios|=1<<hpSlot(r);
+        }
         int bits=0,body=0;
         for(Row r:rows)if(r.y>380)body++;
         if(aligned(rows,"选择受损舰船",81,74,.84))bits|=1;
         if(aligned(rows,"快速修理",724,158,.84))bits|=2;
         if(aligned(rows,"全部入浴",1226,150,.84))bits|=4;
         if(aligned(rows,"全部修理",1532,148,.84))bits|=8;
-        if(bits==0)return;
+        if(bits==0){
+            // Never include a recognized string, account or stock in this diagnostic.
+            int count=0,blocked=0,quick=0,head=0;
+            JSONArray raw=p.getJSONArray("lines");
+            for(int i=0;i<raw.length();i++){
+                Row r=new Row(raw.getJSONObject(i),p.getInt("width"),p.getInt("height"));
+                if(r.y>70&&r.y<205)head++;
+                if(STOP.matcher(r.text).find())blocked++;
+                if(r.text.contains("快速修")&&!r.text.equals("快速修理")){
+                    quick++;
+                    android.util.Log.i("LadyLexStatus","bath label area="+r.x+"/"+r.y+"/"+r.right+" prefix="+
+                        r.text.indexOf("快速修")+" length="+r.text.length()+" full="+r.text.contains("快速修理"));
+                }
+                if(r.text.contains("修理")||r.text.contains("入浴")||r.text.contains("受损"))count++;
+            }
+            if(count>0)android.util.Log.i("LadyLexStatus","bath unverified lines="+raw.length()+" parsed="+rows.size()+
+                " caution="+blocked+" quick="+quick+" top="+head+" labels="+count);
+            return;
+        }
         double[] toggle=region(b,872,165,952,198);
         android.util.Log.i("LadyLexStatus","bath labels="+bits+" state="+panel(p,b)+" rows="+rows.size()+
-            " body="+body+" clear="+blankList(b)+" toggle="+(int)toggle[0]+"/"+(int)toggle[3]+" x="+(dismiss(p,b)!=null));
+            " body="+body+" clocks="+clocks+" hp="+ratios+" clear="+blankList(b)+" toggle="+(int)toggle[0]+"/"+(int)toggle[3]+" x="+(dismiss(p,b)!=null));
     }
     static Point recover(JSONObject p,Bitmap b)throws Exception{
         if(idleRoom(parse(p,false)))return new Point(91,72);
         if(result(p)!=null)return new Point(960,634);
-        return b==null?null:dismiss(p,b);
+        if(b==null||!sameSize(p,b))return null;
+        // Only the top-right X can be used for startup recovery. Do not
+        // attempt either repair button until a new, complete inspection.
+        return headers(parse(p,true))?cross(b,1835,96):dismiss(p,b);
     }
     static String panel(JSONObject p,Bitmap b)throws Exception{
         if(!sameSize(p,b))return null;
@@ -189,17 +309,10 @@ final class Bath {
         boolean fourth=aligned(rows,"全部修理",1532,148,.84);
         double[] toggle=region(b,872,165,952,198);
         if((toggle[0]+toggle[1]+toggle[2])/3<=150||toggle[3]>=11)return null;
-        int elapsed=0,hp=0;boolean body=false;
+        boolean body=false;
         for(Row r:rows){
             if(r.y>380&&!(r.x<215&&r.y<667&&r.right<260&&
                     r.text.matches("等待母港|返回母港|检查入浴|自然入浴|停止|核对快修库存")))body=true;
-            if(r.y>805&&r.text.contains("耗时"))elapsed++;
-            if(r.text.matches("[0-9]{1,3}/[0-9]{1,3}")&&r.y>690&&r.y<835&&r.score>.79){
-                String[] parts=r.text.split("/");
-                int current=Integer.parseInt(parts[0]),max=Integer.parseInt(parts[1]);
-                if(current<=0||current>=max)return null;
-                hp++;
-            }
         }
         if(!body){
             // A blank list can only be closed through a separately detected X.
@@ -212,7 +325,7 @@ final class Bath {
             return "empty";
         }
         if(!fourth)return null;
-        if(elapsed<1||elapsed!=hp||hp>6)return null;
+        if(cardKey(rows)==null)return null;
         double[] left=region(b,1206,140,1458,212);
         return left[0]>146&&left[0]-left[2]>68&&left[0]-left[1]>26?"normal":null;
     }
@@ -367,8 +480,10 @@ final class Bath {
     private JSONObject step(String key)throws Exception{
         Point point=action(key);
         if(point==null)throw new IllegalStateException("未确认船坞或浴场，已暂停");
+        JSONObject first=page;
         fresh();
-        if(!point.equals(action(key)))throw new IllegalStateException("入浴前画面已变化，已停止");
+        if(!point.equals(action(key))||key.equals("natural")&&!sameCards(first,page))
+            throw new IllegalStateException("入浴前画面已变化，已停止");
         JSONObject previous=page;
         tap(point.x,point.y);SystemClock.sleep(1660);fresh();
         return previous;
@@ -524,7 +639,12 @@ final class Bath {
             List<JSONObject> prior=new ArrayList<>();
             prior.add(page);prior.add(step("choose"));
             String state=panel(page,image);
-            if(state==null)diagnostics(page,image);
+            for(int i=0;i<3&&state==null;i++){
+                diagnostics(page,image);
+                android.util.Log.i("LadyLexStatus","bath retry="+(i+1)+" rows="+page.getJSONArray("lines").length());
+                if(!device.live())throw new IllegalStateException("浴场已中断");
+                SystemClock.sleep(430);fresh();state=panel(page,image);
+            }
             if("empty".equals(state))step("close");
             else if("normal".equals(state)){
                 device.stage("自然入浴");

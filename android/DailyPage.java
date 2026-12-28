@@ -73,7 +73,9 @@ final class DailyPage {
     // The blue header has three decorative arrows. Read only the two
     // characters and require the task list, verified columns and one OK.
     String receipt(String title){return receipt(title,false);}
-    String receipt(String title,boolean tool){
+    String receipt(String title,boolean tool){return receipt(title,tool,false);}
+    String receipt(String title,boolean tool,boolean torch){
+        if(tool&&torch)return null;
         Inspection.Line item=tool?only("快速修理工具",902,488,1040,533):null;
         if(!"获得".equals(title)||!safeExcept(item)||has("是否|取消|确定|选择奖励|需要支付|警告|再领|购买|使用|点击领取")||
                 count("确认")!=1||only("确认",880,564,950,612)==null||!has("^任务目标"))return null;
@@ -82,7 +84,8 @@ final class DailyPage {
             if(!at(tab,300+248*i++,21))return null;
         StringBuilder result=new StringBuilder();
         i=0;
-        String[] columns=tool?new String[]{"钢材","铝材",""}:new String[]{"燃料","弹药","钢材","铝材"};
+        String[] columns=tool?new String[]{"钢材","铝材",""}:
+            torch?new String[]{"燃料","弹药"}:new String[]{"燃料","弹药","钢材","铝材"};
         for(String label:columns){
             int x=646+164*i++;
             if(!label.isEmpty()&&only(label,x-24,488,x+24,529)==null)return null;
@@ -94,6 +97,19 @@ final class DailyPage {
             }
             if(amount==null)return null;
             result.append('/').append(amount);
+        }
+        if(torch){
+            // One supply reward with a scrolling name and no stack count.
+            // Require the label in the third column, never a construction action.
+            if(!"/100/100".contentEquals(result)||has("建造中|费用|加速|完成建造|建造完成|道具不足"))return null;
+            int labels=0;
+            for(Inspection.Line r:rows){
+                if(r.x<902||r.x>1350||r.y<440||r.y>532)continue;
+                if(r.x>1013||r.y<488||r.score<.90||r.text.length()<3||!r.text.contains("建造")||
+                    !"快速建造工具".contains(r.text))return null;
+                labels++;
+            }
+            return labels==1?"build-tool"+result:null;
         }
         if(tool){
             // The tool name scrolls under the icon. Its letters may fragment.
@@ -120,8 +136,23 @@ final class DailyPage {
         }
         return true;
     }
+    static boolean buildIcon(android.graphics.Bitmap b){
+        int[][] spots={{1007,443},{1007,457},{979,394},{1046,374}};
+        for(int i=0;i<spots.length;i++){
+            int matching=0;
+            for(int x=-4;x<=4;x+=2)for(int y=-4;y<=4;y+=2){
+                int rgb=b.getPixel(Math.round((spots[i][0]+x)*b.getWidth()/1920f),Math.round((spots[i][1]+y)*b.getHeight()/1080f));
+                int r=rgb>>16&255,g=rgb>>8&255,blue=rgb&255;
+                if(i<2?r>175&&r>g+85&&r>blue+90:i==2?
+                    r>42&&r<233&&Math.abs(r-blue)<24&&Math.abs(g-blue)<23:
+                    r>210&&g>147&&r>g+13&&g>blue+44)matching++;
+            }
+            if(matching<14)return false;
+        }
+        return true;
+    }
     String taskReward(Vision v,android.graphics.Bitmap b)throws Exception{
         if(only("确认",880,564,950,612)==null||!at("日常",795,21)||!at("周常",1044,21))return null;
-        return receipt(v.strip(b,576,271,662,325,.92),repairIcon(b));
+        return receipt(v.strip(b,576,271,662,325,.92),repairIcon(b),buildIcon(b));
     }
 }

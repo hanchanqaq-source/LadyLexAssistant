@@ -111,26 +111,61 @@ final class BattleReport {
     private static boolean exact(String value,int amount){
         return value.equals(amount+"%")||value.equals(amount+".0%");
     }
-    static boolean enough(DailyPage p,int battles,int attempts){
+    interface GaugeReader {String read(boolean fuel,int pad)throws Exception;}
+    static GaugeReader local(Bitmap image,Vision reader){
+        if(image==null||reader==null)return null;
+        return (fuel,pad)->{
+            int top=fuel?583:520;
+            return reader.strip(image,1149-pad,top-9-pad,1311+pad,top+47+pad,.93);
+        };
+    }
+    private static boolean corroborate(GaugeReader reader,boolean fuel,int expected)throws Exception{
+        if(reader==null)return false;
+        for(int pad:new int[]{0,4}){
+            String text=reader.read(fuel,pad);
+            if(text==null||!exact(Chart.normalize(text),expected))return false;
+        }
+        return true;
+    }
+    private static boolean enough(DailyPage p,int battles,int attempts,GaugeReader reader)throws Exception{
         if(battles<1||battles>4||attempts<0||attempts>3)return false;
         int rounds=100-20*battles,oil=rounds-10*attempts;
         if(oil<=0)return false;
-        boolean ammo=false,fuel=false;
+        boolean[] seen=new boolean[2],matched=new boolean[2];
         for(Inspection.Line r:p.rows){
             String t=Chart.normalize(r.text);
-            if(!t.contains("%"))continue;
-            if(r.score<.88||r.x<1090||r.x>1295)return false;
-            if(Math.abs(520-r.y)<24&&!ammo&&exact(t,rounds))ammo=true;
-            else if(Math.abs(583-r.y)<24&&!fuel&&exact(t,oil))fuel=true;
-            else return false;
+            int row=Math.abs(520-r.y)<24?0:Math.abs(583-r.y)<24?1:-1;
+            boolean gauge=r.x>=1090&&r.x<=1295&&row>=0;
+            if(!t.contains("%")&&!(gauge&&t.matches("[0-9.]+")))continue;
+            if(!gauge||seen[row])return false;
+            seen[row]=true;
+            int expected=row==0?rounds:oil;
+            if(t.contains("%")){
+                if(!exact(t,expected))return false;
+                matched[row]=r.score>=.88;
+            }else if(!exact(t+"%",expected))return false;
         }
-        return ammo&&fuel;
+        return (matched[0]||corroborate(reader,false,rounds))&&(matched[1]||corroborate(reader,true,oil));
     }
-    static boolean permit(DailyPage p,String map,int battles,int earlier,int later){
+    static String gaugeLog(DailyPage p){
+        StringBuilder out=new StringBuilder();
+        for(Inspection.Line r:p.rows){
+            String t=Chart.normalize(r.text);
+            if(r.x<1080||r.x>1340||r.y<475||r.y>614)continue;
+            out.append(r.y<556?"a":"f").append(t.matches("(?:100|[0-9]{1,2})(?:[.][0-9])?%")?t:"?")
+              .append('@').append((int)r.x).append('/').append((int)r.y).append('/').append((int)(r.score*100)).append(' ');
+        }
+        return out.toString();
+    }
+    static boolean permit(DailyPage p,String map,int battles,int earlier,int later)throws Exception{
         return permit(p,map,battles,0,earlier,later);
     }
-    static boolean permit(DailyPage p,String map,int battles,int attempts,int earlier,int later){
-        return earlier==63&&later==63&&SeaBattle.decision(p,map)&&enough(p,battles,attempts)&&
-            !p.has("大破|中破|受损|小破|重伤|严重|危险|撤离|无法作战|休整|损管|警告|修理");
+    static boolean permit(DailyPage p,String map,int battles,int attempts,int earlier,int later)throws Exception{
+        return permit(p,map,battles,attempts,earlier,later,null);
+    }
+    static boolean permit(DailyPage p,String map,int battles,int attempts,int earlier,int later,GaugeReader reader)throws Exception{
+        return earlier==63&&later==63&&SeaBattle.decision(p,map)&&
+            !p.has("大破|中破|受损|小破|重伤|严重|危险|撤离|无法作战|休整|损管|警告|修理")&&
+            enough(p,battles,attempts,reader);
     }
 }
