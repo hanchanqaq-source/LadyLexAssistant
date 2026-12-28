@@ -132,6 +132,24 @@ const executablePath=process.env.LEX_BROWSER||['C:/Program Files (x86)/Microsoft
     S.port.ships.push({name:'另一艘航母',type:'航母',lock:'main',busy:false,level:94,slots:2,equipped:['海毒牙','天河']})
     UI.refresh()
   })
+  await page.evaluate(()=>{
+    const p=UI.S.port
+    window.originalShips=JSON.stringify(p.ships)
+    for(const i of [0,4,5])Object.assign(p.ships[i],{type:'重巡',equipped:Array(4).fill('英国双联8英寸炮')})
+    p.ships[2].equipped[1]='天河'
+    p.ships.push({name:'测试战列',type:'战列',lock:'main',busy:false,level:97,slots:4,
+      equipped:['德国双联406毫米炮','德国双联406毫米炮','德国双联406毫米炮','91式穿甲弹']})
+  })
+  await page.setViewportSize({width:320,height:700})
+  await action('resumeMap');await check('双航母预览入口')
+  await action('surfaceSwap');await check('双航母换入战列')
+  assert.match(await page.locator('#sheet').innerText(),/测试舰2 → 测试战列/)
+  await action('applyChanges')
+  const mixed=await page.evaluate(()=>launches.pop())
+  assert.equal(mixed.type,'regroup')
+  assert.equal(mixed.plan.roster[2].name,'测试战列')
+  assert.equal(mixed.plan.roster.filter(v=>v.type==='航母').length,2)
+  await page.evaluate(()=>{UI.S.port.ships=JSON.parse(window.originalShips);delete window.originalShips})
   await action('resumeMap');await action('seeRelief')
   for(const [width,height] of [[320,700],[640,320],[1280,720]]){
     await page.setViewportSize({width,height})

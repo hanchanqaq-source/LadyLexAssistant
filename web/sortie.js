@@ -103,7 +103,19 @@ window.Sortie=(function(C,G,L,H){
     if(!Number.isInteger(slot)||slot<0||slot>5)return [];
     return changes(s,code,slot,now)||[];
   }
-  function changes(s,code,slot,now){
+  // Retain the two strongest fighter complements when replacing a carrier.
+  function surface(s,code,now=Date.now()){
+    if(code!=='2-5')return null;
+    const F=window.Fitting,carriers=[];
+    for(let i=0;i<6;i++){
+      const v=F.resolve(s,2,i);
+      if(v&&F.typeOf(v)==='航母')carriers.push({i,n:(v.equipped||[]).filter(x=>C.gear[x]?.[0]==='常规战斗机').length});
+    }
+    if(carriers.length!==3)return null;
+    const slot=carriers.filter(x=>x.i>0).sort((a,b)=>a.n-b.n)[0].i;
+    return changes(s,code,slot,now,true)?.[0]||null;
+  }
+  function changes(s,code,slot,now,surfaceSwap=false){
     const p=s.port,F=window.Fitting,gate=p.mapLocks[code];
     if(!(['2-6','7-4'].includes(code)||slot!==null&&code==='2-5')||s.cleared.includes(code)||gate&&!s.cleared.includes(gate)||
        p.fleetSource?.length!==4||!p.fleetSource.every(v=>v==='observed'))return null;
@@ -119,11 +131,14 @@ window.Sortie=(function(C,G,L,H){
     const pool=p.ships.filter(v=>allowed(v)&&!excluded.has(L.norm(v.name)));
     const roles=code==='2-5'?before.map(r=>r.type):['战巡','航母','战列','航母','驱逐','战列'];
     if(slot!==null&&roles.some((type,j)=>type!==before[j].type))return null;
+    if(surfaceSwap)roles[slot]='战列';
     let alternatives=[];
     for(const [j,type] of roles.entries()){
       const meets=v=>{
         if(!v||F.typeOf(v)!==type||!allowed(v))return false;
         const gear=v.equipped.map(n=>C.gear[n]?.[0]);
+        if(surfaceSwap&&j===slot)return v.level>=75&&gear.filter(k=>k==='大型主炮').length>=2&&
+          v.equipped.some((n,i)=>gear[i]==='炮弹'&&n.includes('穿甲弹'));
         if(type==='航母')return gear.includes('常规战斗机')&&gear.some(k=>['常规轰炸机','攻击机'].includes(k));
         if(type==='驱逐')return (code==='2-5'||gear.some(k=>['声纳','反潜装备'].includes(k)))&&gear.some(k=>['通用鱼雷','小型主炮','反潜装备'].includes(k));
         if(type==='重巡'||type==='轻巡')return gear.some(k=>k==='中型主炮（重）'||k==='中型主炮（轻）');
@@ -133,7 +148,7 @@ window.Sortie=(function(C,G,L,H){
       if(slot!==null&&slot!==j&&!meets(current))return null;
       const keep=slot!==j&&meets(current);
       const options=keep?[current]:pool.filter(meets).sort((a,b)=>
-        Number(b.name==='胡德')-Number(a.name==='胡德')||b.level-a.level);
+        (surfaceSwap?Number(b.name==='黎塞留')-Number(a.name==='黎塞留'):Number(b.name==='胡德')-Number(a.name==='胡德'))||b.level-a.level);
       if(slot===j)alternatives=options;
       const next=options[0];
       if(!next)return null;
@@ -220,5 +235,5 @@ window.Sortie=(function(C,G,L,H){
     if(s.port.sessionMinutes!==45)plan.sessionMinutes=s.port.sessionMinutes;
     return plan;
   }
-  return {eligible,front,recent,route,crews,assemble,cover,reliefs,repairChoice,rank,today,readiness,windowEnd,rotation};
+  return {eligible,front,recent,route,crews,assemble,surface,cover,reliefs,repairChoice,rank,today,readiness,windowEnd,rotation};
 })(window.CATALOG,window.GUIDE,window.Lex,window.Harbor);

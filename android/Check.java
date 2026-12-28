@@ -308,6 +308,20 @@ public final class Check extends Instrumentation {
             original.getJSONObject(j).remove("gear");
         }
         rearrange.put("before",original);
+        JSONObject mixedPlan=new JSONObject(rearrange.toString()).put("code","2-5");
+        JSONArray mixedStart=mixedPlan.getJSONArray("before");
+        mixedStart.getJSONObject(1).put("name","测试1");
+        mixedStart.getJSONObject(2).put("name","备用航母").put("type","航母");
+        JSONObject battleship=mixedPlan.getJSONArray("roster").getJSONObject(2);
+        try{new Regroup(mixedPlan);throw new AssertionError("missing shell");}catch(IllegalArgumentException ok){}
+        battleship.put("gear",new JSONArray("['德国双联406毫米炮','德国双联406毫米炮','91式穿甲弹']"));
+        new Regroup(mixedPlan);
+        battleship.put("level",74);
+        try{new Regroup(mixedPlan);throw new AssertionError("low level");}catch(IllegalArgumentException ok){}
+        battleship.put("level",84);
+        mixedStart.getJSONObject(3).put("type","重巡");
+        mixedPlan.getJSONArray("roster").getJSONObject(3).put("type","重巡");
+        try{new Regroup(mixedPlan);throw new AssertionError("keep two carriers");}catch(IllegalArgumentException ok){}
         JSONObject choices=new JSONObject("{width:1920,height:1080,lines:[]}");
         hit(choices,"选择舰船点击右侧星标可切换显示全部舰船和标记的舰船",132,35);
         hit(choices,"船坞容量",1534,35);hit(choices,"排列顺序",1678,526);

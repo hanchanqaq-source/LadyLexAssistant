@@ -83,6 +83,27 @@ test('the third fleet can be prepared without taking a ship from the other three
   assert.deepEqual(Array.from(T.reliefs(spare,'2-5',1,t),p=>p.roster[1].name),['替补航母','替补二'])
   assert.equal(T.reliefs(spare,'2-6',1,t).length,0,'route needs a different flagship')
   spare.port.ships.splice(-3)
+  assert.equal(T.surface(spare,'2-5',t),null,'keep two carriers')
+  const mixed=JSON.parse(JSON.stringify(spare))
+  const third=mixed.port.ships.filter(v=>v.name.startsWith('示例2号'))
+  for(const i of [1,3])Object.assign(third[i],{slots:3,equipped:['烈风','烈风','天河']})
+  Object.assign(third[2],{type:'航母',equipped:['烈风','天河']})
+  const gun={...substitute,name:'备用战列',type:'战列',slots:4,equipped:['德国双联406毫米炮','德国双联406毫米炮','德国双联406毫米炮','91式穿甲弹']}
+  mixed.port.ships.push(gun)
+  const backup=JSON.stringify(mixed)
+  const surface=T.surface(mixed,'2-5',t)
+  assert.equal(surface.fleet,3)
+  assert.equal(surface.roster[2].name,gun.name)
+  assert.equal(surface.roster.filter((r,i)=>r.name!==surface.before[i].name).length,1)
+  assert.equal(JSON.stringify(mixed),backup)
+  assert.equal(T.surface(mixed,'2-6',t),null)
+  for(const bad of [{busy:true},{level:74},{lock:'copy'},{equipped:Array(4).fill('德国双联406毫米炮')},{equipped:['91式穿甲弹','91式穿甲弹','91式穿甲弹','91式穿甲弹']}]){
+    const copy=JSON.parse(backup)
+    Object.assign(copy.port.ships.at(-1),bad)
+    assert.equal(T.surface(copy,'2-5',t),null)
+  }
+  mixed.fleets[0][1].ship=gun.name
+  assert.equal(T.surface(mixed,'2-5',t),null,'leave the other three fleets alone')
   const oldSet=JSON.parse(old)
   oldSet.fleets[2].forEach((slot,i)=>slot.ship=a.roster[i].name)
   oldSet.port.ships.push({...substitute})
