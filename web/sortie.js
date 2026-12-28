@@ -77,7 +77,7 @@ window.Sortie=(function(C,G,L,H){
     const locked=s.port.mapLocks[code],section=Number(code?.split('-')[0]);
     return [0,1,2,3].map(team=>{
       const slots=Array.from({length:6},(_,j)=>F.resolve(s,team,j));
-      const names=new Set(),issues=[],roster=[];
+      const names=new Set(),issues=[],roster=[],injuries=[];
       let seen=0,matched=0,expected=0,total=0,carriers=0,guns=0,fighters=0;
       if(!order.includes(code)||s.cleared.includes(code)||locked&&!s.cleared.includes(locked))issues.push('海域未开放或已通关');
       for(let j=0;j<6;j++){
@@ -95,7 +95,8 @@ window.Sortie=(function(C,G,L,H){
           guns++;
           if(!types.includes('大型主炮'))issues.push(v.name+'缺少主炮');
         }else if(!['驱逐','轻巡','重巡'].includes(type))issues.push('需要专门路线');
-        const current=F.lastMounts(v,team,j);
+        const current=F.lastMounts(v,team,j),hp=F.lastHP(v,team,j,now);
+        if(hp&&hp.split('/')[0]!==hp.split('/')[1])injuries.push({name:v.name,hp,position:j+1});
         if(!current||!v.sighting?.at||now<v.sighting.at||now-v.sighting.at>3600000)issues.push('请重新识别四队');
         const pool=eq.slice();
         for(const item of current||[])if(item){
@@ -113,7 +114,7 @@ window.Sortie=(function(C,G,L,H){
       if(['2-6','7-4','7-5'].includes(code)&&!roster.some(v=>['驱逐','轻巡'].includes(v.type)&&
         v.gear.some(k=>['声纳','反潜装备'].includes(C.gear[k]?.[0]))))issues.push('需要带声纳或反潜装备的护卫');
       if(section>=8)issues.push('先核对本章带路条件');
-      return {team:team+1,ready:!issues.length&&roster.length===6,roster,seen,matched,expected,total,issues:[...new Set(issues)]};
+      return {team:team+1,ready:!issues.length&&roster.length===6,roster,seen,matched,expected,total,injuries,issues:[...new Set(issues)]};
     }).sort((a,b)=>Number(b.ready)-Number(a.ready)||b.seen-a.seen||b.total-a.total||a.team-b.team);
   }
   // Plan a small, reversible change in fleet three. Never move a member of the other fleets.

@@ -89,6 +89,27 @@ test('one spare fills the team first, a second can graduate the preferred ship',
   assert.equal(p.kitPlans[0].name,'赤城')
   assert.equal(F.focus(s,[0,1],'制空',0).first,null)
 })
+test('only a recent, matching observation displays a previous durability reading',()=>{
+  const s=fleet(),p=s.port,x=p.ships[0],seen=Date.now()
+  const read=hp=>F.observeMounts(p,x,0,0,['F2A水牛',null,null,null],seen,false,hp)
+  read('47／61')
+  const y=L.restore(L.backup(s)).port.ships[0]
+  assert.equal(F.lastHP(y,0,0,seen),'47/61')
+  for(const [team,slot,now] of [[1,0,seen],[0,1,seen],[0,0,seen+3600001],[0,0,seen-1]])
+    assert.equal(F.lastHP(y,team,slot,now),'')
+  y.level++
+  assert.equal(F.lastHP(y,0,0,seen),'')
+  for(const hp of ['0/0','1/01','00/99','21/20','25/25!','unknown',200,{},null]){
+    read(hp)
+    assert.equal(F.lastHP(x,0,0,seen),'')
+    x.sighting.hp=hp
+    assert.throws(()=>H.read(p))
+  }
+  read('0/64')
+  assert.equal(F.lastHP(x,0,0,seen),'0/64')
+  read()
+  assert.equal(F.lastHP(x,0,0,seen),'')
+})
 test('confirmed observation survives reload, respects protected records and blocks stale free stock',()=>{
   const s=fleet(),p=s.port,x=p.ships[0]
   const seen=Date.now()

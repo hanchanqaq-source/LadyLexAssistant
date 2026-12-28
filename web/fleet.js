@@ -45,10 +45,12 @@
     const type=m?F.typeOf(m):C.shipNames[v.ship]||'';
     const repeated=v.ship&&S.port.sharedMounts.some(q=>q.ship===v.ship);
     const actual=m&&F.lastMounts(m,S.fleetIndex,i);
+    const hp=m&&F.lastHP(m,S.fleetIndex,i);
+    const strength=hp?tag('上次耐久 '+hp,hp.split('/')[0]===hp.split('/')[1]?'':'gold'):'';
     const summary=actual&&(actual.some(Boolean)||m.sighting.matched)?actual.slice(0,m.slots||4).map(v=>esc(v||(m.sighting.matched?'组合匹配':'待核对'))).join(' · '):kit.length?kit.map(esc).join(' · '):v.gear?'草案 · '+esc(v.gear):repeated?'同名舰共用记录，待核对实装':v.ship?'实装未核实':'还没有识别到舰船';
     return `<article class="member-row ${i===0?'lead':''}">
       <div class="portrait-box">${photo(m||{name:v.ship,type})}<span>${i?'0'+(i+1):'旗舰'}</span></div>
-      <div class="member-info"><div class="row wraprow">${who} ${m?tag('Lv.'+m.level,'blue'):''}
+      <div class="member-info"><div class="row wraprow">${who} ${m?tag('Lv.'+m.level,'blue'):''} ${strength}
         ${frozen?tag(m.verifiedGear?'配装已确认':'已保护','green'):rec?tag('已预留','blue'):''}</div>
         <small>${m?esc(type)+' · '+(m.level<120?'距 120 级还差 '+(120-m.level)+' 级':'等级达标')+' · 技能 '+(m.skill??'待识别')+(m.skill===undefined||m.skill==null?'':' / '+(m.skillMax??3)):esc(type)||'未匹配'}</small>
         <div class="member-kit">${summary}</div></div>
@@ -88,7 +90,12 @@
         ${tag(correct?'已匹配':ship?'队员不同':'待核对',correct?'green':'gold')}</div>`;
     }).join('');
     const n=cards.filter(c=>c.i>=0).length;
-    modal('核对舰队识别',(inspection?note(inspection.preflight+' · '+(inspection.review||'出击前检查已中止')+'。未出征。'+(V.swapped?'取消保存后，游戏里仍会保留这次换舰。':'')):'')+`<p>读到 ${seen.size} 队，共 ${cards.length} 个位置，${n} 艘可唯一关联。${readout}</p>
+    const review=(typeof inspection?.review==='string'?inspection.review:'').replace(/[。，]*未出征[。]?$/,'')||'出击前检查已中止';
+    const hurt=inspection?cards.filter(c=>Harbor.durability(c.raw.hp)).filter(c=>{
+      const [left,total]=Harbor.durability(c.raw.hp).split('/');return left!==total;
+    }).map(c=>c.raw.name+' '+Harbor.durability(c.raw.hp)):[];
+    const notice=hurt.length?'耐久未满 · '+hurt.join('、')+'。请先轮换或等待修理。':'';
+    modal('核对舰队识别',(inspection?note(inspection.preflight+' · '+review+'。未出征。'+notice+(V.swapped?'取消保存后，游戏里仍会保留这次换舰。':'')):'')+`<p>读到 ${seen.size} 队，共 ${cards.length} 个位置，${n} 艘可唯一关联。${readout}</p>
       ${check('id="storePhotos"',true,'保存匹配的本机头像，不含整屏，不随备份导出','consent')}
       ${check('id="replaceTeam"',!!inspection?.regroup&&n===6&&S.port.fleetSource[2]==='observed','也更新完整匹配的六人编队，会覆盖对应队伍草案')}
       <div class="match-grid">${views}</div>`,act('close','取消','','btn secondary')+
@@ -97,9 +104,9 @@
   action('saveFaces',()=>{
     if(!V.fleetRead||$('sheet-title')?.textContent!=='核对舰队识别'||!$('sheet')?.open)return;
     const data=V.fleetRead;let saved=0,teams=0;
-    for(const {team,index,i,gear,matched} of data){
+    for(const {team,index,i,gear,matched,raw} of data){
       const ship=S.port.ships[i];
-      if(ship&&gear)F.observeMounts(S.port,ship,team,index,gear,Date.now(),matched);
+      if(ship&&gear)F.observeMounts(S.port,ship,team,index,gear,Date.now(),matched,raw.hp);
     }
     if($('storePhotos').checked){
       const next={...portraits};

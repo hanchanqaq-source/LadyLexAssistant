@@ -29,6 +29,11 @@ window.Harbor=(function(C,G){
   const time=x=>int(x,0,8e12);
   const known=v=>v===null||int(v);
   const route=id=>C.expeditions.find(r=>r[0]===id);
+  function durability(raw){
+    if(typeof raw!=='string')return '';
+    const pair=/^(0|[1-9]\d{0,2})[/／]([1-9]\d{0,2})$/.exec(raw);
+    return pair&&+pair[1]<=+pair[2]?pair[1]+'/'+pair[2]:'';
+  }
   function read(input){
     if(input===undefined)return create();
     const p=create(),ok=v=>{if(!v)throw Error('港区数据格式无效，请检查备份')};
@@ -56,6 +61,7 @@ window.Harbor=(function(C,G){
       (x.equipped===undefined||(Array.isArray(x.equipped)&&x.equipped.length<=5&&x.equipped.every(g=>g===''||own(C.gear,g))))));
     for(const {sighting:x} of p.ships)if(x!==undefined){
       ok(obj(x)&&str(x.name,50)&&classes.includes(x.type)&&int(x.level,1,130)&&
+        (x.hp===undefined||!!x.hp&&durability(x.hp)===x.hp)&&
         (x.matched===undefined||bool(x.matched))&&['main','copy','unknown'].includes(x.lock)&&int(x.team,0,3)&&int(x.pos,0,5)&&time(x.at)&&
         arr(x.gear,4,n=>n===null||typeof n==='string'&&own(C.gear,n))&&
         Array.isArray(x.before)&&x.before.length<=5&&x.before.every(n=>n===''||typeof n==='string'&&own(C.gear,n)));
@@ -356,5 +362,5 @@ window.Harbor=(function(C,G){
     warnings.push('这是按舰种、等级与库存排的草案。请查看路线图，核对带路、舰速、索敌、装备适配与实际空槽。');
     return {ships,warnings};
   }
-  return {cores,materials,resources,classes,activities,dailyNames,areas,create,read,stateOf,mark,coreRank,parseComp,canRun,weights,routes,assign,support,returnStats,recentExperience,practiceSettlements,baths,availability,progress,lineup};
+  return {cores,materials,resources,classes,activities,dailyNames,areas,create,read,durability,stateOf,mark,coreRank,parseComp,canRun,weights,routes,assign,support,returnStats,recentExperience,practiceSettlements,baths,availability,progress,lineup};
 })(window.CATALOG,window.GUIDE);

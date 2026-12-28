@@ -198,13 +198,14 @@ const executablePath=process.env.LEX_BROWSER||['C:/Program Files (x86)/Microsoft
   assert.equal(change.plan.roster.filter((v,i)=>v.name!==change.plan.before[i].name).length,1)
   await page.evaluate(plan=>{
     window.onLadyFleet([{team:3,kind:'team',regroup:true,preflight:plan.code,
-      review:'第三队换舰完成，实装已核实',verifiedLoadout:22,ships:plan.roster.map((m,position)=>{
+      review:'第三队换舰完成，实装已核实，未出征',verifiedLoadout:22,ships:plan.roster.map((m,position)=>{
         const row=Array.from({length:4},(_,i)=>({name:i===0?'':m.gear[i],stats:[],on:!!m.gear[i]}))
-        return {...m,position,outfit:[row,row]}
+        return {...m,position,hp:'53/53',outfit:[row,row]}
       })}])
   },change.plan)
   assert.equal(await page.locator('#replaceTeam').isChecked(),true)
   assert.match(await page.locator('#sheet').textContent(),/取消.*游戏.*保留/)
+  assert.equal((await page.locator('#sheet').textContent()).split('未出征').length,2)
   assert.match(await page.locator('#sheet').textContent(),/22 格均与档案匹配.*16 格.*6 格/)
   assert.equal(await page.locator('details.mount-proof[open]').count(),0)
   assert.equal(await page.evaluate(()=>UI.S.fleets[2][1].ship),'测试舰1')
@@ -213,9 +214,12 @@ const executablePath=process.env.LEX_BROWSER||['C:/Program Files (x86)/Microsoft
   assert.equal(await page.evaluate(()=>UI.S.fleets[0][0].ship),'其他队0号0')
   assert.match(await page.locator('#toast').textContent(),/第三队.*已同步/)
   assert.equal(await page.evaluate(()=>UI.S.port.ships.filter(v=>v.sighting?.matched).length),6)
+  assert.equal(await page.evaluate(()=>UI.S.port.ships.filter(v=>v.sighting?.hp==='53/53').length),6)
+  await page.evaluate(()=>{UI.S.port.ships.find(v=>v.name==='替补航母').sighting.hp='39/53'})
   await page.evaluate(()=>UI.go('maps','atlas'))
   await action('resumeMap');await action('inspectCourse')
   assert.match(await page.locator('#sheet').textContent(),/上次核对.*22 格.*16 格.*6 格.*组合匹配/)
+  assert.match(await page.locator('#sheet').textContent(),/替补航母.*39\/53.*满耐久/)
   await action('close')
   await page.evaluate(()=>{
     UI.S.fleets[2][1].ship='测试舰1'

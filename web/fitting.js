@@ -91,7 +91,12 @@ window.Fitting=(function(C,G,H,L,R){
        (ship.lock||'unknown')!==x.lock||JSON.stringify(ship.equipped||[])!==JSON.stringify(x.before))return null;
     return x.gear;
   }
-  function observeMounts(p,ship,team,pos,gear,at=Date.now(),matched=false){
+  function lastHP(ship,team,pos,now=Date.now()){
+    if(!lastMounts(ship,team,pos)||!Number.isSafeInteger(now)||!Number.isSafeInteger(ship.sighting.at)||
+       now<ship.sighting.at||now-ship.sighting.at>3600000)return '';
+    return H.durability(ship.sighting.hp);
+  }
+  function observeMounts(p,ship,team,pos,gear,at=Date.now(),matched=false,hp=''){
     if(!ship||!p.ships.includes(ship)||!Number.isInteger(team)||team<0||team>=4||
        !Number.isInteger(pos)||pos<0||pos>=6||!Number.isSafeInteger(at)||at<1||at>8e12||
        !Array.isArray(gear)||gear.length!==4||!gear.every(n=>n===null||ownedTitle(n)))
@@ -102,6 +107,8 @@ window.Fitting=(function(C,G,H,L,R){
        gear.slice(0,ship.slots).every(Boolean))ship.equipped=confirmed;
     ship.sighting={team,pos,at,gear:gear.slice(),before:(ship.equipped||[]).slice(),
       name:ship.name,level:ship.level,type:ship.type,lock:ship.lock||'unknown'};
+    const reading=H.durability(hp);
+    if(reading)ship.sighting.hp=reading;
     // A full kit match does not recover the order of unnamed slots.
     const left=original.slice();
     if(matched===true&&original.length===ship.slots&&original.every(ownedTitle)&&confirmed.every(n=>{
@@ -566,5 +573,5 @@ window.Fitting=(function(C,G,H,L,R){
     out.warnings.unshift('优先用养成清单，其次选接近目标等级的上锁舰。旗舰在前，水面与潜艇分开，不动其他三队。');
     return out;
   }
-  return {gift,torpedoes,roles,typeOf,slotsOf,roleList,status,count,holders,resolve,matchFleet,observeMounts,lastMounts,mountName,readMounts,reserved,reserveKit,fit,focus,duplicates,lineup,upgrades,exchange,audit,origins,purposes,opponents,huntTeams,exercise,trainingTeam};
+  return {gift,torpedoes,roles,typeOf,slotsOf,roleList,status,count,holders,resolve,matchFleet,observeMounts,lastMounts,lastHP,mountName,readMounts,reserved,reserveKit,fit,focus,duplicates,lineup,upgrades,exchange,audit,origins,purposes,opponents,huntTeams,exercise,trainingTeam};
 })(window.CATALOG,window.GUIDE,window.Harbor,window.Lex,window.PortReader);

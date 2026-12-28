@@ -89,7 +89,7 @@
         note('当前没有后续海域。可切到「从头补漏」核对前面的关卡。'))+
       (blocked?note('尚未解锁。请先通过 '+blocked+'，不会直接出征。','Lock','warm'):'')+
       (manual?note('第十章只提供配置建议，请在游戏中手动确认路线。','Map','warm'):'')+
-      (teams.length?`<h3>现有编队</h3><div class="yard-order">${teams.map(c=>tag(c.team+' 队 · '+(c.ready?'可检查':c.issues[0]),c.ready?'green':'')).join('')}</div>`:'')+
+      (teams.length?`<h3>现有编队</h3><div class="yard-order">${teams.map(c=>tag(c.team+' 队 · '+(c.ready?(c.injuries.length?'复查耐久':'可检查'):c.issues[0]),c.ready?(c.injuries.length?'gold':'green'):'')).join('')}</div>`:'')+
       (['2-5','2-6','7-4','7-5'].includes(first)&&!blocked&&UI.connected()&&!ongoing()&&S.port.fleetSource[2]==='observed'&&(!swap||first==='2-5')?
         act('seeRelief','第三队单舰轮换','RefreshCw','btn secondary'):'')+
       (first==='2-5'&&UI.connected()&&!blocked&&!ongoing()&&T.surface(S,first)?
@@ -131,6 +131,7 @@
     const pick=choices.length>1?field('出征队伍',select('course-team',choices.map(v=>[v.team,v.team+' 队']),c.team,'出征队伍')):'';
     modal('出击前检查',pick+`<h3>${esc(code+' '+L.mapBy(code).name)} · 第 ${c.team} 队</h3>
       <div class="yard-order">${c.roster.map(v=>tag(v.name+' Lv.'+v.level,'blue')).join('')}</div>
+      ${c.injuries.length?note('上次耐久不足 · '+c.injuries.map(x=>x.position+' 号 '+x.name+' '+x.hp).join('、')+'。可先轮换或自然修理。再次检查会重读六舰，满耐久才会出击。','Wrench','warm'):''}
       <p>上次核对 ${c.expected} 格装备，${c.seen} 格确认名称${c.matched?'，'+c.matched+' 格组合匹配':''}${c.expected>c.seen+c.matched?'，'+(c.expected-c.seen-c.matched)+' 格待核对':''}。只检查会核对舰名、耐久、装备格和油弹，不开战。检查并出击会核实实装，按需用普通资源补给，限本关一次。不换装、不用快修。${code==='2-5'?'本关遇到可迂回点时优先迂回，最多 3 次。无论成功与否，每次消耗全队 10% 燃料。':code==='2-6'?'本关仅在核对 G 点敌方舰种和迂回按钮后尝试 1 次迂回，计入全队 10% 燃料。':code==='7-5'?'本关在 J 或 O 点核对敌方舰种后，合计最多尝试 1 次迂回，消耗全队 10% 燃料。':''}</p>`+
       check('id="course-mirror"',false,'黑屏时用系统临时共享。离开游戏即停。','consent'),
       act('backSheet','返回','','btn secondary')+btn('data-verify-course="'+c.team+'"','只检查','ScanLine','btn secondary')+

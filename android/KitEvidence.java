@@ -78,11 +78,23 @@ final class KitEvidence {
             table[j][k]=supports(expected.getString(k),frames,j);
         return matched(table,0,0);
     }
+    static boolean needsEscort(String code){
+        return "2-6".equals(code)||"7-4".equals(code)||"7-5".equals(code);
+    }
+    boolean escort(String hull,JSONArray loadout)throws Exception{
+        if(!"驱逐".equals(hull)&&!"轻巡".equals(hull))return false;
+        for(int i=0;i<loadout.length();i++){
+            String category=gear.getJSONArray(loadout.getString(i)).getString(0);
+            if(category.equals("声纳")||category.equals("反潜装备"))return true;
+        }
+        return false;
+    }
     void requireReady(Passage plan,JSONObject team)throws Exception{
         team.remove("verifiedLoadout");
         String block=plan.checkTeam(team);
         if(!block.isEmpty())throw new IllegalStateException(block+"，未出征");
         int fighters=0,carriers=0,bb=0,confirmed=0;
+        boolean antiSub=false;
         for(int i=0;i<6;i++){
             JSONObject ship=plan.roster.getJSONObject(i);
             JSONArray eq=ship.getJSONArray("gear");
@@ -90,6 +102,7 @@ final class KitEvidence {
             if(!matches(eq,observation.getJSONArray("outfit")))throw new IllegalStateException("第"+(i+1)+"位装备名称或属性待核对，未出征");
             confirmed+=eq.length();
             String type=ship.getString("type");
+            antiSub|=escort(type,eq);
             Set<String> types=new HashSet<>();
             for(int j=0;j<eq.length();j++){
                 String kind=gear.getJSONArray(eq.getString(j)).getString(0);
@@ -103,6 +116,7 @@ final class KitEvidence {
             else throw new IllegalStateException("第"+(i+1)+"位装备不满足作战要求");
         }
         if(bb+carriers<2||carriers>0&&fighters<1)throw new IllegalStateException("缺少主力或制空装备");
+        if(needsEscort(plan.code)&&!antiSub)throw new IllegalStateException("反潜护卫的声纳或反潜装备未核实");
         team.put("verifiedLoadout",confirmed);
     }
 }

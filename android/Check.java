@@ -175,6 +175,13 @@ public final class Check extends Instrumentation {
         if(!book.hold(800,500,0,31,30,false,true)||!book.receipt(799,799)||new RepairLedger(repairs).available(999,500,0)!=0)
             throw new AssertionError("hard cap and replenishment");
         KitEvidence kit=new KitEvidence(getTargetContext());
+        JSONArray escortKit=new JSONArray("['四联533毫米鱼雷','改良型声纳']");
+        if(!kit.escort("驱逐",escortKit)||!kit.escort("轻巡",new JSONArray("['刺猬弹深弹投射器','改良型声纳']"))||
+           kit.escort("战列",escortKit)||kit.escort("驱逐",new JSONArray("['四联533毫米鱼雷','四联533毫米鱼雷']")))
+            throw new AssertionError("only a fitted escort can fill the anti-submarine role");
+        for(String code:new String[]{"2-6","7-4","7-5"})
+            if(!KitEvidence.needsEscort(code))throw new AssertionError("route without escort");
+        if(KitEvidence.needsEscort("2-5"))throw new AssertionError("unexpected route change");
         JSONObject first=new JSONObject("{on:true,caption:'队）B-',stats:['轰炸+20']}");
         JSONObject second=new JSONObject("{on:true,caption:'B-25（',stats:['轰炸+20']}");
         JSONArray reads=new JSONArray().put(new JSONArray().put(first)).put(new JSONArray().put(second));
@@ -1333,6 +1340,10 @@ public final class Check extends Instrumentation {
         JSONObject result=new JSONObject("{width:1920,height:1080,lines:[]}");
         hit(result,"战斗结果",88,31);hit(result,"点击继续",1594,972);hit(result,"MVP",290,355);
         if(Arena.outcome(new DailyPage(result))!=1)throw new AssertionError("battle receipt");
+        if(Arena.settled(1,1,0,900)||Arena.settled(1,1,1,6000)||Arena.settled(1,0,0,6000)||
+           !Arena.settled(1,1,0,2800)||!Arena.settled(2,2,1,0)||Arena.settled(2,2,2,4500)||
+           Arena.settled(2,1,0,5000)||Arena.settled(1,1,2,8000)||Arena.settled(0,0,0,0))
+            throw new AssertionError("wait for the result animation without repeating a dismissed receipt");
         for(String ending:new String[]{"点击继续..","点击继续...","点击继续…","点击继续。"}){
             result.getJSONArray("lines").getJSONObject(1).put("text",ending);
             if(Arena.outcome(new DailyPage(result))!=1)throw new AssertionError("pulsing continuation");

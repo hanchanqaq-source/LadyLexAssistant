@@ -69,7 +69,7 @@
     if(!connected()||!prior)return;
     modal('继续上次演习',`<p>请确认游戏仍停在本场演习的选阵或结算画面。</p>
       <p>${prior.fleet} 队 · 旗舰 ${esc(prior.lead)} · ${esc(prior.formation)}</p>
-      <p>只完成当前演习并检查快修库存，不追击、不开新场、不花道具。普通出征不能用这个入口。</p>
+      <p>本场结算后核对任务与快修库存，不追击、不开新场、不花道具。普通出征不能用这个入口。</p>
       ${check('id="exerciseConfirm"',false,'游戏仍在本场演习的选阵或结算页','consent')}
       ${check('id="practiceMirror"',false,'本轮允许系统临时共享，仅游戏前台读图，完成即关闭','consent')}`,
       act('close','返回','','btn secondary')+act('resumeExercise','完成本场','Play','btn primary'));

@@ -29,6 +29,8 @@ final class Daily {
         nav.bind(v,d);
         new Arena(nav,v,d,rules).resume();
         record("已结算上次演习，未重新挑战");
+        d.stage("核对演习进度");
+        nav.tasks(v,d,pages);
         new Bath(context,v,d).inspectStock(pages);
     }
     boolean voyageSelected(){return rules.expedition;}

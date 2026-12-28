@@ -537,15 +537,21 @@ final class Arena {
         }
         throw new IllegalStateException("演习阵型未能确认，未选择其他阵型");
     }
+    // A tap during the first score animation only skips the animation.
+    // Keep observing the result and never send a second tap to the same receipt.
+    static boolean settled(int state,int prior,int cleared,long stableMs){
+        return (state==1||state==2)&&state==prior&&state>cleared&&(state==2||stableMs>=2600L);
+    }
     private void finish()throws Exception{
         device.stage("等待演习结算");
         long end=SystemClock.elapsedRealtime()+130000;
         int prior=0,cleared=0,uncertain=0,reported=0;
-        long started=SystemClock.elapsedRealtime();
+        long started=SystemClock.elapsedRealtime(),changed=started;
         boolean declined=false;
         while(SystemClock.elapsedRealtime()<end&&device.live()){
             DailyPage p=fresh();
             int state=decline(p)?-1:outcome(p);
+            if(state!=prior)changed=SystemClock.elapsedRealtime();
             int seconds=(int)((SystemClock.elapsedRealtime()-started)/1000);
             if(state==0&&seconds>=reported+10){
                 reported=seconds;device.stage("演习"+seconds+"秒");
@@ -558,9 +564,11 @@ final class Arena {
                 if(state==-1&&!declined){
                     device.stage("演习不追击");
                     declined=true;tap(p,1240,681,2160);
-                }else if(state>cleared){
+                }else if(settled(state,prior,cleared,SystemClock.elapsedRealtime()-changed)){
                     device.stage(state==1?"演习结算":"核对演习经验");
                     cleared=state;tap(p,1732,980,2100);
+                }else if(state>cleared||state>0&&SystemClock.elapsedRealtime()-changed<3300L){
+                    pause(490);continue;
                 }else break;
                 prior=0;continue;
             }
