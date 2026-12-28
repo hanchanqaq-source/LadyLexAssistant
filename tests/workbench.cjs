@@ -217,6 +217,7 @@ const executablePath=process.env.LEX_BROWSER||['C:/Program Files (x86)/Microsoft
   assert.equal(change.plan.roster.filter((v,i)=>v.name!==change.plan.before[i].name).length,1)
   await page.evaluate(plan=>{
     window.onLadyFleet([{team:3,kind:'team',regroup:true,preflight:plan.code,
+      resting:[{...plan.before[1],position:1,hp:'43/53'}],
       review:'第三队换舰完成，实装已核实，未出征',verifiedLoadout:22,ships:plan.roster.map((m,position)=>{
         const row=Array.from({length:4},(_,i)=>({name:i===0?'':m.gear[i],stats:[],on:!!m.gear[i]}))
         return {...m,position,hp:'53/53',outfit:[row,row]}
@@ -224,6 +225,7 @@ const executablePath=process.env.LEX_BROWSER||['C:/Program Files (x86)/Microsoft
   },change.plan)
   assert.equal(await page.locator('#replaceTeam').isChecked(),true)
   assert.match(await page.locator('#sheet').textContent(),/取消.*游戏.*保留/)
+  assert.match(await page.locator('#sheet').textContent(),/测试舰1.*换下时耐久未满.*15 分钟/)
   assert.equal((await page.locator('#sheet').textContent()).split('未出征').length,2)
   assert.match(await page.locator('#sheet').textContent(),/22 格均与档案匹配.*16 格.*6 格/)
   assert.equal(await page.locator('details.mount-proof[open]').count(),0)

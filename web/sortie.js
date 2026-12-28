@@ -167,6 +167,29 @@ window.Sortie=(function(C,G,L,H){
     held.set(s.port,list);
     return true;
   }
+  function observeRelieved(s,batch,now=Date.now()){
+    const F=window.Fitting,list=batch?.resting;
+    if(!Number.isSafeInteger(now)||now<=0||batch?.regroup!==true||batch.kind!=='team'||batch.team!==3||
+       !Array.isArray(list)||!list.length||list.length>6||!Array.isArray(batch.ships)||batch.ships.length!==6||
+       !L.mapBy(batch.preflight)||s.port.fleetSource[2]!=='observed')return [];
+    const pending=new Map();
+    for(const prior of list){
+      const pos=prior?.position,hp=H.durability(prior?.hp);
+      if(!Number.isInteger(pos)||pos<0||pos>=6||!hp)return [];
+      const [left,full]=hp.split('/').map(Number);
+      const ship=F.resolve(s,2,pos),next=batch.ships.filter(v=>v?.position===pos);
+      if(left>=full||full>300||!ship||ship.lock!=='main'||prior.name!==ship.name||
+         prior.type!==F.typeOf(ship)||prior.level!==ship.level||next.length!==1||!next[0].name||
+         batch.ships.some(v=>L.norm(v?.name||'')===L.norm(ship.name)))return [];
+      const key=L.norm(ship.name);
+      if(pending.has(key)||s.port.ships.filter(v=>v.lock==='main'&&L.norm(v.name)===key).length!==1)return [];
+      pending.set(key,{at:now,name:ship.name,reason:'换下时耐久未满'});
+    }
+    const blocked=blockedReliefs(s,now);
+    for(const [key,r] of pending)blocked.set(key,r);
+    held.set(s.port,blocked);
+    return Array.from(pending.values(),v=>v.name);
+  }
   function unavailable(s,now=Date.now()){
     return Array.from(blockedReliefs(s,now).values(),r=>r.name+'（'+r.reason+'）');
   }
@@ -293,5 +316,5 @@ window.Sortie=(function(C,G,L,H){
     if(s.port.sessionMinutes!==45)plan.sessionMinutes=s.port.sessionMinutes;
     return plan;
   }
-  return {eligible,front,recent,afterClear,route,crews,assemble,surface,lead,cover,reliefs,observeBusy,unavailable,repairChoice,rank,today,readiness,windowEnd,rotation};
+  return {eligible,front,recent,afterClear,route,crews,assemble,surface,lead,cover,reliefs,observeBusy,observeRelieved,unavailable,repairChoice,rank,today,readiness,windowEnd,rotation};
 })(window.CATALOG,window.GUIDE,window.Lex,window.Harbor);

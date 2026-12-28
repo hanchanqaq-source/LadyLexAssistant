@@ -121,7 +121,11 @@ final class Provision {
     }
     private enum Air { ACCEPT, OVER, UNKNOWN }
     static final class AirLimit extends IllegalStateException {
-        AirLimit(boolean extra){super(extra?"舰载机补给超过本次 1% 上限，未提交":"舰载机补给超过默认 0.5% 上限，未提交");}
+        final int quote;
+        AirLimit(boolean extra,int quoted){
+            super("舰载机补给需"+quoted+"铝，超过"+(extra?"本次 1%":"默认 0.5%")+" 上限，未提交");
+            quote=quoted;
+        }
     }
     private static Air airSkip(String reason){log("air skipped "+reason);return Air.UNKNOWN;}
     static boolean largeAirBill(DailyPage p,int price,int carriers)throws Exception{
@@ -215,7 +219,10 @@ final class Provision {
             log("quote check fuel="+(f==fuel)+" ammo="+(a==ammo)+" planes="+air);
             return null;
         }
-        if(air==Air.OVER)throw new AirLimit(extra);
+        if(air==Air.OVER){
+            log("air over limit price="+aluminium+" extra="+extra);
+            throw new AirLimit(extra,aluminium);
+        }
         return new int[]{fuel,ammo,aluminium};
     }
     static void probe(Passage plan,Vision vision,Vision.Device d)throws Exception{

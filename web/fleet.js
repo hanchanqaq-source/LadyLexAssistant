@@ -94,7 +94,9 @@
     const hurt=inspection?cards.filter(c=>Harbor.durability(c.raw.hp)).filter(c=>{
       const [left,total]=Harbor.durability(c.raw.hp).split('/');return left!==total;
     }).map(c=>c.raw.name+' '+Harbor.durability(c.raw.hp)):[];
-    const notice=hurt.length?'耐久未满 · '+hurt.join('、')+'。请先轮换或等待修理。':'';
+    const rested=UI.linked&&V.swapped&&n===6?window.Sortie.observeRelieved(S,inspection):[];
+    const notice=(hurt.length?'耐久未满 · '+hurt.join('、')+'。请先轮换或等待修理。':'')+
+      (rested.length?rested.join('、')+'换下时耐久未满，15 分钟内暂不推荐为替补。':'');
     modal('核对舰队识别',(inspection?note(inspection.preflight+' · '+review+'。未出征。'+notice+(V.swapped?'取消保存后，游戏里仍会保留这次换舰。':'')):'')+`<p>读到 ${seen.size} 队，共 ${cards.length} 个位置，${n} 艘可唯一关联。${readout}</p>
       ${check('id="storePhotos"',true,'保存匹配的本机头像，不含整屏，不随备份导出','consent')}
       ${check('id="replaceTeam"',!!inspection?.regroup&&n===6&&S.port.fleetSource[2]==='observed','也更新完整匹配的六人编队，会覆盖对应队伍草案')}

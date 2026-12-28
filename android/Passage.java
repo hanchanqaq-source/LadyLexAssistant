@@ -73,15 +73,15 @@ final class Passage {
         if(!chart.open())throw new IllegalStateException("未确认补给入口");
         d.stage("只检查补给");
         job.tap(chart.page,1089,481,2100);
-        boolean overBudget=false;
+        int overBudget=0;
         try{job.prepare(true);}
         catch(Provision.AirLimit limit){
             // We have not spent anything. Recheck both return controls
             // independently so a budget skip cannot stall the other dailies.
-            nav.sync();nav.step("leaveSupply");overBudget=true;
+            nav.sync();nav.step("leaveSupply");overBudget=limit.quote;
         }finally{d.liftPanel(false);}
         nav.sync();nav.step("returnPrep");job.chart();nav.step("returnChart");nav.atHome();
-        if(overBudget)return label+"舰载机补给超过默认 0.5% 上限，跳过补给";
+        if(overBudget>0)return label+"舰载机补给需"+overBudget+"铝，超过默认 0.5% 上限，跳过补给";
         return label+(job.replenished?"已补给，油弹已满":"油弹已满，跳过补给");
     }
     private void tap(DailyPage p,int x,int y,int ms){

@@ -9,6 +9,15 @@ final class Regroup {
     private static final String[] TYPES={"战巡","航母","战列","航母","驱逐","战列"};
     final Passage target;
     final JSONArray before;
+    private final JSONArray relieved=new JSONArray();
+    static JSONObject resting(JSONObject a,JSONObject b)throws Exception{
+        if(!same(a,b)||a.getInt("position")!=b.getInt("position")||!FleetRead.repeatedHP(a,b))return null;
+        String hp=a.getString("hp").replace('／','/');
+        String[] row=hp.split("/");
+        if(row[0].equals(row[1])||Integer.parseInt(row[1])>300)return null;
+        return new JSONObject().put("position",a.getInt("position")).put("name",a.getString("name"))
+            .put("level",a.getInt("level")).put("type",a.getString("type")).put("hp",hp);
+    }
     Regroup(JSONObject raw)throws Exception{
         JSONObject plan=new JSONObject(raw.toString());
         before=plan.getJSONArray("before");plan.remove("before");
@@ -63,6 +72,7 @@ final class Regroup {
         try{kits.requireReady(target,team);}
         catch(IllegalStateException e){note="第三队已调整，"+e.getMessage();}
         team.put("preflight",target.code).put("review",note).put("regroup",true);
+        if(relieved.length()>0)team.put("resting",relieved);
         pages.put(team);
         return note;
     }
@@ -87,7 +97,9 @@ final class Regroup {
             if(j<0)return team;
             if(j<=last||n==6)throw new IllegalStateException("未核实换舰结果，未重复操作");
             d.stage("调整第"+(j+1)+"位");
-            if(next(read.inspectedThird())!=j)throw new IllegalStateException("编队发生变化");
+            JSONObject again=read.inspectedThird();
+            if(next(again)!=j)throw new IllegalStateException("编队发生变化");
+            JSONObject injured=resting(team.getJSONArray("ships").getJSONObject(j),again.getJSONArray("ships").getJSONObject(j));
             Bitmap frame=d.frame();
             int w=frame.getWidth(),h=frame.getHeight();
             try{
@@ -101,6 +113,8 @@ final class Regroup {
             select(v,d,w,h,target.roster.getJSONObject(j));
             last=j;
             team=read.inspectedThird();
+            if(injured!=null&&same(team.getJSONArray("ships").getJSONObject(j),target.roster.getJSONObject(j)))
+                relieved.put(injured);
         }
         throw new IllegalStateException("换舰次数已达上限");
     }

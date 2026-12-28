@@ -128,6 +128,21 @@ test('the third fleet can be prepared without taking a ship from the other three
   }
   assert.deepEqual(Array.from(T.reliefs(spare,'2-5',1,t),p=>p.roster[1].name),['替补航母','替补二'])
   const snapshot=JSON.stringify(spare)
+  const rotated=JSON.parse(snapshot)
+  const note={regroup:true,kind:'team',team:3,preflight:'2-5',
+    ships:swap.roster.map((v,position)=>({...v,position})),
+    resting:[{...swap.before[1],position:1,hp:'42/53'}]}
+  for(const bad of [{regroup:false},{team:1},{resting:[{...note.resting[0],hp:'53/53'}]},
+    {resting:[{...note.resting[0],hp:'?'}]},{resting:[{...note.resting[0],name:'副本'}]},
+    {resting:[{...note.resting[0],position:4}]},{resting:note.resting.concat(note.resting)}]){
+    assert.deepEqual(T.observeRelieved(rotated,{...note,...bad},t),[])
+    assert.equal(T.unavailable(rotated,t).length,0)
+  }
+  assert.deepEqual(T.observeRelieved(rotated,note,t),[swap.before[1].name])
+  assert.equal(JSON.stringify(rotated),snapshot,'fresh damage only affects live suggestions')
+  rotated.fleets[2][1].ship='替补航母'
+  assert.equal(T.cover(rotated,'2-5',1,t+1000).roster[1].name,'替补二')
+  assert.equal(T.cover(rotated,'2-5',1,t+15*60000).roster[1].name,swap.before[1].name)
   const occupied='替补暂不可用 · 替补航母 · 修理中'
   for(const invalid of [occupied+'待核对','上次 '+occupied,occupied.replace('替补航母','副本'),occupied.replace('修理中','未知')])
     assert.equal(T.observeBusy(spare,invalid,t),false)

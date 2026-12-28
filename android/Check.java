@@ -486,7 +486,10 @@ public final class Check extends Instrumentation {
         fields.getJSONObject(fields.length()-1).put("text","360|54000");
         for(int j=0;j<6;j++)hit(overCap,"71/76",116+223*j,481);
         try{Provision.cost(new DailyPage(overCap),route);throw new AssertionError("normal cap not enforced");}
-        catch(Provision.AirLimit expected){}
+        catch(Provision.AirLimit expected){
+            if(expected.quote!=360||!expected.getMessage().contains("需360铝")||!expected.getMessage().contains("未提交"))
+                throw new AssertionError("explain the checked price without a purchase");
+        }
         Passage optedAir=new Passage(new JSONObject(plan.toString()).put("extraAir",true),true);
         if(!Arrays.equals(Provision.cost(new DailyPage(overCap),optedAir),new int[]{96,120,360}))
             throw new AssertionError("checked price opt-in");
@@ -626,6 +629,16 @@ public final class Check extends Instrumentation {
             original.getJSONObject(j).remove("gear");
         }
         rearrange.put("before",original);
+        JSONObject replaced=new JSONObject(original.getJSONObject(1).toString()).put("position",1).put("hp","44/59");
+        JSONObject observed=new JSONObject(replaced.toString()).put("photo","ignored");
+        JSONObject rest=Regroup.resting(replaced,observed);
+        if(rest==null||rest.length()!=5||rest.has("photo")||rest.getInt("position")!=1)
+            throw new AssertionError("only confirmed outgoing health");
+        if(Regroup.resting(replaced,observed.put("hp","46/59"))!=null||
+           Regroup.resting(replaced,observed.put("hp","44/59").put("position",2))!=null||
+           Regroup.resting(replaced,observed.put("position",1).put("name","其他舰"))!=null||
+           Regroup.resting(replaced.put("hp","59/59"),replaced)!=null)
+            throw new AssertionError("do not defer a healthy, ambiguous or changed outgoing member");
         JSONObject leadPlan=new JSONObject(rearrange.toString()).put("code","2-5");
         leadPlan.getJSONArray("before").getJSONObject(1).put("name","测试1");
         leadPlan.getJSONArray("before").getJSONObject(0).put("name","轮休重巡").put("type","重巡");
