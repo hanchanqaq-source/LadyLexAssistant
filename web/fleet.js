@@ -82,15 +82,21 @@
     const readout=rosterOnly?'只同步名单和耐久，原配装档案不变。出击前请重新识别装备。':verified?detected+' 格均与档案匹配。'+slots+' 格确认了名称。'+
       (detected>slots?'另 '+(detected-slots)+' 格通过装备组合核对，保留原记录，不推断槽序。':''):
       '识别到 '+detected+' 件实装，其中 '+slots+' 件已确认。保留未核实的原记录，资料一致时补齐槽序。';
-    const views=cards.sort((a,b)=>a.team-b.team||a.index-b.index).map(({team,index,i,raw,gear})=>{
+    const views=cards.sort((a,b)=>a.team-b.team||a.index-b.index).map(({team,index,i,raw,gear},k)=>{
+      const candidate=F.levelCandidate(S,cards,k);
+      cards[k].candidate=candidate;
+      const prior=i<0&&S.port.fleetSource[team]==='observed'?F.resolve(S,team,index):null;
+      const stale=candidate<0&&prior?.name===raw.name&&prior&&prior.level!==raw.level?
+        '<small>原记录 Lv.'+Number(prior.level)+'，请核对船坞。没有修改等级。</small>':'';
+      const rise=candidate<0?'':check('id="level-'+team+'-'+index+'"',false,'同步本机等级 '+S.port.ships[candidate].level+' → '+raw.level+'（同一站位，耐久上限与装备相符）','consent');
       const ship=S.port.ships[i],correct=ship&&L.norm(S.fleets[team][index].ship)===L.norm(ship.name);
       return `<div class="fleet-match">${photo(raw,raw.photo)}<div class="fill">
         <b>${esc(ship?.name||raw.name)} · Lv.${Number(raw.level)}</b>
         <small>第 ${team+1} 队 · 第 ${index+1} 位 · ${esc(raw.type)}${raw.hp?' · 耐久 '+esc(raw.hp):''}</small>
-        ${gear?'<small class="observed-kit">实装 · '+gear.slice(0,ship?.slots||4).map(x=>esc(x||(verified?'组合匹配':'待核对'))).join(' / ')+'</small>':''}${proof(raw,gear,!!inspection,verified)}</div>
-        ${tag(correct?'已匹配':ship?'队员不同':'待核对',correct?'green':'gold')}</div>`;
+        ${gear?'<small class="observed-kit">实装 · '+gear.slice(0,ship?.slots||4).map(x=>esc(x||(verified?'组合匹配':'待核对'))).join(' / ')+'</small>':''}${stale}${proof(raw,gear,!!inspection,verified)}${rise}</div>
+        ${tag(correct?'已匹配':ship?'队员不同':rise?'可能升级':'待核对',correct?'green':'gold')}</div>`;
     }).join('');
-    const n=cards.filter(c=>c.i>=0).length;
+    const n=cards.filter(c=>c.i>=0).length,levels=cards.filter(c=>c.candidate>=0).length;
     const review=(typeof inspection?.review==='string'?inspection.review:'').replace(/[。，]*未出征[。]?$/,'')||'出击前检查已中止';
     const hurt=inspection?cards.filter(c=>Harbor.durability(c.raw.hp)).filter(c=>{
       const [left,total]=Harbor.durability(c.raw.hp).split('/');return left!==total;
@@ -98,15 +104,20 @@
     const rested=UI.linked&&V.swapped&&n===6?window.Sortie.observeRelieved(S,inspection):[];
     const notice=(hurt.length?'耐久未满 · '+hurt.join('、')+'。请先轮换或等待修理。':'')+
       (rested.length?rested.join('、')+'换下时耐久未满，15 分钟内暂不推荐为替补。':'');
-    modal('核对舰队识别',(inspection?note(inspection.preflight+' · '+review+'。未出征。'+notice+(V.swapped?'取消保存后，游戏里仍会保留这次换舰。':'')):'')+`<p>读到 ${seen.size} 队，共 ${cards.length} 个位置，${n} 艘可唯一关联。${readout}</p>
+    modal('核对舰队识别',(inspection?note(inspection.preflight+' · '+review+'。未出征。'+notice+(V.swapped?'取消保存后，游戏里仍会保留这次换舰。':'')):'')+`<p>读到 ${seen.size} 队，共 ${cards.length} 个位置，${n} 艘可唯一关联。${levels?'另有 '+levels+' 艘可能升级，勾选对应舰船后才会更新。':''}${readout}</p>
       ${check('id="storePhotos"',true,'保存匹配的本机头像，不含整屏，不随备份导出','consent')}
       ${check('id="replaceTeam"',!!inspection?.regroup&&n===6&&S.port.fleetSource[2]==='observed','也更新完整匹配的六人编队，会覆盖对应队伍草案')}
       <div class="match-grid">${views}</div>`,act('close','取消','','btn secondary')+
-         (n?act('saveFaces','保存识别','Check','btn primary'):''),true);
+         (n||levels?act('saveFaces','保存识别','Check','btn primary'):''),true);
   };
   action('saveFaces',()=>{
     if(!V.fleetRead||$('sheet-title')?.textContent!=='核对舰队识别'||!$('sheet')?.open)return;
-    const data=V.fleetRead;let saved=0,teams=0;
+    const data=V.fleetRead;let saved=0,teams=0,promoted=0;
+    const chosen=data.filter(c=>c.candidate>=0&&$('level-'+c.team+'-'+c.index)?.checked);
+    if(chosen.some(c=>F.levelCandidate(S,data,data.indexOf(c))!==c.candidate))throw Error('等级或队伍已变化，请重新识别');
+    for(const c of chosen){
+      c.i=c.candidate;S.port.ships[c.i].level=c.raw.level;promoted++;
+    }
     for(const {team,index,i,gear,matched,raw,rosterOnly} of data){
       const ship=S.port.ships[i];
       if(ship&&rosterOnly){
@@ -135,8 +146,8 @@
     }
     const swapped=V.swapped;
     V.fleetRead=null;V.swapped=false;save();go('fleet','lineup');
-    toast(swapped?(teams?'第三队已同步到本机':'换舰已生效，本机编队未覆盖')+' · 已保存 '+saved+' 个头像':
-      '已保存 '+saved+' 个头像，更新 '+teams+' 队 · 游戏未改动');
+    toast((promoted?'已同步 '+promoted+' 艘等级 · ':'')+(swapped?(teams?'第三队已同步到本机':'换舰已生效，本机编队未覆盖')+' · 已保存 '+saved+' 个头像':
+      '已保存 '+saved+' 个头像，更新 '+teams+' 队 · 游戏未改动'));
   });
   action('forgetFaces',()=>{
     modal('清理本机头像',note('只删除头像缓存，不改舰船、队伍、配装或游戏。'),

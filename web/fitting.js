@@ -240,6 +240,37 @@ window.Fitting=(function(C,G,H,L,R){
       return {position,i:ids.length===1?ids[0]:-1};
     });
   }
+  // Offer, never apply, the smallest level change. The same hull must have
+  // a recent prior reading in this observed slot with corroborating equipment.
+  function levelCandidate(s,cards,k,now=Date.now()){
+    const c=cards[k];
+    if(!c||c.i!==-1||c.rosterOnly||!Number.isSafeInteger(now))return -1;
+    const {team,index,raw,gear}=c;
+    if(!Number.isInteger(team)||team<0||team>3||!Number.isInteger(index)||index<0||index>5||
+       s.port.fleetSource[team]!=='observed'||!raw||raw.position!==index||!Array.isArray(gear)||gear.length!==4)return -1;
+    const v=resolve(s,team,index);
+    if(!v||v.lock!=='main'||raw.name!==v.name||raw.type!==typeOf(v)||raw.level!==v.level+1||raw.level>120||
+       !Number.isInteger(v.slots)||v.slots<1||v.slots>4||v.equipped?.length!==v.slots)return -1;
+    const same=x=>L.norm(x||'')===L.norm(v.name);
+    if(s.port.ships.filter(r=>same(r.name)).length!==1||cards.some((other,j)=>j!==k&&same(other.raw?.name)))return -1;
+    const prior=lastMounts(v,team,index),old=H.durability(v.sighting?.hp),hp=H.durability(raw.hp);
+    if(!prior||!hp||!old||old.split('/')[1]!==hp.split('/')[1]||!Number.isSafeInteger(v.sighting.at)||
+       now<v.sighting.at||now-v.sighting.at>86400000)return -1;
+    const frames=raw.outfit;
+    if(!Array.isArray(frames)||frames.length<2||!frames.slice(0,2).every(row=>Array.isArray(row)&&row.length===4&&
+       row.every((slot,j)=>slot?.on===(j<v.slots))))return -1;
+    let agreement=false;
+    const available=v.equipped.slice();
+    for(let j=0;j<gear.length;j++){
+      const name=gear[j];
+      if(name===null)continue;
+      const n=available.indexOf(name);
+      if(j>=v.slots||!ownedTitle(name)||n<0||prior[j]&&prior[j]!==name)return -1;
+      if(prior[j]===name)agreement=true;
+      available.splice(n,1);
+    }
+    return agreement?s.port.ships.indexOf(v):-1;
+  }
   const currentKit=ship=>Array.from({length:slotsOf(ship)},(_,j)=>ship.equipped?.[j]||'');
   function reserved(p,ship){
     const rec=p.kitPlans?.find(v=>v.name===ship.name);
@@ -573,5 +604,5 @@ window.Fitting=(function(C,G,H,L,R){
     out.warnings.unshift('优先用养成清单，其次选接近目标等级的上锁舰。旗舰在前，水面与潜艇分开，不动其他三队。');
     return out;
   }
-  return {gift,torpedoes,roles,typeOf,slotsOf,roleList,status,count,holders,resolve,matchFleet,observeMounts,lastMounts,lastHP,mountName,readMounts,reserved,reserveKit,fit,focus,duplicates,lineup,upgrades,exchange,audit,origins,purposes,opponents,huntTeams,exercise,trainingTeam};
+  return {gift,torpedoes,roles,typeOf,slotsOf,roleList,status,count,holders,resolve,matchFleet,levelCandidate,observeMounts,lastMounts,lastHP,mountName,readMounts,reserved,reserveKit,fit,focus,duplicates,lineup,upgrades,exchange,audit,origins,purposes,opponents,huntTeams,exercise,trainingTeam};
 })(window.CATALOG,window.GUIDE,window.Harbor,window.Lex,window.PortReader);

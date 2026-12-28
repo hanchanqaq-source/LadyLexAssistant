@@ -191,6 +191,38 @@ test('an unknown owner is not a second copy, shared names never become individua
   assert.equal(F.resolve(s,0,0),null)
   assert.throws(()=>H.read({...p,kitPlans:[{name:'企业',gear:['不存在']}]}))
 })
+test('a one-level rise is offered only for a corroborated unique locked fleet member, never silently applied',()=>{
+  const s=fleet(),v=s.port.ships[1],now=1700000000000
+  v.slots=3;v.equipped=['F-4B','烈风','烈风']
+  s.port.fleetSource[0]='observed'
+  F.observeMounts(s.port,v,0,1,['F-4B',null,'烈风',null],now-1000,true,'53/61')
+  const active={on:true},empty={on:false},row=[active,active,active,empty]
+  const c={i:-1,index:1,team:0,gear:['F-4B',null,null,null],
+    raw:{position:1,type:'航母',name:'赤城',level:79,hp:'61/61',outfit:[row,row]}}
+  const offer=(change={},context=s,at=now)=>F.levelCandidate(context,[{...c,...change}],0,at)
+  assert.equal(offer(),1)
+  assert.equal(v.level,78)
+  for(const patch of [{type:'战列'},{name:'加贺'},{level:81},{level:78},{level:76},{hp:'61/63'},{hp:''},{position:2},{outfit:[row]},{outfit:[row,[active,active,empty,empty]]}]){
+    assert.equal(offer({raw:{...c.raw,...patch}}),-1,JSON.stringify(patch))
+  }
+  assert.equal(offer({team:1}),-1)
+  assert.equal(offer({i:0}),-1)
+  assert.equal(offer({gear:['烈风',null,null,null]}),-1)
+  assert.equal(offer({gear:['F-4B','F-4B',null,null]}),-1)
+  assert.equal(offer({gear:[null,null,null,null]}),-1)
+  assert.equal(offer({},s,now+2*86400000),-1)
+  assert.equal(F.levelCandidate(s,[c,{...c,team:1}],0,now),-1)
+  for(const change of [
+    copy=>copy.port.ships.push({...v,level:4,lock:'copy'}),
+    copy=>copy.port.ships[1].lock='copy',
+    copy=>copy.port.ships[1].sighting.hp='',
+    copy=>copy.fleets[0][1].ship='企业',
+    copy=>copy.port.fleetSource[0]='manual',
+    copy=>copy.port.ships[1].equipped.reverse()
+  ]){
+    const copy=structuredClone(s);change(copy);assert.equal(offer({},copy),-1)
+  }
+})
 test('fleet sync binds a picture only to the recognised slot and handles manual team drafts independently',()=>{
   const s=fleet()
   const before=JSON.stringify(s.fleets)

@@ -247,6 +247,30 @@ const executablePath=process.env.LEX_BROWSER||['C:/Program Files (x86)/Microsoft
   assert.match(await page.locator('#toast').textContent(),/第三队.*已同步/)
   assert.equal(await page.evaluate(()=>UI.S.port.ships.filter(v=>v.sighting?.matched).length),6)
   assert.equal(await page.evaluate(()=>UI.S.port.ships.filter(v=>v.sighting?.hp==='53/53').length),6)
+  await page.evaluate(()=>{
+    const v=UI.S.port.ships.find(v=>v.name==='替补航母')
+    window.onLadyFleet([{kind:'team',team:3,ships:[{position:1,type:v.type,name:v.name,level:v.level+1,hp:'53/53'}]}])
+  })
+  assert.equal(await page.locator('#level-2-1').count(),0)
+  assert.match(await page.locator('#sheet').textContent(),/原记录 Lv\.\d+，请核对船坞。没有修改等级/)
+  await action('close')
+  for(const update of [false,true]){
+    await page.evaluate(()=>{
+      const v=UI.S.port.ships.find(v=>v.name==='替补航母')
+      const row=Array.from({length:4},(_,i)=>({name:i===0?'':v.equipped[i],stats:[],on:!!v.equipped[i]}))
+      window.onLadyFleet([{kind:'team',team:3,ships:[{position:1,type:v.type,name:v.name,level:v.level+1,hp:'53/53',outfit:[row,row]}]}])
+    })
+    assert.equal(await page.locator('#level-2-1').count(),1)
+    assert.equal(await page.locator('#level-2-1').isChecked(),false)
+    if(update)await click('label:has(#level-2-1)')
+    const before=await page.evaluate(()=>UI.S.port.ships.find(v=>v.name==='替补航母').level)
+    await action('saveFaces')
+    assert.equal(await page.evaluate(()=>UI.S.port.ships.find(v=>v.name==='替补航母').level),before+Number(update))
+    if(update)await page.evaluate(()=>{
+      const v=UI.S.port.ships.find(v=>v.name==='替补航母')
+      v.level--;v.sighting.level=v.level;v.sighting.matched=true
+    })
+  }
   await page.evaluate(()=>{UI.S.port.ships.find(v=>v.name==='替补航母').sighting.hp='39/53'})
   await page.evaluate(()=>UI.go('maps','atlas'))
   await action('resumeMap');await action('inspectCourse')
