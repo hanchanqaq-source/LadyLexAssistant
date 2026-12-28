@@ -1,0 +1,54 @@
+name: 反馈问题
+description: 资料有误、盘点对不上，或联动停在某一步
+title: "[使用反馈] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **这里是公开的 Issue。** 只写脱敏文字即可。请勿贴账号、密码、验证码、提督 ID、港区盘点、分享码和备份。不要附截图、录像、日志、配置或密钥。
+        请描述已经发生的那一次。涉及出征、建造或兑换时，无需重试。
+  - type: dropdown
+    id: area
+    attributes:
+      label: 当时用的是哪个版本？
+      options:
+        - 本地网页
+        - Windows 桌面端
+        - Android 普通版
+        - Android 联动版
+        - 交互预览
+        - 第三方 MRA 导入
+        - 其他或不确定
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: 版本和环境
+      description: 请写助手版本或提交号、系统和浏览器或模拟器版本。识别问题请补充游戏版本和画面尺寸。不清楚的部分可写「未知」。
+      placeholder: 1.2.0，Windows 11，MuMu，国服，1280 × 720
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 从哪一页开始，做了哪些操作？
+      description: 写下入口、模式、勾选项和先后顺序。如果只查资料，给出页面和筛选条件即可。
+      placeholder: 从横屏母港进入「识别港区」，点「一键检查日常」，没有勾选查看库存。
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: 你原本期待什么，实际看到了什么？
+      description: 请写最后确认成功的一步、停留页面和提示文字。如有重启或手动接手，请标明位置。结果不明可写「待核对」。
+      placeholder: 预期识别第二页任务。实际只看到第一页进度，返回母港后第二页仍显示「未识别」。
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: 公开前确认
+      options:
+        - label: 我已检查标题和正文，去除了个人信息、凭证和附件。
+          required: true

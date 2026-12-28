@@ -1,0 +1,29 @@
+name: 分享体验或提建议
+description: 聊聊找图、配队、核价或日常安排中好用和不便的地方
+title: "[体验建议] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **这里是公开的 Issue。** 只写脱敏文字即可。请勿贴账号、密码、验证码、提督 ID、港区盘点、分享码和备份。不要附截图、录像、日志、配置或密钥。
+        欢迎分享好用的地方。只说遇到的不便也可以，不必先想好解决方案，也无需再次操作或消耗资源。
+  - type: textarea
+    id: experience
+    attributes:
+      label: 你在做什么，哪一步值得保留或改进？
+      description: 可以写明是网页、电脑还是手机，以及当时打开的页面。
+      placeholder: 手机上比较兑换方案时，我经常在商店和装备列表之间来回切换，想知道同类装备都装在哪些船上。
+    validations:
+      required: true
+  - type: textarea
+    id: change
+    attributes:
+      label: 如果改一处，你希望看到什么？
+      description: 选填。可以举个例子，或告诉我哪些操作仍想自己确认。
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: 公开前确认
+      options:
+        - label: 我已检查标题和正文，去除了个人信息、凭证和附件。
+          required: true
