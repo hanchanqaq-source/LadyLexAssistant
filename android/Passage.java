@@ -85,8 +85,9 @@ final class Passage {
             DailyPage p=new DailyPage(inspector.sync());
             Chart c=Chart.parse(p);
             if(c!=null&&c.same(first))return c;
-            if(c==null&&n==1)android.util.Log.i("LadyLexStatus","chart headers="+(p.count("出征")+p.count("演习")+p.count("远征")+p.count("战役")+p.count("决战"))+" plain="+p.plain());
+            if(c==null&&(n==1||n==4))Chart.diagnose(p);
             if(!device.live()||c==null&&!p.plain()&&n>=1)break;
+            if(c==null&&n<4&&!RunSafety.waitFor(device::live,380))break;
             first=c;
         }
         throw new IllegalStateException("海域标题或章节不清，没有进入关卡");

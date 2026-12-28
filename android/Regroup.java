@@ -125,7 +125,25 @@ final class Regroup {
         return confirmCard(page,card,ship,n,"","");
     }
     static boolean confirmCard(DailyPage page,JSONObject card,JSONObject ship,int n,String hull,String rank)throws Exception{
-        if(card==null||!"main".equals(card.optString("lock"))||card.has("activity")||n<0||n>=14)return false;
+        return card!=null&&!card.has("activity")&&identity(page,card,ship,n,hull,rank);
+    }
+    // A status is only a veto. Bind it to the selected main ship on this
+    // page using the same name, level and type checks as an ordinary card.
+    static String occupied(DailyPage p,JSONObject ship)throws Exception{
+        JSONArray cards=p.page.optJSONArray("cards");
+        if(cards==null||cards.length()!=7&&cards.length()!=14)return null;
+        String found=null;
+        for(int i=0;i<cards.length();i++){
+            JSONObject card=cards.optJSONObject(i);
+            if(card==null||!card.has("activity")||!identity(p,card,ship,i,"",""))continue;
+            String status=card.optString("activity");
+            if(found!=null||!status.matches("修理中|入浴中|远征中|出征中"))return null;
+            found=status;
+        }
+        return found;
+    }
+    private static boolean identity(DailyPage page,JSONObject card,JSONObject ship,int n,String hull,String rank)throws Exception{
+        if(!"main".equals(card.optString("lock"))||n<0||n>=14)return false;
         int left=86+(int)Math.round(n%7*211.9),dy=n/7*432;
         int name=0,level=0,type=0;
         for(Inspection.Line r:page.rows){
@@ -304,12 +322,12 @@ final class Regroup {
         select(v,d,w,h,ship,false);
     }
     private void select(Vision v,Vision.Device d,int w,int h,JSONObject ship,boolean narrowed)throws Exception{
-        String previous=null,wanted=ship.getString("type");
+        String previous=null,previousStatus=null,wanted=ship.getString("type");
         int prior=-1;
         d.stage("核对替补");
         for(int attempt=0;attempt<7;attempt++){
             Bitmap frame=d.frame();
-            String filter;
+            String filter,status;
             int n;
             try{
                 if(frame.getWidth()!=w||frame.getHeight()!=h)throw new IllegalStateException("画面大小变化，未换舰");
@@ -327,10 +345,14 @@ final class Regroup {
                 }
                 filter=list?typeFilter(p):null;
                 if(narrowed&&!wanted.equals(filter))filter=null;
-                n=filter==null?-2:locate(v,p,frame,ship);
+                status=filter==null?null:occupied(p,ship);
+                n=filter==null||status!=null?-2:locate(v,p,frame,ship);
                 android.util.Log.i("LadyLexStatus","formation relief grid="+list+" filter="+(filter!=null)+
                     " cards="+(p.page.has("cards")?p.page.getJSONArray("cards").length():0)+" candidate="+n);
             }finally{frame.recycle();}
+            if(status!=null&&status.equals(previousStatus)&&filter.equals(previous))
+                throw new IllegalStateException("替补暂不可用 · "+ship.getString("name")+" · "+status);
+            previousStatus=status;
             if(n>=0&&prior==n&&filter.equals(previous)){
                 tap(d,w,h,177+(int)Math.round(n%7*211.9),541+432*(n/7),1860);
                 return;

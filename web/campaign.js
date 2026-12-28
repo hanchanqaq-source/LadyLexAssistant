@@ -154,7 +154,9 @@
       return `<div class="menurow relief-row"><div class="fill"><b>${n+1} 号 · ${esc(a.name)}${picker?'':' → '+esc(b.name)+' Lv.'+b.level}</b>
         ${picker}<small id="standby-gear-${n}">${esc(b.gear.join(' / '))}</small></div>${btn('data-relief="'+n+'" data-first="'+esc(b.name)+'"','换下'+a.name,'Ship','btn secondary')}</div>`;
     }).join('');
+    const hold=T.unavailable(S);
     modal('第三队单舰轮换',note('只列出其他舰队没有在用、档案装备齐全的同舰种主力。先选休息的舰船，再核对名单。')+
+      (hold.length?note('本次暂缓推荐 '+esc(hold.join('、'))+'。发现忙碌后 15 分钟内跳过，换入前仍会重新核对。'):'')+
       (offers||note('暂时没有符合要求的替补，请先识别四队和装备。')),act('backSheet','返回','','btn secondary'),true);
   });
   function selectedRelief(n,name){

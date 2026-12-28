@@ -341,6 +341,7 @@ final class Inspection {
                 Outfit.diagnostics(p);
                 yardDiagnostics(p);
                 DailyPage view=new DailyPage(p);
+                if(view.count("出征")==1)Chart.diagnose(view);
                 if(view.has("选择舰船|快速编队|排列顺序")){
                     if(view.has("确定|取消|大型|护卫"))FleetFilter.diagnostics(view);
                     android.util.Log.i("LadyLexStatus","formation return header="+view.has("^选择舰船")+

@@ -398,6 +398,10 @@ final class SeaBattle {
                       priorTurn!=null&&Math.abs(turn.x-priorTurn.x)<9&&Math.abs(turn.y-priorTurn.y)<9))){
                     android.util.Log.i("LadyLexStatus","sea verified="+screen+" battles="+count);
                     if(scout){
+                        // Only six class codes. A repeated formation is useful
+                        // when diagnosing loops, never proof of map progress.
+                        if(plan.code.matches("7-[45]|8-[1-5]")&&!opponent.isEmpty())
+                            android.util.Log.i("LadyLexStatus","sea encounter="+opponent+" prior="+count);
                         if(depleted(count,attempts)||returnOnly)throw new IllegalStateException("未取得下一节点出击许可");
                         antisub=submarine&&escort();
                         if(turn!=null){

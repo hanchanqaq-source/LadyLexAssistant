@@ -140,6 +140,29 @@ window.Sortie=(function(C,G,L,H){
     if(code!=='2-5')return null;
     return changes(s,code,0,now,'战巡')?.[0]||null;
   }
+  // Native replacement checks can veto stale dockyard entries. Keep this
+  // temporary evidence out of backups, history replay and the user's locks.
+  const held=new WeakMap();
+  function blockedReliefs(s,now){
+    const list=held.get(s.port)||new Map();
+    for(const [name,r] of list)if(now<r.at||now-r.at>=15*60000)list.delete(name);
+    return list;
+  }
+  function observeBusy(s,text,now=Date.now()){
+    if(typeof text!=='string'||!Number.isSafeInteger(now)||now<=0)return false;
+    const m=/^替补暂不可用 · ([^\r\n]{1,35}) · (修理中|入浴中|远征中|出征中)$/.exec(text);
+    if(!m)return false;
+    const key=L.norm(m[1]);
+    const matches=s.port.ships.filter(v=>v.lock==='main'&&L.norm(v.name)===key);
+    if(matches.length!==1||matches[0].name!==m[1])return false;
+    const list=blockedReliefs(s,now);
+    list.set(key,{name:m[1],reason:m[2],at:now});
+    held.set(s.port,list);
+    return true;
+  }
+  function unavailable(s,now=Date.now()){
+    return Array.from(blockedReliefs(s,now).values(),r=>r.name+'（'+r.reason+'）');
+  }
   function changes(s,code,slot,now,replacement=''){
     const p=s.port,F=window.Fitting,gate=p.mapLocks[code];
     if(!(['2-6','7-4','7-5'].includes(code)||slot!==null&&code==='2-5')||s.cleared.includes(code)||gate&&!s.cleared.includes(gate)||
@@ -153,7 +176,8 @@ window.Sortie=(function(C,G,L,H){
     }
     const allowed=v=>active(v)&&unique(v)&&v.lock==='main'&&v.level>=Math.min(75,Number(code[0])*9+12)&&
       v.slots>=2&&v.slots<=4&&F.status(v).filled;
-    const pool=p.ships.filter(v=>allowed(v)&&!excluded.has(L.norm(v.name)));
+    const heldBack=blockedReliefs(s,now);
+    const pool=p.ships.filter(v=>allowed(v)&&!excluded.has(L.norm(v.name))&&!heldBack.has(L.norm(v.name)));
     const roles=code==='2-5'?before.map(r=>r.type):['战巡','航母','战列','航母','驱逐','战列'];
     if(slot!==null&&roles.some((type,j)=>type!==before[j].type))return null;
     if(replacement==='战巡'&&(roles[0]!=='重巡'||roles.filter(k=>k==='航母').length<2))return null;
@@ -262,5 +286,5 @@ window.Sortie=(function(C,G,L,H){
     if(s.port.sessionMinutes!==45)plan.sessionMinutes=s.port.sessionMinutes;
     return plan;
   }
-  return {eligible,front,recent,afterClear,route,crews,assemble,surface,lead,cover,reliefs,repairChoice,rank,today,readiness,windowEnd,rotation};
+  return {eligible,front,recent,afterClear,route,crews,assemble,surface,lead,cover,reliefs,observeBusy,unavailable,repairChoice,rank,today,readiness,windowEnd,rotation};
 })(window.CATALOG,window.GUIDE,window.Lex,window.Harbor);

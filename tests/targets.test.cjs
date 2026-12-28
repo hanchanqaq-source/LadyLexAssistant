@@ -114,6 +114,16 @@ test('the third fleet can be prepared without taking a ship from the other three
     spare.port.ships.push({...substitute,name,level,busy,lock})
   }
   assert.deepEqual(Array.from(T.reliefs(spare,'2-5',1,t),p=>p.roster[1].name),['替补航母','替补二'])
+  const snapshot=JSON.stringify(spare)
+  const occupied='替补暂不可用 · 替补航母 · 修理中'
+  for(const invalid of [occupied+'待核对','上次 '+occupied,occupied.replace('替补航母','副本'),occupied.replace('修理中','未知')])
+    assert.equal(T.observeBusy(spare,invalid,t),false)
+  assert.equal(T.observeBusy(spare,occupied,t),true)
+  assert.equal(T.cover(spare,'2-5',1,t).roster[1].name,'替补二')
+  assert.deepEqual(Array.from(T.unavailable(spare,t)),['替补航母（修理中）'])
+  assert.equal(T.unavailable(JSON.parse(snapshot),t).length,0,'imported history cannot exclude ships')
+  assert.equal(JSON.stringify(spare),snapshot,'only affects the live recommendation')
+  assert.equal(T.cover(spare,'2-5',1,t+15*60000).roster[1].name,'替补航母')
   assert.equal(T.reliefs(spare,'2-6',1,t).length,0,'route needs a different flagship')
   spare.port.ships.splice(-3)
   assert.equal(T.surface(spare,'2-5',t),null,'keep two carriers')

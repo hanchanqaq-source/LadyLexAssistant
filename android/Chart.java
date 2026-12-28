@@ -49,6 +49,34 @@ final class Chart {
         return r.x>=22&&r.x<=82&&r.y>=973&&r.y<=1008&&r.score>.76&&r.text.length()>=10&&
             !r.text.matches(".*(支付|充值|购买|钻石|立即|网络|登录|密码|是否|确认|确定|取消|加速|重试|付费).*");
     }
+    private static boolean titleRow(Inspection.Line r){
+        if(r.x<=1120||r.x>=1745||r.y<=158||r.y>=248)return false;
+        String text=normalize(r.text);
+        return text.contains("/")||text.matches("[0-9]{1,2}-[0-9].*");
+    }
+    private static String identify(Inspection.Line r){
+        if(r.score<.83)return null;
+        String text=normalize(r.text).replace('|','/');
+        for(String code:LABELS.keySet())if(text.startsWith(code)&&title(code,text))return code;
+        return null;
+    }
+    // Report only map geometry and recognition flags, never arbitrary OCR lines.
+    static void diagnose(DailyPage p){
+        String name="none";
+        int entries=0,chapters=0;
+        for(Inspection.Line r:p.rows){
+            if(titleRow(r)){
+                entries++;
+                name=identify(r);
+                if(name==null)name="unknown len="+r.text.length()+" conf="+Math.round(100*r.score);
+            }
+            if(r.x<260&&r.y>120&&r.y<970&&r.text.matches("第[一二三四五六七八九十]章")&&r.score>=.87)chapters++;
+        }
+        android.util.Log.i("LadyLexStatus","chart title="+name+" labels="+entries+" chapters="+chapters+
+            " display="+(p.only("显示",1630,863,1810,958)!=null)+" complete="+p.count("已通关")+
+            " lock="+p.has("通关|未开放")+" plain="+p.plain()+" headers="+
+            (p.count("出征")+p.count("演习")+p.count("远征")+p.count("战役")+p.count("决战")));
+    }
     static Chart parse(DailyPage p){
         Inspection.Line legend=null;
         for(Inspection.Line r:p.rows)if(tip(r)){
@@ -63,11 +91,8 @@ final class Chart {
         for(Inspection.Line r:p.rows){
             if(r==legend)continue;
             if(r.text.matches(".*(开始战斗|选择阵型|出征准备|开始出征|战斗结果|补给舰队|活动海域|敌方|追击|回港|损管).*"))return null;
-            if(r.x>1120&&r.x<1745&&r.y>158&&r.y<248&&normalize(r.text).contains("/")){
-                String parts=normalize(r.text);
-                String code=parts.substring(0,parts.indexOf('/'));
-                if(id!=null||r.score<.83||!title(code,parts))return null;
-                id=code;
+            if(titleRow(r)){
+                if(id!=null||(id=identify(r))==null)return null;
             }
             if(r.text.contains("已通关")){
                 if(cleared||!r.text.equals("已通关")||r.score<.87||r.x<1430||r.x>1760||r.y<244||r.y>325)return null;

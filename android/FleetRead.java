@@ -54,12 +54,13 @@ final class FleetRead {
                     type=m.group(1);
                 }
             }
-            if(Math.abs(r.y-713)<=13&&r.score>.84&&r.text.matches("[0-9]{1,3}[/／][0-9]{1,3}"))hp=r.text;
+            if(Math.abs(r.y-713)<=13&&r.text.matches("[0-9]{1,3}[/／][0-9]{1,3}"))
+                hp=hp==null&&r.score>.84?r.text.replace('／','/'):"";
         }
         if(split!=0&&prefix==1&&level==0)level=split;
         else if(prefix>0||split!=0)return null;
         if(name==null||level==0||level>130||type==null)return null;
-        return new JSONObject().put("position",pos).put("name",name).put("type",type).put("level",level).put("hp",hp);
+        return new JSONObject().put("position",pos).put("name",name).put("type",type).put("level",level).put("hp",validHP(hp)?hp:null);
     }
     private JSONObject recover(Bitmap b,List<Inspection.Line> rows,int pos,boolean kit)throws Exception{
         // Re-read only the missing field. A broken star line must not discard a good name or class.
@@ -127,11 +128,28 @@ final class FleetRead {
         }
         return aligned;
     }
+    // After leaving a detail panel, the tab highlight can still be fading in.
+    // Only an unreadable highlight may be sampled again, with no extra gesture.
+    static Bitmap kitFrame(Vision.Device d,int w,int h,int expected)throws Exception{
+        if(expected<0||expected>3)throw new IllegalStateException("装备页队号无效");
+        for(int n=0;n<3&&d.live();n++){
+            Bitmap b=d.frame();
+            boolean keep=false;
+            try{
+                if(!d.live()||b.getWidth()!=w||b.getHeight()!=h)
+                    throw new IllegalStateException("装备页画面有变化，已停止");
+                int tab=active(b,828);
+                if(tab==expected){keep=true;return b;}
+                if(tab>=0)throw new IllegalStateException("装备页队号有变化，已停止");
+                android.util.Log.i("LadyLexStatus","outfit settling="+(n+1));
+            }finally{if(!keep)b.recycle();}
+            if(n<2&&!RunSafety.waitFor(d::live,370))break;
+        }
+        throw new IllegalStateException("未确认装备页队号，已停止");
+    }
     private JSONObject readyKit(JSONObject team,int pos,boolean supplement)throws Exception{
-        Bitmap b=device.frame();
+        Bitmap b=kitFrame(device,w,h,team.getInt("team")-1);
         try{
-            if(!device.live()||b.getWidth()!=w||b.getHeight()!=h||active(b,828)!=team.getInt("team")-1)
-                throw new IllegalStateException("装备页队号有变化，已停止");
             JSONObject page=vision.scan(b);
             if(!header(page))throw new IllegalStateException("未确认装备页，未选舰船");
             DailyPage p=new DailyPage(page);
@@ -188,7 +206,10 @@ final class FleetRead {
             if(!absent||!a.has(""+k)||!b.has(""+k))continue;
             JSONObject one=a.getJSONObject(""+k),two=b.getJSONObject(""+k);
             if(one.getString("name").equals(two.getString("name"))&&one.getString("type").equals(two.getString("type"))
-                    &&one.getInt("level")==two.getInt("level"))ships.put(two);
+                    &&one.getInt("level")==two.getInt("level")){
+                if(!repeatedHP(one,two))two.remove("hp");
+                ships.put(two);
+            }
         }
         android.util.Log.i("LadyLexStatus","outfit team="+fleet+" members="+ships.length());
         for(int i=0;i<ships.length();i++){
@@ -275,25 +296,56 @@ final class FleetRead {
             JSONObject ship=stored.getJSONObject(j);
             merged[ship.getInt("position")]=ship;
         }
+        boolean[] seen=new boolean[6];
         for(int i=0;i<later.length();i++){
             JSONObject extra=later.getJSONObject(i);
             int k=extra.getInt("position");
+            if(k<0||k>=seen.length||seen[k])throw new IllegalStateException("复核舰位重复或无效");
+            seen[k]=true;
             if(merged[k]==null){merged[k]=extra;continue;}
             for(String field:new String[]{"name","level","type"})if(!extra.get(field).equals(merged[k].get(field)))
                 throw new IllegalStateException("队员信息变动，请重新识别");
-            if(!merged[k].has("hp")&&extra.has("hp"))merged[k].put("hp",extra.getString("hp"));
+            // A later verified pair supersedes the pre-equipment snapshot.
+            // An unreadable second visit must not retain an old full gauge.
+            if(extra.has("hp"))merged[k].put("hp",extra.getString("hp"));
+            else merged[k].remove("hp");
+            if(extra.has("photo"))merged[k].put("photo",extra.getString("photo"));
         }
         JSONArray all=new JSONArray();
-        for(JSONObject ship:merged)if(ship!=null)all.put(ship);
+        for(int k=0;k<merged.length;k++)if(merged[k]!=null){
+            if(!seen[k])merged[k].remove("hp");
+            all.put(merged[k]);
+        }
         team.put("ships",all);
     }
-    private JSONObject pair(int index)throws Exception{
-        JSONObject a=take(index,false),b=take(a.getInt("team")-1,true);
+    private static boolean validHP(String hp){
+        if(hp==null||!hp.matches("(?:0|[1-9][0-9]{0,2})/[1-9][0-9]{0,2}"))return false;
+        String[] fields=hp.split("/");
+        return Integer.parseInt(fields[0])<=Integer.parseInt(fields[1]);
+    }
+    static boolean repeatedHP(JSONObject a,JSONObject b){
+        String older=a.optString("hp","").replace('／','/'),newer=b.optString("hp","").replace('／','/');
+        return validHP(newer)&&newer.equals(older);
+    }
+    private static boolean consistent(JSONObject a,JSONObject b)throws Exception{
+        if(a.getInt("team")!=b.getInt("team"))throw new IllegalStateException("舰队号变化，已停止");
         JSONArray first=a.getJSONArray("ships"),again=b.getJSONArray("ships");
         if(first.length()!=again.length())throw new IllegalStateException("编队尚未稳定，未更新");
         for(int n=0;n<again.length();n++)for(String field:new String[]{"name","type","position","level"})
             if(!first.getJSONObject(n).get(field).equals(again.getJSONObject(n).get(field)))
                 throw new IllegalStateException("两次编队识别不一致");
+        for(int n=0;n<again.length();n++)if(!repeatedHP(first.getJSONObject(n),again.getJSONObject(n)))return false;
+        return true;
+    }
+    private JSONObject pair(int index)throws Exception{
+        JSONObject a=take(index,false),b=take(a.getInt("team")-1,true);
+        if(!consistent(a,b)&&expected!=null&&b.getInt("team")==expected.fleet){
+            a=b;b=take(a.getInt("team")-1,true);
+            consistent(a,b);
+        }
+        JSONArray first=a.getJSONArray("ships"),again=b.getJSONArray("ships");
+        for(int i=0;i<again.length();i++)
+            if(!repeatedHP(first.getJSONObject(i),again.getJSONObject(i)))again.getJSONObject(i).remove("hp");
         android.util.Log.i("LadyLexStatus","formation "+b.getInt("team")+" count="+again.length());
         return b;
     }
@@ -358,7 +410,9 @@ final class FleetRead {
         readKits(team);
         tap(332,46);
         selectOnTab(332,fleet-1);
-        supplement(team,pair(fleet-1));
+        JSONObject latest=pair(fleet-1);
+        if(latest.getJSONArray("ships").length()!=6)throw new IllegalStateException("未复核全部六名成员，停止出击");
+        supplement(team,latest);
         tap(61,57);
         return team;
     }

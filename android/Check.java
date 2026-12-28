@@ -354,6 +354,17 @@ public final class Check extends Instrumentation {
         Chart c=Chart.parse(new DailyPage(m));
         if(c==null||!c.code.equals("2-5")||!c.open()||c.cleared||c.chapter(1)==null||c.chapter(3)==null||
            c.chapter(2)!=null||c.chapter(4)!=null)throw new AssertionError("navigation");
+        for(String separator:new String[]{"/","／","|","","-","//"}){
+            JSONObject variant=new JSONObject(m.toString());
+            variant.getJSONArray("lines").getJSONObject(8).put("text","2-6"+separator+"深海前哨北方地区");
+            Chart northChart=Chart.parse(new DailyPage(variant));
+            boolean accepted=separator.matches("[/／|]?");
+            if(accepted!=(northChart!=null)||accepted&&(!"2-6".equals(northChart.code)||northChart.cleared))
+                throw new AssertionError("chart title separator");
+        }
+        JSONObject secondMap=new JSONObject(m.toString());
+        hit(secondMap,"2-6深海前哨北方地区",1390,211);
+        if(Chart.parse(new DailyPage(secondMap))!=null)throw new AssertionError("two map names");
         JSONObject misleading=new JSONObject(m.toString());
         hit(misleading,"通关2-4深海扶桑基地",964,520);
         if(Chart.parse(new DailyPage(misleading))!=null)throw new AssertionError("lock under open chart");
@@ -583,6 +594,26 @@ public final class Check extends Instrumentation {
         if(Regroup.reference(standby,expectedRelief))throw new AssertionError("uncertain hull");
         JSONObject rowLabels=new JSONObject("{width:1920,height:1080,lines:[]}");
         hit(rowLabels,"航母(E国)",508,442);hit(rowLabels,"LV.84★★★★★★",508,476);hit(rowLabels,"测试1",576,526);
+        JSONObject heldPage=new JSONObject(rowLabels.toString());
+        JSONArray heldCards=new JSONArray();
+        for(int i=0;i<7;i++)heldCards.put(new JSONObject());
+        heldPage.put("cards",heldCards);
+        JSONObject unavailable=new JSONObject(standby.toString());
+        heldCards.put(2,unavailable);
+        for(String status:new String[]{"远征中","修理中","入浴中","出征中","忙碌"}){
+            unavailable.put("activity",status);
+            String reason=Regroup.occupied(new DailyPage(heldPage),expectedRelief);
+            if(("忙碌".equals(status)?reason!=null:!status.equals(reason))||
+               Regroup.confirmCard(new DailyPage(heldPage),unavailable,expectedRelief,2))
+                throw new AssertionError("occupied status must only exclude, never permit");
+        }
+        unavailable.put("activity","修理中").put("lock","copy");
+        if(Regroup.occupied(new DailyPage(heldPage),expectedRelief)!=null)throw new AssertionError("busy copy");
+        unavailable.put("lock","main").getJSONObject("level").put("text","LV.83");
+        if(Regroup.occupied(new DailyPage(heldPage),expectedRelief)!=null)throw new AssertionError("busy wrong level");
+        unavailable.getJSONObject("level").put("text","LV.84");
+        heldCards.put(2,new JSONObject()).put(1,unavailable);
+        if(Regroup.occupied(new DailyPage(heldPage),expectedRelief)!=null)throw new AssertionError("busy adjacent card");
         JSONObject croppedLabels=new JSONObject("{width:1920,height:1080,lines:[]}");
         hit(croppedLabels,"测试1",576,526);
         JSONObject croppedCard=new JSONObject(standby.toString());
@@ -666,9 +697,41 @@ public final class Check extends Instrumentation {
         hit(dock,"编队",296,23);hit(dock,"补给",548,23);hit(dock,"装备",792,23);hit(dock,"修理舰船",1706,27);
         hit(dock,"战列(S国)",146,641);hit(dock,"LV.102★★★★",146,680);hit(dock,"测试舰",228,742);hit(dock,"100/102",304,712);
         if(!FleetRead.header(dock))throw new AssertionError("lineup header");
+        class Tabs implements Vision.Device{
+            int[] tabs;int count;
+            Tabs(int... frames){tabs=frames;}
+            public boolean live(){return true;}
+            public void stage(String name){}
+            public boolean move(int x,int y,int u,int v,int t){throw new AssertionError("tab probe must never tap");}
+            public Bitmap frame(){
+                int tab=tabs[count++];
+                Bitmap shot=Bitmap.createBitmap(960,540,Bitmap.Config.ARGB_8888);
+                if(tab>=0){
+                    Canvas view=new Canvas(shot);
+                    Paint label=new Paint();label.setColor(Color.WHITE);
+                    view.drawRect(370,8,460,46,label);
+                    int center=new int[]{1477,1568,1658,1746}[tab]/2;
+                    view.drawRect(center-13,65,center+13,97,label);
+                }
+                return shot;
+            }
+        }
+        Tabs dim=new Tabs(-1,2);
+        Bitmap stableKit=FleetRead.kitFrame(dim,960,540,2);
+        if(dim.count!=2||FleetRead.active(stableKit,828)!=2)throw new AssertionError("transition did not settle");
+        stableKit.recycle();
+        for(Tabs t:new Tabs[]{new Tabs(1),new Tabs(-1,0),new Tabs(-1,-1,-1)}){
+            try{FleetRead.kitFrame(t,960,540,2).recycle();throw new AssertionError("wrong or unknown equipment tab");}
+            catch(IllegalStateException expected){}
+            if(t.count!=t.tabs.length)throw new AssertionError("unbounded tab wait");
+        }
         JSONObject ship=FleetRead.member(Daily.lines(dock),0);
         if(ship==null||!ship.getString("name").equals("测试舰")||ship.getInt("level")!=102||
             FleetRead.member(Daily.lines(dock),1)!=null)throw new AssertionError("roster clip");
+        JSONObject doubleBand=new JSONObject(dock.toString());
+        hit(doubleBand,"102/102",291,714);
+        JSONObject repeatedBand=FleetRead.member(Daily.lines(doubleBand),0);
+        if(repeatedBand==null||repeatedBand.has("hp"))throw new AssertionError("ambiguous gauge");
         hit(dock,"战巡(E国)",1524,639);hit(dock,"Lv.",1525,681);hit(dock,"106",1577,681);hit(dock,"示例",1624,742);
         JSONObject last=FleetRead.member(Daily.lines(dock),5);
         if(last==null||last.getInt("level")!=106)throw new AssertionError("split level read");
@@ -678,9 +741,26 @@ public final class Check extends Instrumentation {
         if(FleetRead.member(Daily.lines(dock),0)!=null)throw new AssertionError("overlapping names");
         hit(dock,"确定",178,442);
         if(FleetRead.header(dock))throw new AssertionError("not plain lineup");
+        JSONObject twice=new JSONObject(ship.toString()).put("hp","100／102");
+        if(!FleetRead.repeatedHP(ship,twice)||FleetRead.repeatedHP(ship,new JSONObject(ship.toString()).put("hp","102/102")))
+            throw new AssertionError("inconsistent durability");
+        for(String hp:new String[]{"","100/002","0/0","10/5","3/3!","8888/8888"}){
+            JSONObject wrong=new JSONObject(ship.toString()).put("hp",hp);
+            if(FleetRead.repeatedHP(wrong,wrong))throw new AssertionError("invalid durability "+hp);
+        }
+
         JSONObject aTeam=new JSONObject().put("team",1).put("ships",new org.json.JSONArray().put(ship));
+        JSONObject refreshed=new JSONObject(aTeam.toString());
+        refreshed.getJSONArray("ships").getJSONObject(0).put("hp","102/102");
+        FleetRead.supplement(aTeam,refreshed);
+        if(!ship.getString("hp").equals("102/102"))throw new AssertionError("prefer latest confirmed reading");
+        refreshed.getJSONArray("ships").getJSONObject(0).remove("hp");
+        FleetRead.supplement(aTeam,refreshed);
+        if(ship.has("hp"))throw new AssertionError("do not retain stale full health");
         JSONObject bTeam=new JSONObject().put("team",1).put("ships",new org.json.JSONArray().put(last));
+        ship.put("hp","102/102");
         FleetRead.supplement(aTeam,bTeam);
+        if(ship.has("hp"))throw new AssertionError("missing slot cannot keep a full gauge");
         if(aTeam.getJSONArray("ships").length()!=2)throw new AssertionError("return to team");
         try{FleetRead.supplement(aTeam,new JSONObject(bTeam.toString()).put("team",2));throw new AssertionError("changed tab");}
         catch(IllegalStateException expected){}

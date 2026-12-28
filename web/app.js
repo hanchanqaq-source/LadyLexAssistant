@@ -194,6 +194,7 @@
     S.runs=S.runs.slice(0,50);save();
   }
   window.onLadyResult=text=>{
+    if(linked&&!V.readonly)window.Sortie.observeBusy(S,text);
     addLog(text);
     if(!String(text).includes('页待核对')){
       rememberRun(text);
