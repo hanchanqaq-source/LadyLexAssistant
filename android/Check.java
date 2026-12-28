@@ -499,6 +499,20 @@ public final class Check extends Instrumentation {
         cleanVictory.getJSONArray("lines").remove(3);
         hit(cleanVictory,"胜利！",1168,605);
         if(BattleReport.read(new DailyPage(cleanVictory),life,route)!=63)throw new AssertionError("verified victory, no MVP badge");
+        JSONObject small=new JSONObject(cleanVictory.toString());
+        JSONObject rank=small.getJSONArray("lines").getJSONObject(small.getJSONArray("lines").length()-1);
+        rank.put("text","小胜！").put("box",new JSONArray(new int[]{1166,601,274,115}));
+        hit(small,"A",1140,287);
+        if(!BattleReport.summary(new DailyPage(small),route)||BattleReport.read(new DailyPage(small),life,route)!=63)
+            throw new AssertionError("grade A, no recognized MVP");
+        rank.put("text","小胜？");
+        if(BattleReport.summary(new DailyPage(small),route))throw new AssertionError("ambiguous victory");
+        rank.put("text","小胜").put("score",.85);
+        if(!BattleReport.summary(new DailyPage(small),route)||BattleReport.read(new DailyPage(small),life,route)!=0)
+            throw new AssertionError("weak grade A can only close");
+        rank.put("score",.99);
+        hit(small,"中破",146,381);
+        if(BattleReport.read(new DailyPage(small),life,route)!=0)throw new AssertionError("grade A cannot override damage");
         JSONObject tactical=new JSONObject(cleanVictory.toString());
         tactical.getJSONArray("lines").getJSONObject(tactical.getJSONArray("lines").length()-1)
           .put("text","战术性胜利！").put("box",new JSONArray(new int[]{1006,607,271,58}));
