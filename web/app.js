@@ -53,7 +53,8 @@
         ${item('Expedition','expedition','收取已到港远征，原队续派')}
         ${item('Repair','repair','受损时自然入浴')}
         ${item('Exercise','exercise','演习 · '+fleet.fleet+' 队 · '+fleet.formation)}
-        ${check('id="roundSkipSubs"',S.port.skipSubs,'跳过含潜艇的对手')}
+        ${check('id="roundSkipSubs"',S.port.skipSubs,'不打含潜艇的队伍')}
+        ${check('id="roundRefreshSubs"',S.port.refreshSubs,'遇潜艇先免费换一次，仍有就跳过','span2')}
         ${item('Claim','claim','领任务奖励，不领邮件')}
         ${item('Supply','','快速补给 · 选择舰队')}
         ${item('Build','',building,!!recipe)}
@@ -68,7 +69,12 @@
       ${ready&&lastPractice()?act('unfinishedExercise','继续上次演习','Swords','btn secondary'):''}
       <div class="row gap wraprow">${act('smartDay','按进度安排','ListChecks','link')}${ready&&android.testCard?act('testCard','读屏自检','ScanLine','link'):''}</div>`,
       act('close','取消','','btn secondary')+(ready?act('checkRound','只检查','ScanLine','btn secondary')+act('runRound','开始日常','Play','btn primary'):''));
+    if(ready)syncPractice();
   }
+  function syncPractice(){
+    $('roundRefreshSubs').disabled=!$('roundExercise').checked||!$('roundSkipSubs').checked;
+  }
+  on('change','#roundExercise,#roundSkipSubs',syncPractice);
   UI.dailyRound=dailyRound;
   on('change','#roundSupply',el=>{
     const panel=$('round-topup');
@@ -130,6 +136,7 @@
     const plan={count:on('Build')?1:0,reserve:Math.max(S.port.buildReserve,(S.port.items['建造图纸']||0)-1),
       target:draw?.name||'',exercise:on('Exercise'),skipSubs:on('SkipSubs'),fleet,formation,
       supply:on('Supply'),repair:on('Repair'),expedition:on('Expedition'),claim:on('Claim')};
+    if(plan.exercise&&plan.skipSubs&&on('RefreshSubs'))plan.refreshSubs=true;
     if(plan.supply){
       plan.supplyFleet=Number(val('supply-team'));
       if(![1,2,3,4].includes(plan.supplyFleet))return toast('请核对补给队伍');
@@ -200,7 +207,7 @@
   });
   function rememberRun(text){
     const when=new Date(L.clock().t).toISOString().slice(0,19).replace('T',' ');
-    S.runs.unshift(when+' · '+String(text).slice(0,220));
+    S.runs.unshift(when+' · '+String(text).slice(0,278));
     S.runs=S.runs.slice(0,50);save();
   }
   window.onLadyResult=text=>{

@@ -9,10 +9,10 @@ import org.json.JSONObject;
 /** Limits and evidence for a single run. Neither a saved checkbox nor a missing card proves it is due. */
 final class DailyRules {
     final int count,reserve,fleet,supplyFleet;
-    final boolean supply,repair,expedition,claim,exercise,skipSubs;
+    final boolean supply,repair,expedition,claim,exercise,skipSubs,refreshSubs;
     final String target,formation,resume;
     DailyRules(JSONObject plan){
-        if(plan==null||plan.length()!=(plan.has("resume")||plan.has("supplyFleet")?12:11))throw new IllegalArgumentException("本轮选项无效");
+        if(plan==null||plan.length()!=11+(plan.has("resume")||plan.has("supplyFleet")?1:0)+(plan.has("refreshSubs")?1:0))throw new IllegalArgumentException("本轮选项无效");
         resume=plan.optString("resume","");
         count=integer(plan,"count",0,1);reserve=integer(plan,"reserve",1,9999999);
         supply=flag(plan,"supply");repair=flag(plan,"repair");
@@ -20,6 +20,9 @@ final class DailyRules {
         supplyFleet=plan.has("supplyFleet")?integer(plan,"supplyFleet",1,4):3;
         expedition=flag(plan,"expedition");claim=flag(plan,"claim");
         exercise=flag(plan,"exercise");skipSubs=flag(plan,"skipSubs");
+        refreshSubs=plan.has("refreshSubs")&&flag(plan,"refreshSubs");
+        if(plan.has("refreshSubs")&&(!exercise||!skipSubs||plan.has("resume")))
+            throw new IllegalArgumentException("换对手仅限本轮避开潜艇");
         fleet=integer(plan,"fleet",1,4);
         if(!(plan.opt("target") instanceof String)||!(plan.opt("formation") instanceof String))throw new IllegalArgumentException("日常选项格式有误");
         target=plan.optString("target");formation=plan.optString("formation");

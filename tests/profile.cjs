@@ -95,7 +95,7 @@ const executablePath=process.env.LEX_BROWSER||['C:/Program Files (x86)/Microsoft
           assert.equal(daily.confirmed,true)
           assert.equal(daily.mirror,true)
           const {fleet,formation}=await page.evaluate(()=>UI.S.config.exercise)
-          assert.deepEqual(daily.plan,{count:1,reserve:daily.plan.reserve,target:'',expedition:allow[0],repair:allow[1],claim:allow[2],supply:true,supplyFleet:4,exercise:allow[3],skipSubs:allow[4],fleet,formation})
+          assert.deepEqual(daily.plan,{count:1,reserve:daily.plan.reserve,target:'',expedition:allow[0],repair:allow[1],claim:allow[2],supply:true,supplyFleet:4,exercise:allow[3],skipSubs:allow[4],...(allow[3]&&allow[4]?{refreshSubs:true}:{}),fleet,formation})
           assert(daily.plan.reserve>=1)
           for(const status of ['sent','pending']){
             await page.evaluate(s=>LadyAndroid.todayOrder=()=>s,status)

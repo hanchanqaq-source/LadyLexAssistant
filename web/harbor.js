@@ -16,7 +16,7 @@ window.Harbor=(function(C,G){
     chapter:1,teams:1,leaders:Array(4).fill(null),comps:Array(4).fill(''),stocks:Array(4).fill(null),
     resource:'自动',expTrain:false,expTurn:0,interval:60,horizon:240,assigned:[],notes:{},repairs:[],fast:null,reserve:0,cap:0,depart:0,natural:30,
     ships:[],gear:{},gearLocks:{},inventory:{},pendingGear:[],mounted:{},sharedMounts:[],currentMap:'',boss:{},suppressed:[],daily:{...daily},checks:{},train:'',shipGoal:'首通',
-    kitPlans:[],wishes:[],album:[],pursue:false,skipSubs:true,sortieCap:0,
+    kitPlans:[],wishes:[],album:[],pursue:false,skipSubs:true,refreshSubs:true,sortieCap:0,
     fleetSource:['manual','manual','manual','manual'],sessionMinutes:45,recipe:'low',buildRequestedAt:0,buildReserve:1,buildHeld:0,returns:[],mapLocks:{},
     seen:{},verified:{},expected:{},observed:{},quotes:{},items:{},special:[],stage:'',disks:null,limits:{},repeatBuild:false,commander:null,lootEnd:0
   });
@@ -97,7 +97,7 @@ window.Harbor=(function(C,G){
     }
     const uniqueNames=(list,source)=>Array.isArray(list)&&list.length<=Object.keys(source).length&&
       new Set(list).size===list.length&&list.every(name=>typeof name==='string'&&own(source,name));
-    ok(uniqueNames(p.wishes,C.buildable||{})&&uniqueNames(p.album,C.shipNames)&&bool(p.pursue)&&bool(p.skipSubs)&&int(p.sortieCap,0,500));
+    ok(uniqueNames(p.wishes,C.buildable||{})&&uniqueNames(p.album,C.shipNames)&&bool(p.pursue)&&bool(p.skipSubs)&&bool(p.refreshSubs)&&int(p.sortieCap,0,500));
     ok(time(p.buildRequestedAt)&&int(p.buildReserve,1)&&int(p.buildHeld));
     // Old backups recorded a start but not its quantity. Wait for a newer count.
     if(!own(input,'buildHeld')&&p.buildRequestedAt&&!(p.observed['item|建造图纸']>p.buildRequestedAt)){
@@ -184,6 +184,30 @@ window.Harbor=(function(C,G){
       }
     }
     return slots;
+  }
+  function practiceNote(runs,now=Date.now()){
+    const current=window.Lex.clock(now);
+    let latest=-1,note='';
+    for(const {at,text} of datedRuns(runs,now)){
+      if(at<=latest)continue;
+      const c=window.Lex.clock(at),daily=/^日常 · [^｜]+｜(.+)$/.exec(text);
+      if(c.date!==current.date||c.slot!==current.slot||!daily)continue;
+      let seen=false,detail='',legacy='';
+      for(const part of daily[1].split('，')){
+        if(part==='已结算演习 1 场'||part==='已结算上次演习'){
+          seen=true;legacy='';
+          if(!detail.includes('换成水面队'))detail='';
+        }
+        if(part==='演习位置未核实')detail='上次检查发现潜艇，位置未核实，未刷新';
+        const old=/^跳过(?:(?:舰种不清|前后不一致|全是空位) [1-5] 队、)*含潜艇 ([1-5]) 队(?:、|$)/.exec(part);
+        if(old)legacy='上次检查跳过 '+old[1]+' 队含潜艇的对手';
+        const reason=/^演习第([1-5])位·([1-6])潜·(换成水面队|换后仍含潜艇|换后舰种不清|次数未核实|刷新次数已用完|此位已换过|上次刷新待核对|首位不刷新|已设置直接跳过|位置未核实|时段待核对|记录待核对|刷新结果待核对)(?:·余([0-4])次)?$/.exec(part);
+        if(reason)detail='第 '+reason[1]+' 位原有 '+reason[2]+' 艘潜艇，'+reason[3]+
+          (reason[4]?'。当时剩余 '+reason[4]+' 次刷新':'');
+      }
+      if(seen||detail||legacy){latest=at;note=detail||legacy}
+    }
+    return note;
   }
   function recentExperience(runs,now=Date.now()){
     const latest=new Map();
@@ -362,5 +386,5 @@ window.Harbor=(function(C,G){
     warnings.push('这是按舰种、等级与库存排的草案。请查看路线图，核对带路、舰速、索敌、装备适配与实际空槽。');
     return {ships,warnings};
   }
-  return {cores,materials,resources,classes,activities,dailyNames,areas,create,read,durability,stateOf,mark,coreRank,parseComp,canRun,weights,routes,assign,support,returnStats,recentExperience,practiceSettlements,baths,availability,progress,lineup};
+  return {cores,materials,resources,classes,activities,dailyNames,areas,create,read,durability,stateOf,mark,coreRank,parseComp,canRun,weights,routes,assign,support,returnStats,recentExperience,practiceSettlements,practiceNote,baths,availability,progress,lineup};
 })(window.CATALOG,window.GUIDE);

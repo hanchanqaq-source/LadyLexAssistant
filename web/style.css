@@ -150,6 +150,8 @@ nav .ico{height:19px;width:19px;stroke-width:2}
 .check input{position:absolute;width:1px;height:1px;opacity:0}
 .check i{border-radius:5px;width:18px;height:18px;border:1.5px solid #b6c6d6;display:grid;place-items:center;color:transparent;background:#fff;flex:none;transition:all .15s}
 .check input:checked+i{color:white;background:var(--blue);border-color:var(--blue)}
+.check input:disabled+i{background:#e5e9ee;border-color:#bcc6d1;color:transparent}
+.check:has(input:disabled){color:#748397;cursor:default}
 .check i .ico{stroke-width:3.4}
 .check:hover i{border-color:var(--blue)}
 .rounds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}

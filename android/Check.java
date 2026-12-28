@@ -22,6 +22,55 @@ public final class Check extends Instrumentation {
         p.getJSONArray("lines").put(new JSONObject().put("text",t).put("score",.98)
             .put("box",new org.json.JSONArray(new int[]{x,y,68,32})));
     }
+    private void checkPracticeChange(JSONObject args,DailyPage sub,DailyPage surface)throws Exception{
+        android.content.SharedPreferences db=getTargetContext().getSharedPreferences("synthetic-practice",0);
+        if(!db.edit().clear().commit())throw new AssertionError("prepare synthetic practice");
+        class Trial implements Vision.Device{
+            int moves,reads;
+            public boolean live(){return true;}
+            public Bitmap frame(){throw new AssertionError("use only fixture pages");}
+            public void stage(String label){}
+            public boolean move(int x,int y,int u,int v,int duration){
+                if(++moves!=1||x!=1360||y!=789||u!=x||v!=y||duration!=0||
+                   !db.getBoolean("pending",false)||db.getInt("left",-1)!=1||db.getInt("rows",0)!=8)
+                    throw new AssertionError("change must be booked before the only gesture");
+                return true;
+            }
+            DailyPage read(){
+                if(moves!=1||++reads>2)throw new AssertionError("new pair only");
+                return surface;
+            }
+        }
+        Trial trial=new Trial();
+        DailyRules selected=new DailyRules(new JSONObject(args.toString()).put("refreshSubs",true));
+        Arena active=new Arena(null,null,trial,selected,db);
+        Arena direct=new Arena(null,null,trial,new DailyRules(args),db);
+        if(direct.replaceSub(4,true,sub,sub,trial::read)!=null||
+           active.replaceSub(4,false,sub,sub,trial::read)!=null||trial.moves!=0)
+            throw new AssertionError("unselected or unproven position");
+        long now=System.currentTimeMillis();
+        if(!PracticeRefresh.inWindow(PracticeRefresh.period(now),now+7000))return;
+        if(active.replaceSub(1,true,sub,sub,trial::read)!=null||trial.moves!=0)
+            throw new AssertionError("never change the first slot");
+        DailyPage[] pair=active.replaceSub(4,true,sub,sub,trial::read);
+        if(pair==null||pair[0]!=surface||pair[1]!=surface||trial.reads!=2||trial.moves!=1||
+           !Arena.skip(pair[0],pair[1],true).isEmpty()||db.getBoolean("pending",true))
+            throw new AssertionError("changed roster must be checked twice");
+        Arena restarted=new Arena(null,null,trial,selected,db);
+        if(restarted.replaceSub(4,true,sub,sub,trial::read)!=null||trial.moves!=1||
+                !restarted.changes.get(0).endsWith("此位已换过"))
+            throw new AssertionError("restart must preserve row budget");
+        Trial stalled=new Trial();
+        if(!db.edit().clear().commit())throw new AssertionError("prepare stalled practice");
+        try{
+            new Arena(null,null,stalled,selected,db).replaceSub(4,true,sub,sub,()->sub);
+            throw new AssertionError("old opponent must never be challenged after an uncertain change");
+        }catch(IllegalStateException expected){
+            if(!expected.getMessage().contains("次数减少")||!db.getBoolean("pending",false)||stalled.moves!=1)throw expected;
+        }
+        if(new Arena(null,null,stalled,selected,db).replaceSub(3,true,sub,sub,stalled::read)!=null||stalled.moves!=1)
+            throw new AssertionError("uncertain result must not be retried in another slot");
+    }
     private void checkPracticeList()throws Exception{
         JSONObject matches=new JSONObject("{width:1920,height:1080,lines:[]}");
         int j=0;
@@ -1241,6 +1290,17 @@ public final class Check extends Instrumentation {
         JSONObject resume=new JSONObject(args.toString()).put("resume","旗舰").put("count",0)
                 .put("supply",false).put("repair",false).put("claim",false).put("expedition",false);
         if(!new DailyRules(resume).resume.equals("旗舰"))throw new AssertionError("only finish the current match");
+        JSONObject change=new JSONObject(args.toString()).put("refreshSubs",true);
+        if(settings.refreshSubs||!new DailyRules(change).refreshSubs||
+           !new DailyRules(new JSONObject(change.toString()).put("supplyFleet",4)).refreshSubs)
+            throw new AssertionError("only approved changes");
+        for(JSONObject invalid:new JSONObject[]{
+            new JSONObject(change.toString()).put("exercise",false),new JSONObject(change.toString()).put("skipSubs",false),
+            new JSONObject(change.toString()).put("refreshSubs",1),new JSONObject(resume.toString()).put("refreshSubs",true),
+            new JSONObject(change.toString()).put("refreshSubs","true"),new JSONObject(change.toString()).put("gems",true)}){
+            try{new DailyRules(invalid);throw new AssertionError("disallowed change option");}
+            catch(IllegalArgumentException expected){}
+        }
         for(String key:new String[]{"fastBudget","exitGame","gems","develop","mail","extra","target"}){
             try{new DailyRules(new JSONObject(args.toString()).put(key,false));throw new AssertionError(key);}
             catch(IllegalArgumentException expected){}
@@ -1395,6 +1455,23 @@ public final class Check extends Instrumentation {
             if(Daily.suitable(Arena.opponent(new DailyPage(sub)),true)||
                !Daily.suitable(Arena.opponent(new DailyPage(sub)),false))throw new AssertionError("sub position "+k);
             DailyPage withSub=new DailyPage(sub);
+            JSONObject counted=new JSONObject(sub.toString());
+            hit(counted,"剩余次数：2",1008,765);
+            DailyPage countedSub=new DailyPage(counted);
+            JSONObject replacement=new JSONObject(enemy.toString());
+            hit(replacement,"剩余次数：1",1008,765);
+            DailyPage rolled=new DailyPage(replacement);
+            if(k==0)checkPracticeChange(args,countedSub,rolled);
+            if(Arena.remaining(withSub,withSub)!=-1||Arena.remaining(countedSub,countedSub)!=2||
+                Arena.remaining(countedSub,rolled)!=-1||Arena.remaining(rolled,rolled)!=1||
+                !Arena.skip(rolled,rolled,true).isEmpty())throw new AssertionError("refresh counter pair");
+            for(String danger:new String[]{"购买","花费","消耗","确定","是否刷新","钻石","刷新","充值","扣费","重置","价格","使用道具","×10"}){
+                JSONObject bad=new JSONObject(counted.toString());
+                hit(bad,danger,1340,798);
+                DailyPage unsafe=new DailyPage(bad);
+                if(Arena.remaining(unsafe,unsafe)!=-1||Arena.remaining(countedSub,unsafe)!=-1)
+                    throw new AssertionError("unsafe change "+danger);
+            }
             if(!Arena.skip(withSub,withSub,true).equals("含潜艇")||!Arena.skip(withSub,withSub,false).isEmpty()||
                !Arena.skip(withSub,surfaceOnly,true).equals("前后不一致"))
                 throw new AssertionError("incorrect submarine reason "+k);

@@ -71,7 +71,7 @@ def prepare_assets(out,variant):
         ET.SubElement(rule,'data',{a+'mimeType':'image/*'})
     sources=['android/Main.java','android/RunSafety.java','android/Vision.java','android/Jobs.java','android/Pictures.java','android/CollectionsStep.java','android/ShipCards.java','android/Trophies.java']
     if linked:
-        sources.extend(['android/Inspection.java','android/Bath.java','android/FrameCopy.java','android/DailyRules.java','android/DailyPage.java','android/Factory.java','android/FleetRead.java','android/Outfit.java','android/Voyages.java','android/Arena.java','android/Daily.java','android/Chart.java','android/Passage.java','android/SeaBattle.java','android/BattleReport.java','android/Regroup.java','android/FleetFilter.java','android/KitEvidence.java','android/RepairLedger.java','android/Provision.java'])
+        sources.extend(['android/Inspection.java','android/Bath.java','android/FrameCopy.java','android/DailyRules.java','android/DailyPage.java','android/Factory.java','android/FleetRead.java','android/Outfit.java','android/Voyages.java','android/Arena.java','android/PracticeRefresh.java','android/Daily.java','android/Chart.java','android/Passage.java','android/SeaBattle.java','android/BattleReport.java','android/Regroup.java','android/FleetFilter.java','android/KitEvidence.java','android/RepairLedger.java','android/Provision.java'])
         tree.set('package','io.ladylex.link')
         tree.find('uses-sdk').set(a+'minSdkVersion','30')
         app.set(a+'label','太太助手')

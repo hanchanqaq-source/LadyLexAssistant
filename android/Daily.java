@@ -225,8 +225,12 @@ final class Daily {
         final int limit=last.practice();
         for(int n=0;n<limit;n++){
             if(Main.dailyDate()!=day){record("任务已换日，结束演习");return;}
-            Arena game=new Arena(inspection,vision,device,rules);
-            record(game.run());
+            Arena game=new Arena(inspection,vision,device,rules,
+                context.getSharedPreferences("practice-changes",Context.MODE_PRIVATE));
+            String result;
+            try{result=game.run();}
+            finally{for(String note:game.changes)record(note);}
+            record(result);
             if(!game.settled||n+1>=limit)return;
             device.stage("核对演习进度");
             JSONArray after=new JSONArray();

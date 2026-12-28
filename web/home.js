@@ -7,7 +7,7 @@
     const n='第 '+a.fleet+' 编队 · '+a.formation;
     switch(k){
       case 'expedition':return '收取已完成的远征，按原配置续派';
-      case 'exercise':return G.slots[L.clock().slot]+'场 · '+n+(S.port.skipSubs?' · 跳过潜艇':'')+' · 不刷新';
+      case 'exercise':return G.slots[L.clock().slot]+'场 · '+n+(S.port.skipSubs?UI.linked&&S.port.refreshSubs?' · 遇潜艇先换一次':' · 跳过潜艇':'');
       case 'battle':return a.core+'核心 · '+(a.hard?'困难':'普通')+' · '+a.count+' 次';
       case 'build':{
         if(S.port.pursue){const {target}=DayPlan.draw(S.port);return target?'每日一建 · 补图鉴 · '+target.name:'每日一建 · 等待确认缺船'}
@@ -33,6 +33,7 @@
   const brief=(t)=>`<button class="brief" data-counter="${t.id}"><span>${esc(t.goal||t.title)}</span><span class="fill">${bar(L.get(S,t.id),t.max)}</span><b>${L.get(S,t.id)}<i> / ${t.max}</i></b></button>`;
   function schedule(){
     const now=Date.now(),c=L.clock(now),sessions=Harbor.practiceSettlements(S.runs,now);
+    const recent=Harbor.practiceNote(S.runs,now);
     const first=L.questState(S,'d_exercise',now),triple=L.questState(S,'d_exercise2',now),wins=L.get(S,'d_exercise2',now);
     const status=triple.known?wins===3?'三胜任务已完成':'三胜任务已赢 '+wins+' 场，还差 '+(3-wins)+' 场':
       first.known?first.key==='done'?'首胜已完成，三胜任务待核对':'首胜任务还差 1 场':'胜场请识别日常任务';
@@ -42,7 +43,7 @@
       return `<button class="round ${i===c.slot?'now':''}" data-counter="slot${i}">
         ${ic(['Sunrise','Sun','Moon'][i],20)}<strong>${label}</strong><small>${['00–12 时','12–18 时','18–24 时'][i]}</small>
         <span>${count||(i<c.slot?'时段已过':i===c.slot?'本轮 · 5 人':'待刷新')}</span>
-      </button>`}).join('')}</div><p class="muted">${status}。场次按本机结算记录或手动登记显示，胜场以任务页为准。</p><p class="muted tail">${ic('Clock3',15)}<span>下次刷新还有 <b id="next-time">${duration(c.until)}</b></span></p>`);
+      </button>`}).join('')}</div>${recent?'<p class="muted">'+esc(recent)+'。</p>':''}<p class="muted">${status}。场次按本机结算记录或手动登记显示，胜场以任务页为准。</p><p class="muted tail">${ic('Clock3',15)}<span>下次刷新还有 <b id="next-time">${duration(c.until)}</b></span></p>`);
   }
   function seasonal(){
     const rows=L.events();
@@ -121,7 +122,9 @@
     if(k==='battle')fields+=act('coreSettings','按库存选核心','SlidersHorizontal','btn secondary span2');
     if(k==='decisive')fields+=btn('data-manage="repair"','快修上限 · 本轮最多 '+DayPlan.budget(S)+' 次','Bath','btn secondary span2');
     if(k==='exercise'){
-      fields+=check('id="op-skipSubs"',S.port.skipSubs,'对方有一艘潜艇也跳过。看不清舰种时也跳过。','span2');
+      fields+=check('id="op-skipSubs"',S.port.skipSubs,'对方有一艘潜艇也不打','span2');
+      if(UI.linked)fields+=check('id="op-refreshSubs"'+(S.port.skipSubs?'':' disabled'),S.port.refreshSubs,'遇潜艇先免费换一次，换后仍有就跳过','span2')+
+        '<div class="span2 muted">同一时段每个位置最多换一次。首位不换，剩余次数不清也不换。</div>';
       fields+=field('按当前对手看建议',select('op-enemy',Object.entries(Fitting.opponents),'mixed','对手舰种'),'span2')+
         '<div id="op-team-note" class="span2">'+exerciseNote(a.fleet,'mixed')+'</div>'+
         '<div class="span2">'+note('本轮使用保存的同一队号和阵型。换队请先核对游戏中的实际队员。好友对战另计，需自行发起。')+'</div>';
@@ -168,6 +171,7 @@
   function previewBuild(){
     if(V.edit==='build'&&$('op-cost'))$('op-cost').innerHTML=buildCost(val('op-recipe'),+val('op-count'),val('op-stock'),+val('op-reserve'));
   }
+  on('change','#op-skipSubs',el=>{if($('op-refreshSubs'))$('op-refreshSubs').disabled=!el.checked});
   on('change','#op-recipe',previewBuild);
   on('input','#op-count,#op-stock,#op-reserve',previewBuild);
   on('click','[data-edit]',b=>config(b.dataset.edit,b.dataset.from));
@@ -178,7 +182,10 @@
       a[key]=typeof v==='boolean'?$(id).checked:typeof v==='number'?($(id).tagName==='SELECT'?+val(id):fromNum(id)):val(id);
     }
     L.validateConfig(k,a);
-    if(k==='exercise')S.port.skipSubs=$('op-skipSubs').checked;
+    if(k==='exercise'){
+      S.port.skipSubs=$('op-skipSubs').checked;
+      if($('op-refreshSubs'))S.port.refreshSubs=$('op-refreshSubs').checked;
+    }
     if(k==='battle'&&a.core!==S.config.battle.core)S.port.mode='manual';
     if(k==='build'){
       const key=val('op-recipe');if(!L.own(G.recipes,key))throw Error('请重新选择建造公式');

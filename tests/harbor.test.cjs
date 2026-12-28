@@ -18,6 +18,34 @@ test('practice settlement records follow the exercise periods, not the 03:00 que
  assert.deepEqual(H.practiceSettlements(logs,time+3600000),[2,2,1])
  assert.deepEqual(H.practiceSettlements(logs,time+8*3600000),[0,0,0])
 })
+test('only current practice evidence explains an open opponent, without awarding a settlement',()=>{
+ const entry=(s,h=15)=>'2026-12-27 '+h+':05:00 · 日常 · 本轮已结束｜已检查5页，'+s
+ const old=entry('未见可挑战对手，跳过含潜艇 1 队')
+ const sub=entry('演习第4位·6潜·换后仍含潜艇，未见可挑战对手，跳过含潜艇 1 队',16)
+ const done=entry('演习第4位·6潜·换成水面队，已结算演习 1 场',16)
+ assert.equal(H.practiceNote([old],time),'上次检查跳过 1 队含潜艇的对手')
+ assert.equal(H.practiceNote([old,sub],time),'第 4 位原有 6 艘潜艇，换后仍含潜艇')
+ assert.equal(H.practiceNote([entry('演习第5位·1潜·次数未核实')],time),'第 5 位原有 1 艘潜艇，次数未核实')
+ assert.equal(H.practiceNote([done,old],time),'第 4 位原有 6 艘潜艇，换成水面队')
+ assert.equal(H.practiceNote([entry('演习第3位·1潜·换成水面队·余0次，已结算演习 1 场')],time),'第 3 位原有 1 艘潜艇，换成水面队。当时剩余 0 次刷新')
+ assert.equal(H.practiceNote([entry('演习第5位·2潜·换后仍含潜艇·余3次，跳过含潜艇 1 队')],time),'第 5 位原有 2 艘潜艇，换后仍含潜艇。当时剩余 3 次刷新')
+ assert.equal(H.practiceNote([entry('演习第1位·1潜·换成水面队·余6次')],time),'')
+ assert.equal(H.practiceNote([entry('演习位置未核实，未刷新，未见可挑战对手，跳过含潜艇 1 队')],time),'上次检查发现潜艇，位置未核实，未刷新')
+ assert.equal(H.practiceNote([entry('未见可挑战对手，跳过舰种不清 1 队、含潜艇 2 队')],time),'上次检查跳过 2 队含潜艇的对手')
+ assert.equal(H.practiceNote([old,entry('已结算演习 1 场',16)],time),'')
+ assert.equal(H.practiceNote([entry('演习第4位·0潜·次数未核实')],time),'')
+ assert.equal(H.practiceNote([entry('演习第5位·1潜·伪造')],time),'')
+ assert.equal(H.practiceNote([old],time+3600000),'')
+ assert.equal(H.practiceNote([old],time-2*3600000),'')
+ assert.deepEqual(H.practiceSettlements([sub,old,done],time),[0,1,0])
+})
+test('the submarine preference is a boolean and survives old backups',()=>{
+ const p=H.create()
+ delete p.refreshSubs
+ assert.equal(H.read(p).refreshSubs,true)
+ assert.equal(H.read({...p,refreshSubs:false}).refreshSubs,false)
+ assert.throws(()=>H.read({...p,refreshSubs:1}))
+})
 test('recent experience uses only complete dated voyage receipts and never adds repeated scans',()=>{
  const entry=(s,ms=0)=>new Date(time+8*3600000-ms).toISOString().slice(0,19).replace('T',' ')+' · '+s
  const result='已收并续派 2 队（1-4 经验 +60、2-3 经验 +135）'
