@@ -159,6 +159,41 @@ final class SeaBattle {
             if(prior.charAt(i)!='_'&&now.charAt(i)!='_'&&prior.charAt(i)!=now.charAt(i))return true;
         return false;
     }
+    // In the 2-5 centre route only, corroborate partial class rows using the
+    // moving fleet icon. A plain red node, the route line or a timer is not enough.
+    private static boolean marker(Bitmap b,int x,int y){
+        int red=0,gold=0;
+        for(int u=x-77;u<=x+76;u+=2)for(int v=y-37;v<=y-7;v+=2){
+            int color=b.getPixel(u*b.getWidth()/1920,v*b.getHeight()/1080);
+            int r=color>>16&255,g=color>>8&255,blue=color&255;
+            if(r>48&&4*r>7*blue&&20*r>37*g)red++;
+            if(r>65&&g>30&&5*r>9*blue&&2*r>3*g)gold++;
+        }
+        return red>=395&&gold>=104;
+    }
+    static char node25(Bitmap b){
+        boolean h=marker(b,930,661),k=marker(b,1215,570);
+        if(h==k)return '?';
+        return h?'H':'K';
+    }
+    private static boolean contactFits(String seen,String... valid){
+        if(!seen.matches("[A-O_]{6}")||seen.replace("_","").length()<4)return false;
+        for(String pattern:valid){
+            int i=0;
+            while(i<6&&(seen.charAt(i)=='_'||seen.charAt(i)==pattern.charAt(i)))i++;
+            if(i==6)return true;
+        }
+        return false;
+    }
+    static boolean moved25(String code,int battles,int turns,String prior,String now,char node){
+        if(!detourRoute(code)||battles!=2||prior==null||now==null||now.replace("_","").length()<5)return false;
+        // Types are the indices in KINDS. The first two fights precede D.
+        if(turns==1&&node=='H')return contactFits(prior,"EEEBBA","EECDBA","EEDBBA")&&
+            contactFits(now,"EECBBA","ECGBAA","EEGDBA");
+        if(turns==2&&node=='K')return contactFits(prior,"EECBBA","ECGBAA","EEGDBA")&&
+            contactFits(now,"EEEBBA","EEEDBA","EFFBBA");
+        return false;
+    }
     static DailyPage.Candidate detour(DailyPage p,String code,int battles,int turns){
         if(!detourRoute(code)||battles<0||battles>=5||turns<0||turns>=3||depleted(battles,turns+1)||
            !encounter(p,code)||p.has("次数不足|失败|无法迂回|不可迂回|放弃|消耗品|触发|重试"))return null;
@@ -284,15 +319,18 @@ final class SeaBattle {
         int priorY=0,lastMask=0,firstMask=0,finalMask=0;
         boolean earlierPermit=false,priorSub=false;
         String lastOpponent="";
+        char previousNode='?';
         DailyPage.Candidate priorTurn=null;
         // Authorization to advance belongs only to this uninterrupted fight, never a resumed dialog.
         while(device.live()&&SystemClock.elapsedRealtime()<end){
             DailyPage p;
             int mask=0,result;
             boolean badge,green,dry;
+            char node='?';
             Bitmap b=device.frame();
             try{
                 p=new DailyPage(inspector.readFrame(b));
+                if(state.equals("detour")&&detourRoute(plan.code)&&encounter(p,plan.code))node=node25(b);
                 dry=forced(p,b,uncertain==1);
                 result=Arena.outcome(p);
                 if(p.has("战斗结果")&&danger(p)){returnOnly=true;reason=1;}
@@ -341,7 +379,10 @@ final class SeaBattle {
                 boolean submarine=scout&&seesSub(p,plan.code);
                 DailyPage.Candidate turn=scout?detour(p,plan.code,count,attempts):null;
                 String opponent=scout?enemyTypes(p):"";
-                if(scout&&state.equals("detour")&&!changedEnemy(previousEnemy,opponent)){
+                if(scout&&state.equals("detour")&&last.isEmpty())
+                    android.util.Log.i("LadyLexStatus","sea target="+node+" prior="+previousEnemy+" now="+opponent);
+                if(scout&&state.equals("detour")&&!changedEnemy(previousEnemy,opponent)&&
+                   !moved25(plan.code,count,attempts,previousEnemy,opponent,node)){
                     if(++uncertain>7)throw new IllegalStateException("迂回后未确认新敌情，未重复点击");
                     last="";waitFor(760);continue;
                 }
@@ -351,7 +392,7 @@ final class SeaBattle {
                     last="";waitFor(540);continue;
                 }
                 if(last.equals(screen)&&(y<=0||Math.abs(priorY-y)<=6)&&Objects.equals(drop,previousDrop)&&
-                   (!scout||priorSub==submarine&&lastOpponent.equals(opponent)&&(turn==null?priorTurn==null:
+                   (!scout||priorSub==submarine&&previousNode==node&&lastOpponent.equals(opponent)&&(turn==null?priorTurn==null:
                       priorTurn!=null&&Math.abs(turn.x-priorTurn.x)<9&&Math.abs(turn.y-priorTurn.y)<9))){
                     android.util.Log.i("LadyLexStatus","sea verified="+screen+" battles="+count);
                     if(scout){
@@ -403,7 +444,7 @@ final class SeaBattle {
                     end=SystemClock.elapsedRealtime()+((state.equals("fight")||state.equals("night"))?150000:34000);
                     continue;
                 }
-                priorTurn=turn;lastOpponent=opponent;
+                priorTurn=turn;lastOpponent=opponent;previousNode=node;
                 last=screen;priorY=y;previousDrop=drop;priorSub=submarine;earlierPermit=permit;lastMask=mask;waitFor(420);continue;
             }
             if(uncertain==1||!p.safe())android.util.Log.i("LadyLexStatus","sea pending="+state+" controls="+

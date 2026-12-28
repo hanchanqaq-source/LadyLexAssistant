@@ -271,6 +271,34 @@ public final class Check extends Instrumentation {
         if(SeaBattle.changedEnemy("ABC__A","A_C_CA")||SeaBattle.changedEnemy("ABC__A","ABC__A")||
            !SeaBattle.changedEnemy("ABC__A","BBC__A")||SeaBattle.depleted(4,1)||!SeaBattle.depleted(4,2))
             throw new AssertionError("detour requires different positive evidence");
+        // Two early fights on the central route precede the D/H/K turns.
+        // An unreadable fourth ship cannot by itself prove a new contact.
+        if(!SeaBattle.moved25("2-5",2,1,"EEC_BA","EECBBA",'H')||
+            !SeaBattle.moved25("2-5",2,1,"_E_BBA","_ECBBA",'H')||
+            SeaBattle.moved25("2-5",2,1,"_E_BBA","_ECBBA",'?')||
+            !SeaBattle.moved25("2-5",2,2,"EE__BA","EEEDBA",'K')||
+            SeaBattle.moved25("2-5",2,1,"EEC_BA","EECBBA",'?')||
+            SeaBattle.moved25("2-6",2,1,"EEC_BA","EECBBA",'H')||
+            SeaBattle.moved25("2-5",3,1,"EEC_BA","EECBBA",'H')||
+            SeaBattle.moved25("2-5",2,2,"EEC_BA","EECBBA",'H')||
+            SeaBattle.moved25("2-5",2,1,"EECBBA","EECBBA",'H')||
+            SeaBattle.moved25("2-5",2,1,"______","EECBBA",'H')||
+            SeaBattle.moved25("2-5",2,1,"EEC_BA","EEEEEE",'H')||
+            SeaBattle.moved25("2-5",2,1,"EEC_BA","EE__BA",'K'))
+            throw new AssertionError("detour node evidence must agree with the route");
+        Bitmap routeImage=Bitmap.createBitmap(1920,1080,Bitmap.Config.ARGB_8888);
+        try{
+            Canvas chart=new Canvas(routeImage);
+            Paint mark=new Paint();
+            if(SeaBattle.node25(routeImage)!='?')throw new AssertionError("missing location");
+            mark.setColor(Color.rgb(60,7,9));chart.drawRect(856,624,1005,657,mark);
+            if(SeaBattle.node25(routeImage)!='?')throw new AssertionError("inactive red circle");
+            mark.setColor(Color.rgb(88,48,25));chart.drawRect(866,632,910,658,mark);
+            if(SeaBattle.node25(routeImage)!='H')throw new AssertionError("fleet marker at H");
+            mark.setColor(Color.rgb(60,7,9));chart.drawRect(1142,533,1289,565,mark);
+            mark.setColor(Color.rgb(88,48,25));chart.drawRect(1157,541,1202,564,mark);
+            if(SeaBattle.node25(routeImage)!='?')throw new AssertionError("two fleet markers");
+        }finally{routeImage.recycle();}
         hit(evade,"购买",900,431);
         if(SeaBattle.detour(new DailyPage(evade),"2-5",2,0)!=null)throw new AssertionError("detour dialog");
         evade.getJSONArray("lines").remove(evade.getJSONArray("lines").length()-1);
