@@ -71,7 +71,7 @@ def prepare_assets(out,variant):
         ET.SubElement(rule,'data',{a+'mimeType':'image/*'})
     sources=['android/Main.java','android/RunSafety.java','android/Vision.java','android/Jobs.java','android/Pictures.java','android/CollectionsStep.java','android/ShipCards.java','android/Trophies.java']
     if linked:
-        sources.extend(['android/Inspection.java','android/Bath.java','android/FrameCopy.java','android/DailyRules.java','android/DailyPage.java','android/Factory.java','android/FleetRead.java','android/Outfit.java','android/Voyages.java','android/Arena.java','android/Daily.java'])
+        sources.extend(['android/Inspection.java','android/Bath.java','android/FrameCopy.java','android/DailyRules.java','android/DailyPage.java','android/Factory.java','android/FleetRead.java','android/Outfit.java','android/Voyages.java','android/Arena.java','android/Daily.java','android/Chart.java','android/Passage.java','android/SeaBattle.java','android/KitEvidence.java','android/RepairLedger.java','android/Provision.java'])
         tree.set('package','io.ladylex.link')
         tree.find('uses-sdk').set(a+'minSdkVersion','30')
         app.set(a+'label','太太助手')
@@ -104,7 +104,7 @@ def run(*args):
 
 
 def build(variant):
-    destination=OUTPUT if variant=='offline' else ROOT/('packages/太太助手-Android-联动.apk' if variant=='linked' else '.cache/reader-check.apk')
+    destination=OUTPUT if variant=='offline' else ROOT/('packages/太太助手.apk' if variant=='linked' else '.cache/reader-check.apk')
     os.environ['JAVA_HOME']=str(JDK)
     os.environ['PATH']=str(JDK/'bin')+os.pathsep+os.environ['PATH']
     PRIVATE.mkdir(exist_ok=True)
@@ -163,7 +163,7 @@ def build(variant):
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser()
-    parser.add_argument('variant',nargs='?',choices=['offline','linked','qa','both'],default='offline')
+    parser.add_argument('variant',nargs='?',choices=['offline','linked','qa','both'],default='linked')
     args=parser.parse_args()
     for variant in (['offline','linked'] if args.variant=='both' else [args.variant]):
         build(variant)

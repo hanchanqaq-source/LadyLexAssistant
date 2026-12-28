@@ -138,7 +138,7 @@ final class Arena {
         return m.group(1);
     }
     static List<String> layout(DailyPage p)throws Exception{return layout(p,null,null);}
-    private static List<String> layout(DailyPage p,Vision v,Bitmap frame)throws Exception{
+    static List<String> layout(DailyPage p,Vision v,Bitmap frame)throws Exception{
         if(!prepPage(p))return null;
         ArrayList<String> cards=new ArrayList<>();
         for(int i=0;i<6;i++){

@@ -3,6 +3,16 @@ const assert=require('node:assert/strict')
 global.window=global
 for(const m of ['catalog','guide','harbor','model','reader','day','fitting'])require('../web/'+m+'.js')
 const F=Fitting,L=Lex,H=Harbor
+test('wrap-around titles are matched with two consistent stats from a single-stat item, never by a number alone',()=>{
+  const ta=(caption,stat)=>({on:true,caption,stats:[stat]})
+  assert.equal(F.mountName(ta('妖F2H','对空+15'),ta('F2H报丧','对空+15')),'F2H报丧女妖')
+  assert.equal(F.mountName(ta('机F','对空+14'),ta('FD-1','对空+14')),'FD-1鬼怪战斗机')
+  assert.equal(F.mountName(ta('队）B-','轰炸+20'),ta('B-25（','轰炸+20')),'B-25（杜立特队）')
+  assert.equal(F.mountName(ta('系统改','回避+10'),ta('改良','回避+10')),'改良型动力系统')
+  assert.equal(F.mountName(ta('B','轰炸+20'),ta('B','轰炸+20')),null)
+  assert.equal(F.mountName(ta('妖F2H','对空+14'),ta('F2H报丧','对空+15')),null)
+  assert.equal(F.mountName(ta('FD-1','对空+14'),ta('F2H报丧','对空+14')),null)
+})
 test('a moving caption needs two independent observations and matching attributes to name a mount',()=>{
   const a={on:true,name:'06毫米炮',stats:['火力+21','命中+6','射程超长']}
   const b={on:true,name:'德国双联4',stats:['火力+21','命中+6','射程超长']}
@@ -39,6 +49,25 @@ function fleet(){
   s.fleets[0][0].ship='企业';s.fleets[0][1].ship='赤城';s.fleets[1][0].ship='加贺'
   return s
 }
+test('a protected set can be used without claiming graduation and a single spare upgrades one target',()=>{
+  const s=fleet(),v=s.port.ships[0]
+  v.keepKit=true
+  const info=F.status(v)
+  assert.equal(info.equipped,false)
+  assert.equal(info.graduated,false)
+  assert.equal(F.fit(s,[0],'制空').rows[0].protected,true)
+  v.verifiedGear=true
+  assert.equal(F.status(v).equipped,true)
+  assert.equal(F.status(v).trained,false)
+  const q=F.focus(s,[0,1,2],'制空',2)
+  assert.equal(q.first.i,2)
+  assert.equal(q.first.slots[0].name,'F2A水牛')
+  assert.equal(q.rows.find(r=>r.i===1).slots[0].name,'')
+  assert.equal(q.rows.find(r=>r.i===0).slots[0].name,'F-4B')
+  assert.equal(F.focus(s,[0,1,2],'制空',0).first.i,1)
+  assert.equal(s.port.gear['F2A水牛'],1)
+  assert.equal(L.restore(L.backup(s)).port.ships[0].keepKit,true)
+})
 test('confirmed observation survives reload, respects protected records and blocks stale free stock',()=>{
   const s=fleet(),p=s.port,x=p.ships[0]
   const seen=Date.now()

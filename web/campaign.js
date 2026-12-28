@@ -2,9 +2,22 @@
 (function(T,R){
   const {L,G,C,S,V,$,android,win,esc,ic,btn,act,tag,badge,note,empty,title,panel,fmt,duration,bar,link,select,field,num,val,fromNum,nullNum,check,segment,on,action,toast,close,modal,go,navButton,draw,refresh}=UI;
   const frontLabel=p=>p.code?p.code+' '+L.mapBy(p.code).name+(p.percent===null?'':' · '+p.percent+'%'):p.source;
+  const ongoing=()=>UI.connected()&&android.pendingSea?.()||'';
+  action('resumeSea',()=>{
+    const title=ongoing();
+    if(!title)return toast('当前没有未完战斗');
+    modal('核对未完战斗',note(title+'。只处理这次出征，回港后结束。不会再次发起出征。')+
+      check('id="resume-mirror"',false,'黑屏时用系统临时共享。离开游戏即停。','consent'),
+      act('backSheet','返回','','btn secondary')+act('continueSea','继续本次战斗','Ship','btn primary'));
+  });
+  action('continueSea',()=>{
+    if(!ongoing()||V.busy||$('sheet-title')?.textContent!=='核对未完战斗')return;
+    const req={type:'resumeSea',confirmed:true,plan:{},...($('resume-mirror').checked?{mirror:true}:{})};
+    if(android.startLocal(JSON.stringify(req)))close();else toast('未接上，请核对当前战斗');
+  });
   UI.mapStatus=()=>{
-    const p=T.front(S);
-    return `<div class="campaign-head"><span class="fill"><b>${p.code?'推图进度 · '+esc(frontLabel(p)):'我的推图进度'}</b><small>已通关 ${p.done} / ${p.all} · 已压制 ${S.port.suppressed.length} · ${p.source}</small></span><div class="row gap wraprow">${act('mapProgress','海域总览','Map','btn secondary')}${p.code?act('resumeMap','接着推图','ChevronRight','btn primary'):act('profile','识别进度','ScanLine','btn primary')}</div></div>`;
+    const p=T.front(S),first=T.route(S,'gaps').first;
+    return (ongoing()?`<div class="campaign-head"><span class="fill"><b>${esc(ongoing())} · 未完战斗</b><small>先核对此次进度，防止重复出击。</small></span>${act('resumeSea','核对未完战斗','Ship','btn primary')}</div>`:'')+`<div class="campaign-head"><span class="fill"><b>${p.code?(p.source==='当前海域'?'上次停留 · ':'下一海域 · ')+esc(frontLabel(p)):'我的推图进度'}</b><small>已通关 ${p.done} / ${p.all} · 已压制 ${S.port.suppressed.length}${first?' · 最早未通关 '+esc(first):''}</small></span><div class="row gap wraprow">${act('mapProgress','海域总览','Map','btn secondary')}${p.code?act('resumeMap','接着推图','ChevronRight','btn primary'):act('profile','识别进度','ScanLine','btn primary')}</div></div>`;
   };
   function overview(){
     const p=T.front(S);
@@ -34,7 +47,8 @@
     const draft=m&&!blocked?Fitting.lineup({...S,port:{...S.port,shipGoal:'首通'}},first):null;
     const preview=draft?.ships||[];
     const list=C.maps.filter(k=>!S.cleared.includes(k.code)).map(m=>[m.code,m.code+' '+m.name]);
-    const selected=S.config.map.fleet;
+    const teams=m&&!blocked&&UI.linked?T.crews(S,first):[];
+    const candidate=teams.find(c=>c.ready),selected=candidate?.team||S.config.map.fleet;
     const body=segment('route-mode',{main:'从当前继续',gaps:'从头补漏',single:'只推一关'},mode)+
       (mode==='single'?field('选一关',select('route-id',list,V.routePick,'单选海域')):'')+
       (first?`<div class="port-overview"><span><small>下一关 · 余 ${queue.length} 关</small><b>${esc(first+' '+m.name)}${S.port.boss[first]!=null?' · '+S.port.boss[first]+'%':''}</b></span>${tag('第 '+selected+' 队','blue')}</div>
@@ -42,15 +56,17 @@
         note('当前没有后续海域。可切到「从头补漏」核对前面的关卡。'))+
       (blocked?note('尚未解锁。请先通过 '+blocked+'，不会直接出征。','Lock','warm'):'')+
       (manual?note('第十章只提供配置建议，请在游戏中手动确认路线。','Map','warm'):'')+
+      (teams.length?`<h3>现有编队</h3><div class="yard-order">${teams.map(c=>tag(c.team+' 队 · '+(c.ready?'可检查':c.issues[0]),c.ready?'green':'')).join('')}</div>`:'')+
       (draft?`<h3>首通推荐 · ${preview.length} 艘</h3>
         <div class="yard-order">${preview.map(s=>tag(s.name+' Lv.'+s.level,'blue')).join('')||'请先识别舰船并确认锁定主力。'}</div>
         ${draft.warnings.length?note(draft.warnings.join('。'),'Info','warm'):''}`:'')+
       `<div class="formgrid">${field('优先自然修理（分钟以内）',num('route-rest',S.port.natural,2880,0,'自然修理分钟'))}
-        ${field('推图快修上限（0 禁用）',num('route-budget',S.port.sortieCap,12,0,'推图快修上限'))}</div>`+
+        ${field('推图快修上限（0 禁用）',num('route-budget',S.port.sortieCap,500,0,'推图快修上限'))}</div>`+
       note('大破撤退，耐久看不清就停。回港优先换船、自然入浴。只有全部替补都不可用、超出等待时间且确认还有额度时才建议快修。')+
       note('自动排列未通关海域，生成下一关的配队配装草案。此处不会更改游戏编队、花快修或直接出征。','Route');
     const foot=act('close','返回','','btn secondary')+(first?act('seeRoute','看地图','Map','btn secondary'):'')+
-      (draft?act('routeFit','核对配队配装','Ship','btn primary'):act('mapProgress','海域总览','Map','btn primary'));
+      (draft?act('routeFit','核对配队配装','Ship',candidate?'btn secondary':'btn primary'):act('mapProgress','海域总览','Map','btn primary'))+
+      (candidate?act('inspectCourse','出击前检查','ScanLine','btn primary'):'');
     modal('接着推图',body,foot,true);
   }
   action('resumeMap',()=>{
@@ -65,6 +81,31 @@
     S.port.natural=natural;S.port.sortieCap=cap;UI.save();
   }
   action('seeRoute',()=>{keepRoute();visit(V.code)});
+  function inspectCourse(team){
+    const code=T.route(S,V.routeMode,V.routePick).first;
+    if(!code||!UI.connected())return toast('请先连接游戏，在港区识别四队');
+    const choices=T.crews(S,code).filter(c=>c.ready);
+    const c=choices.find(v=>v.team===team)||choices[0];
+    if(!c)return toast('没有符合要求的已识别队伍，请重新核对');
+    const pick=choices.length>1?field('出征队伍',select('course-team',choices.map(v=>[v.team,v.team+' 队']),c.team,'出征队伍')):'';
+    modal('出击前检查',pick+`<h3>${esc(code+' '+L.mapBy(code).name)} · 第 ${c.team} 队</h3>
+      <div class="yard-order">${c.roster.map(v=>tag(v.name+' Lv.'+v.level,'blue')).join('')}</div>
+      <p>档案 ${c.expected} 件装备，本次已核实 ${c.seen} 件名称。只检查会核对舰名、耐久、装备格和油弹，不开战。检查并出击会核实实装，按需用普通资源补给，限本关一次。不换装、不用快修。</p>`+
+      check('id="course-mirror"',false,'黑屏时用系统临时共享。离开游戏即停。','consent'),
+      act('backSheet','返回','','btn secondary')+btn('data-verify-course="'+c.team+'"','只检查','ScanLine','btn secondary')+
+      btn('data-verify-course="'+c.team+'" data-start-course="yes"','检查并出击','Ship','btn primary'));
+  }
+  action('inspectCourse',()=>{keepRoute();inspectCourse()});
+  on('change','#course-team',el=>inspectCourse(+el.value));
+  on('click','[data-verify-course]',el=>{
+    if(!UI.connected()||V.busy||$('sheet-title')?.textContent!=='出击前检查')return;
+    const code=T.route(S,V.routeMode,V.routePick).first;
+    const c=T.crews(S,code).find(t=>t.ready&&t.team===+el.dataset.verifyCourse);
+    if(!c)return toast('请重新核对编队');
+    if(ongoing())return toast('请先核对上次战斗');
+    const req={type:el.dataset.startCourse==='yes'?'advance':'passage',confirmed:true,plan:{code,fleet:c.team,roster:c.roster},...($('course-mirror').checked?{mirror:true}:{})};
+    if(android.startLocal(JSON.stringify(req)))close();else toast('未能开始检查，请确认游戏联动状态');
+  });
   action('routeFit',()=>{keepRoute();S.fleetIndex=S.config.map.fleet-1;UI.planMap(V.code,'首通')});
   action('mapTeam',()=>UI.planMap(V.code));
   function edit(code){
@@ -91,7 +132,7 @@
 
   UI.farmStatus=()=>{
     const best=T.rank(S).best;
-    return `<div class="campaign-head"><span class="fill"><b>${best?'已通关图首选 · '+best.code:'按当前进度选图'}</b>
+    return (ongoing()?`<div class="campaign-head"><span class="fill"><b>${esc(ongoing())} · 未完战斗</b><small>先核对此次进度，防止重复出击。</small></span>${act('resumeSea','核对未完战斗','Ship','btn primary')}</div>`:'')+`<div class="campaign-head"><span class="fill"><b>${best?'已通关图首选 · '+best.code:'按当前进度选图'}</b>
       <small>${best?best.perHour+' 个 / 小时 · '+best.n+' 轮实测':'优先试刷现有海域，或先推至指定目标'}</small></span>
       <div class="row gap wraprow">${act('mapProgress','海域进度','Map','btn secondary')}${act('farmSetup','打捞与轮换','Route','btn primary')}</div></div>`;
   };

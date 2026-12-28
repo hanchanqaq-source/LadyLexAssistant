@@ -4,6 +4,28 @@ global.window=global
 for(const moduleName of ['catalog','guide','harbor','model','reader','day','fitting','sortie'])require('../web/'+moduleName+'.js')
 const H=Harbor,L=Lex,D=DayPlan,T=Sortie,C=CATALOG
 const t=Date.parse('2026-12-27T17:00:00+08:00')
+test('sortie selects equipped locked members, keeps unknown readings separate and rejects stale or blocked teams',()=>{
+  const s={port:H.create(),cleared:[],fleets:Array.from({length:4},()=>Array.from({length:6},()=>({ship:''})))}
+  for(let j=0;j<6;j++){
+    const v={name:'测试舰'+j,type:'航母',level:87,lock:'main',slots:4,busy:false,equipped:['烈风','烈风','F4U-7','F4U-7']}
+    s.fleets[2][j].ship=v.name;s.port.ships.push(v)
+    Fitting.observeMounts(s.port,v,2,j,['烈风',null,'F4U-7','F4U-7'],t)
+  }
+  const read=()=>T.crews(s,'2-5',t)
+  assert.equal(read()[0].team,3)
+  assert.equal(read()[0].ready,true)
+  assert.equal(read()[0].seen,18)
+  assert.equal(read()[0].expected,24)
+  assert.equal(T.crews(s,'2-5',t+3600001)[0].ready,false)
+  const v=s.port.ships[0]
+  v.busy=true;assert.equal(read().some(c=>c.ready),false);v.busy=false
+  v.lock='copy';assert.equal(read().some(c=>c.ready),false);v.lock='main'
+  v.sighting.gear[1]='海毒牙';assert.equal(read().some(c=>c.ready),false)
+  v.sighting.gear[1]=null
+  assert.equal(T.crews(s,'2-6',t).some(c=>c.ready),false)
+  s.cleared.push('2-5')
+  assert.equal(read().some(c=>c.ready),false)
+})
 test('construction sources are normal hulls with a known clock, never a blind complement of the roster',()=>{
   assert.ok(Object.keys(C.buildable).length>=190)
   assert.equal(C.buildable['赤城'],undefined)
@@ -40,11 +62,12 @@ test('missing evidence, unknown names and insufficient reserves never dispatch a
   assert.equal(D.drawRequest(s,t),null)
   p.stocks[2]=null
   assert.equal(D.drawRequest(s,t),null)
-  for(const bad of [{wishes:['赤城']},{album:['no such card']},{wishes:['U-505','U-505']},{pursue:2},{skipSubs:0},{sortieCap:40}]){
+  for(const bad of [{wishes:['赤城']},{album:['no such card']},{wishes:['U-505','U-505']},{pursue:2},{skipSubs:0},{sortieCap:501},{sortieCap:-1},{sortieCap:'500'},{sortieCap:0.5}]){
     assert.throws(()=>H.read({...H.create(),...bad}))
   }
   assert.deepEqual(H.read({}).wishes,[])
   assert.equal(H.read({}).sortieCap,0)
+  assert.equal(H.read({sortieCap:500}).sortieCap,500)
 })
 test('a single map, main progress and filling old gaps choose different starts and honour prerequisites',()=>{
   const s=L.create()
@@ -82,4 +105,9 @@ test('a single badly damaged or unknown ship blocks the whole fleet before conti
   assert.equal(decide({atPort:true}),'quick')
   assert.equal(decide({atPort:true,minutes:null}),'stop')
   assert.equal(decide({atPort:true,minutes:20,substitute:true}),'rotate')
+  p.sortieCap=500
+  assert.equal(decide({atPort:true,stock:1398,spent:500}),'wait')
+  assert.equal(T.repairChoice(p,{...inputs,atPort:true,stock:1398,spent:499}).remaining,1)
+  assert.equal(decide({atPort:true,stock:1398,spent:460,minutes:30}),'natural')
+  assert.equal(decide({atPort:true,stock:1398,spent:460,substitute:true}),'rotate')
 })

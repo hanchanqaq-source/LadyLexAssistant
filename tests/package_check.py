@@ -19,7 +19,7 @@ class Packages(unittest.TestCase):
     def test_control_is_isolated_and_only_local_models_are_bundled(self):
         for linked in (False,True):
             package='io.ladylex.link' if linked else 'io.ladylex.assistant'
-            apk=ROOT/'packages'/('太太助手-Android-联动.apk' if linked else '太太助手-Android-普通.apk')
+            apk=ROOT/'packages'/('太太助手.apk' if linked else '太太助手-Android-普通.apk')
             self.assertTrue(apk.is_file())
             with ZipFile(apk) as z:
                 self.assertIsNone(z.testzip())

@@ -65,6 +65,15 @@ const executablePath=process.env.LEX_BROWSER||['C:/Program Files (x86)/Microsoft
       if(!UI.V.readings?.length)throw Error('readings lost returning to review')
       UI.close()
       if(UI.V.readings?.length)throw Error('readings retained after cancel')
+      for(const action of ['saveScan','discardScan']){
+        window.onLadyScan('潜艇核心10')
+        const btn=document.querySelector('#sheet .sheet-foot [data-action="'+action+'"]')
+        if(!btn||btn.disabled)throw Error('missing '+action)
+        btn.click()
+        if(UI.V.readings.length||document.querySelector('#sheet-title')?.textContent!=='识别港区')throw Error('review not released after '+action)
+        UI.backSheet()
+        if(document.querySelector('dialog[open]'))throw Error('stale review after '+action)
+      }
       if(document.querySelector('dialog[open]'))throw Error('sheet leaked')
       size.push(document.getElementsByTagName('*').length)
       await new Promise(resolve=>requestAnimationFrame(resolve))

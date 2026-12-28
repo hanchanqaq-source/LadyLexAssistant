@@ -22,7 +22,115 @@ public final class Check extends Instrumentation {
         p.getJSONArray("lines").put(new JSONObject().put("text",t).put("score",.98)
             .put("box",new org.json.JSONArray(new int[]{x,y,68,32})));
     }
+    private void checkChart()throws Exception{
+        JSONObject detail=new JSONObject("{width:1920,height:1080,lines:[]}");
+        for(int j=0;j<6;j++){
+            hit(detail,"24/40",96+223*j,730);hit(detail,"30/50",96+223*j,668);
+            hit(detail,"测试"+j,150+223*j,599);
+        }
+        for(int j=0;j<4;j++)hit(detail,(j+1)+"队",178+236*j,146);
+        hit(detail,"快速补给",508,823);hit(detail,"快速修理",758,823);hit(detail,"出征准备",162,29);
+        hit(detail,"综合战力",256,821);hit(detail,"装备预览",1010,823);hit(detail,"开始出征",1580,978);
+        hit(detail,"补给消耗:",1482,182);hit(detail,"全部补给",1558,708);
+        hit(detail,"燃料",1520,268);hit(detail,"弹药",1482,361);hit(detail,"铝材",1516,462);
+        hit(detail,"96！",1568,313);hit(detail,"42000",1666,317);hit(detail,"120|50.6K",1568,412);
+        hit(detail,"014300",1598,504);
+        int[] costs=Provision.cost(new DailyPage(detail),null);
+        if(!Arrays.equals(costs,new int[]{96,120,0}))throw new AssertionError("supply costs");
+        detail.getJSONArray("lines").getJSONObject(1).put("text","20/50");
+        if(Provision.cost(new DailyPage(detail),null)!=null)throw new AssertionError("wrong ammo total");
+        detail.getJSONArray("lines").getJSONObject(1).put("text","30/50");
+        hit(detail,"钻石",760,512);
+        if(Provision.cost(new DailyPage(detail),null)!=null||Provision.shown(new DailyPage(detail)))throw new AssertionError("premium");
+        android.content.SharedPreferences repairs=getTargetContext().getSharedPreferences("test-repairs",0);
+        repairs.edit().clear().commit();
+        RepairLedger book=new RepairLedger(repairs);
+        if(book.available(10,0,0)!=0||book.available(10,5,8)!=2||book.available(10,501,0)!=0)
+            throw new AssertionError("repair limits");
+        if(book.hold(18,3,0,30,30,false,true)||book.hold(18,3,0,71,30,true,true)||
+            book.hold(18,3,0,71,30,false,false))throw new AssertionError("natural or substitute first");
+        if(!book.hold(18,3,0,71,30,false,true))throw new AssertionError("reserve one");
+        book=new RepairLedger(repairs);
+        if(book.available(88,3,0)!=0||book.receipt(18,18)||book.receipt(17,18)||book.receipt(16,16))
+            throw new AssertionError("ambiguous receipt after restart");
+        if(!book.receipt(17,17)||book.available(22,3,0)!=2||book.available(17,1,0)!=0)throw new AssertionError("cumulative count");
+        repairs.edit().putInt("spent",499).commit();
+        if(!book.hold(800,500,0,31,30,false,true)||!book.receipt(799,799)||new RepairLedger(repairs).available(999,500,0)!=0)
+            throw new AssertionError("hard cap and replenishment");
+        KitEvidence kit=new KitEvidence(getTargetContext());
+        JSONObject first=new JSONObject("{on:true,caption:'队）B-',stats:['轰炸+20']}");
+        JSONObject second=new JSONObject("{on:true,caption:'B-25（',stats:['轰炸+20']}");
+        JSONArray reads=new JSONArray().put(new JSONArray().put(first)).put(new JSONArray().put(second));
+        if(!kit.supports("B-25（杜立特队）",reads,0)||kit.supports("烈风",reads,0))throw new AssertionError("matched kit");
+        second.put("stats",new JSONArray("['轰炸+19']"));
+        if(kit.supports("B-25（杜立特队）",reads,0))throw new AssertionError("contradictory kit");
+        first.put("caption","海毒牙").put("stats",new JSONArray());
+        second.put("caption","海毒牙").put("stats",new JSONArray());
+        if(!kit.supports("海毒牙",reads,0))throw new AssertionError("full captions");
+        second.put("on",false);
+        if(kit.supports("海毒牙",reads,0))throw new AssertionError("uncertain occupancy");
+        int[] full={51,79,74,91,126,33},now=full.clone();
+        if(!SeaBattle.healthy(now,full))throw new AssertionError("healthy ships");
+        for(int i=0;i<6;i++){
+            for(int hp:new int[]{-1,0,1,full[i]/2,full[i]+1}){
+                now[i]=hp;
+                if(SeaBattle.healthy(now,full))throw new AssertionError("unsafe next node");
+            }
+            now[i]=full[i];
+        }
+        if(SeaBattle.healthy(new int[5],full)||SeaBattle.healthy(null,full))throw new AssertionError("missing HP");
+        if(!SeaBattle.may("sailing","scout")||!SeaBattle.may("fight","report")||
+            SeaBattle.may("exp","scout")||SeaBattle.may("return","formation")||
+            SeaBattle.may("formation","formation")||SeaBattle.may("sailing","advance")||
+            SeaBattle.may("fight","fight")||SeaBattle.may("scout","scout"))throw new AssertionError("transition guard");
+        JSONObject m=new JSONObject("{width:1920,height:1080,lines:[]}");
+        for(int i=0;i<5;i++)hit(m,new String[]{"出征","演习","远征","战役","决战"}[i],302+248*i,21);
+        hit(m,"第一章",124,446);hit(m,"第二章",86,565);hit(m,"第三章",124,700);
+        hit(m,"2-5/深海前哨核心地区",1392,188);hit(m,"显示",1688,915);
+        hit(m,"血条清空后仍需击沉BOSS才能通关",48,986);
+        Chart c=Chart.parse(new DailyPage(m));
+        if(c==null||!c.code.equals("2-5")||!c.open()||c.cleared||c.chapter(1)==null||c.chapter(3)==null||
+           c.chapter(2)!=null||c.chapter(4)!=null)throw new AssertionError("navigation");
+        JSONObject misleading=new JSONObject(m.toString());
+        hit(misleading,"通关2-4深海扶桑基地",964,520);
+        if(Chart.parse(new DailyPage(misleading))!=null)throw new AssertionError("lock under open chart");
+        JSONObject missing=new JSONObject(m.toString());
+        missing.getJSONArray("lines").getJSONObject(8).put("text","2-5/未核对");
+        if(Chart.parse(new DailyPage(missing))!=null)throw new AssertionError("title mismatch");
+        JSONObject lock=new JSONObject(m.toString());
+        lock.getJSONArray("lines").remove(9);hit(lock,"通关2-4深海扶桑基地",964,520);
+        Chart closed=Chart.parse(new DailyPage(lock));
+        if(closed==null||closed.open())throw new AssertionError("route locked");
+        hit(m,"已通关",1616,270);
+        c=Chart.parse(new DailyPage(m));
+        if(c==null||!c.cleared)throw new AssertionError("cleared flag");
+        hit(m,"确认",1000,686);
+        if(Chart.parse(new DailyPage(m))!=null)throw new AssertionError("unexpected dialog");
+        JSONObject plan=new JSONObject("{code:'2-5',fleet:2,roster:[]}"),team=new JSONObject("{team:2,ships:[]}");
+        java.util.List<String> slots=new java.util.ArrayList<>();
+        for(int j=0;j<6;j++){
+            slots.add("航母");slots.add("84");
+            JSONObject r=new JSONObject("{level:84,type:'航母',gear:['烈风','海毒牙','F4U-7','F4U-7']}").put("name","测试"+j);
+            plan.getJSONArray("roster").put(r);
+            JSONObject actual=new JSONObject(r.toString()).put("position",j).put("hp","52/52");
+            JSONArray g=new JSONArray("[{on:true},{on:true},{on:true},{on:true}]");
+            team.getJSONArray("ships").put(actual.put("outfit",new JSONArray().put(g).put(g)));
+        }
+        Passage route=new Passage(plan);
+        if(!route.matches(slots)||!route.checkTeam(team).isEmpty())throw new AssertionError("verified ready");
+        slots.set(1,"85");
+        if(route.matches(slots))throw new AssertionError("level mismatch");
+        JSONObject last=team.getJSONArray("ships").getJSONObject(5);
+        for(String v:new String[]{"","0/0","23/50","52/5","52/52.","未知"}){
+            last.put("hp",v);
+            if(route.checkTeam(team).isEmpty())throw new AssertionError("unhealthy");
+        }
+        last.put("hp","52/52").getJSONArray("outfit").getJSONArray(0).getJSONObject(1).put("on",false);
+        if(route.checkTeam(team).isEmpty())throw new AssertionError("empty mount");
+        try{new Passage(plan.put("fastBudget",10));throw new AssertionError("injected action");}catch(IllegalArgumentException ok){}
+    }
     private void checkNumbers(Vision v)throws Exception{
+        checkChart();
         verifyOrder(v);
         JSONObject dock=new JSONObject("{width:1920,height:1080,lines:[]}");
         hit(dock,"编队",296,23);hit(dock,"补给",548,23);hit(dock,"装备",792,23);hit(dock,"修理舰船",1706,27);

@@ -22,7 +22,7 @@
   const portraitKey='lady.lex.portraits.1';
   const validPic=url=>typeof url==='string'&&url.length<45000&&/^data:image\/jpeg;base64,[a-z0-9+/]+=*$/i.test(url);
   let portraits={};
-  function proof(raw,gear){
+  function proof(raw,gear,open=false){
     if(!gear||!raw.outfit)return '';
     const rows=gear.map((result,j)=>{
       const frames=raw.outfit.map(frame=>frame?.[j]);
@@ -31,7 +31,7 @@
         .map(t=>esc(t.slice(0,32))).slice(0,9).join(' '));
       return `<div><b>第 ${j+1} 格</b>${clues.map((t,k)=>'<small>第 '+(k+1)+' 次　'+(t||'没有可用读数')+'</small>').join('')}</div>`;
     }).join('');
-    return rows?'<details class="mount-proof"><summary>查看待核对的读数</summary>'+rows+'</details>':'';
+    return rows?'<details class="mount-proof"'+(open?' open':'')+'><summary>查看待核对的读数</summary>'+rows+'</details>':'';
   }
 
   try{portraits=JSON.parse(localStorage.getItem(portraitKey)||'{}')||{}}catch{}
@@ -41,7 +41,7 @@
   function fleetMember(v,i){
     const m=F.resolve(S,S.fleetIndex,i);
     const who=btn('data-member="'+i+'"',v.ship||'空位','','member-name','第 '+(i+1)+' 位 '+(v.ship||'空位'));
-    const kit=m?.equipped?.filter(Boolean)||[],frozen=m?.verifiedGear,rec=m&&F.reserved(S.port,m);
+    const kit=m?.equipped?.filter(Boolean)||[],frozen=m?.verifiedGear||m?.keepKit,rec=m&&F.reserved(S.port,m);
     const type=m?F.typeOf(m):C.shipNames[v.ship]||'';
     const repeated=v.ship&&S.port.sharedMounts.some(q=>q.ship===v.ship);
     const actual=m&&F.lastMounts(m,S.fleetIndex,i);
@@ -49,7 +49,7 @@
     return `<article class="member-row ${i===0?'lead':''}">
       <div class="portrait-box">${photo(m||{name:v.ship,type})}<span>${i?'0'+(i+1):'旗舰'}</span></div>
       <div class="member-info"><div class="row wraprow">${who} ${m?tag('Lv.'+m.level,'blue'):''}
-        ${frozen?tag('已保护','green'):rec?tag('已预留','blue'):''}</div>
+        ${frozen?tag(m.verifiedGear?'配装已确认':'已保护','green'):rec?tag('已预留','blue'):''}</div>
         <small>${m?esc(type)+' · '+(m.level<120?'距 120 级还差 '+(120-m.level)+' 级':'等级达标')+' · 技能 '+(m.skill??'待识别')+(m.skill===undefined||m.skill==null?'':' / '+(m.skillMax??3)):esc(type)||'未匹配'}</small>
         <div class="member-kit">${summary}</div></div>
       ${btn('data-member="'+i+'"',m?'配装':'核对','ChevronRight','link member-more','查看第 '+(i+1)+' 位配装')}
@@ -58,6 +58,7 @@
   UI.onRelease('核对舰队识别',()=>{V.fleetRead=null});
   window.onLadyFleet=pages=>{
     const cards=[];
+    const inspection=pages.length===1&&L.mapBy(pages[0].preflight)?pages[0]:null;
     const seen=new Set();
     for(const batch of pages){
       if(batch.kind!=='team'||seen.has(batch.team))throw Error('队号重复');
@@ -72,13 +73,13 @@
       return `<div class="fleet-match">${photo(raw,raw.photo)}<div class="fill">
         <b>${esc(ship?.name||raw.name)} · Lv.${Number(raw.level)}</b>
         <small>第 ${team+1} 队 · 第 ${index+1} 位 · ${esc(raw.type)}${raw.hp?' · 耐久 '+esc(raw.hp):''}</small>
-        ${gear?'<small class="observed-kit">实装 · '+gear.slice(0,ship?.slots||4).map(x=>esc(x||'待核对')).join(' / ')+'</small>':''}${proof(raw,gear)}</div>
+        ${gear?'<small class="observed-kit">实装 · '+gear.slice(0,ship?.slots||4).map(x=>esc(x||'待核对')).join(' / ')+'</small>':''}${proof(raw,gear,!!inspection)}</div>
         ${tag(correct?'已匹配':ship?'队员不同':'待核对',correct?'green':'gold')}</div>`;
     }).join('');
     const n=cards.filter(c=>c.i>=0).length;
     const detected=cards.reduce((t,{raw})=>t+(raw.outfit?.[0]?.filter((s,i)=>s?.on&&raw.outfit[1]?.[i]?.on).length||0),0);
     const slots=cards.reduce((a,c)=>a+(c.gear?.filter(Boolean).length||0),0);
-    modal('核对舰队识别',`<p>读到 ${seen.size} 队，共 ${cards.length} 个位置，${n} 艘可唯一关联。识别到 ${detected} 件实装，其中 ${slots} 件已确认。保留未核实的原记录，资料一致时补齐槽序。</p>
+    modal('核对舰队识别',(inspection?note(inspection.preflight+' · '+(inspection.review||'出击前检查已中止')+'。未出征。'):'')+`<p>读到 ${seen.size} 队，共 ${cards.length} 个位置，${n} 艘可唯一关联。识别到 ${detected} 件实装，其中 ${slots} 件已确认。保留未核实的原记录，资料一致时补齐槽序。</p>
       ${check('id="storePhotos"',true,'保存匹配的本机头像，不含整屏，不随备份导出','consent')}
       ${check('id="replaceTeam"',false,'也更新完整匹配的六人编队，会覆盖对应队伍草案')}
       <div class="match-grid">${views}</div>`,act('close','取消','','btn secondary')+
@@ -119,6 +120,38 @@
       act('close','取消','','btn secondary')+act('deleteFaces','清理头像','','btn primary'));
   });
   action('deleteFaces',()=>{localStorage.removeItem(portraitKey);portraits={};close();draw();toast('本机头像已清理')});
+  function focusView(index=-1){
+    const party=roster().map((_,j)=>F.resolve(S,S.fleetIndex,j)).filter(m=>m?.lock==='main');
+    const ids=party.map(m=>S.port.ships.indexOf(m));
+    const role=V.focusRole||'均衡';
+    const plan=F.focus(S,ids,role,index);
+    const chosen=plan.first;
+    const options=party.map((m,j)=>[ids[j],m.name+' · Lv.'+m.level]);
+    V.focusPlan=chosen;
+    modal('逐舰毕业',note('先照顾本队要用的装备。只分配闲置件，已保护、正在用和已预留的装备都会保留。每次只为一艘预留。')+
+      (ids.length?`<div class="kit-controls">${field('这次优先',select('focus-ship',[[-1,'按本队顺序'],...options],index,'优先舰船'))}${field('用途',select('focus-role',F.roles,role,'配装用途'))}</div>`:
+        note('还没有匹配到本队的锁定主力。请先识别四队。'))+
+      (chosen?`<div class="menurow">${photo(S.port.ships[chosen.i])}<div class="fill"><b>先给 ${esc(chosen.name)} 配装</b>
+        <small>${esc(F.status(S.port.ships[chosen.i]).next)}</small></div></div>
+        ${chosen.slots.map((m,k)=>`<div class="menurow"><div class="fill"><b>${k+1} · ${esc(m.kind)}</b><small>${esc(m.old||'空位或待核对') }${m.source==='库存'?' → '+esc(m.name):''}</small></div>${tag(m.source,m.source==='库存'?'blue':'')}</div>`).join('')}`:
+        ids.length?note('当前没有能直接分给这队的升级件。可换用途或核对闲置装备。'):'')+
+      (plan.rows.length?'<h3>全队进度</h3>'+plan.rows.map(r=>{
+        const v=S.port.ships[r.i],st=F.status(v);
+        return `<div class="menurow"><div class="fill"><b>${esc(v.name)}</b><small>${esc(st.next)}</small></div>
+          <div class="row gap wraprow">${tag(st.trained?'养成毕业':'养成中',st.trained?'green':'')}${tag(st.equipped?'配装毕业':r.protected?'受保护':'待配装',st.equipped?'green':'')}</div></div>`;
+      }).join(''):'')+plan.warnings.map(w=>note(w)).join(''),
+      act('backSheet','返回','','btn secondary')+(chosen?act('reserveFirst','只为这艘预留','Boxes','btn primary'):''),true);
+  }
+  UI.onRelease('逐舰毕业',()=>{V.focusPlan=null});
+  action('focusKit',()=>{V.focusRole='均衡';focusView()});
+  on('change','#focus-ship',el=>focusView(+el.value));
+  on('change','#focus-role',el=>{V.focusRole=el.value;focusView(+val('focus-ship'))});
+  action('reserveFirst',()=>{
+    if(!V.focusPlan||$('sheet-title')?.textContent!=='逐舰毕业')return;
+    const name=V.focusPlan.name;
+    F.reserveKit(S,V.focusPlan,V.focusRole);
+    save();refresh();focusView();toast('已为 '+name+' 预留。游戏装备未改动');
+  });
   function kitView(){
     const i=V.kitIndex,m=S.port.ships[i];
     if(!m)return toast('请先核对船坞中的舰船身份');
@@ -144,17 +177,17 @@
     const canPlan=row&&!row.protected&&row.slots.some(v=>v.source==='库存')&&m.slots;
     V.kitRow=row;
     modal('配装与养成',`<div class="fleet-match">${photo(m)}<div class="fill"><b>${esc(m.name)}　Lv.${m.level}</b>
-      <small>${esc(F.typeOf(m))} · ${esc(stats.next)}</small><small>当前记录 ${mounted.length} / ${m.slots||'?'} 格 · ${m.verifiedGear?'原装已保护':rec?'计划已预留':'未确认槽序'}</small></div></div>
-      <div class="kit-controls">${field('配装侧重',select('kit-role',F.roles,role,'选择配装方向'))}
+      <small>${esc(F.typeOf(m))} · ${esc(stats.next)}</small><small>当前记录 ${mounted.length} / ${m.slots||'?'} 格 · ${m.verifiedGear?'配装毕业':m.keepKit?'原装已保护':rec?'计划已预留':'未确认槽序'}</small></div></div>
+      <div class="yard-order">${tag(stats.trained?'养成毕业':'养成中',stats.trained?'green':'')}${tag(stats.equipped?'配装毕业':'配装待核对',stats.equipped?'green':'')}</div><div class="kit-controls">${field('配装侧重',select('kit-role',F.roles,role,'选择配装方向'))}
         ${btn('data-hull="'+i+'"','核对实装与技能','Pencil','btn secondary')}</div>
       ${mismatch}${result.warnings.map(w=>note(w)).join('')}
       ${slots||note('当前没有可靠的配装建议，暂时保留原装备。')}
       ${row?.protected?note('当前配装不会被其他舰船或重新配队改动。要比较升级，请选择「看升级方案」。','Shield','')+act('reconsider','看升级方案','ChevronRight','link'):''}
       ${rec?act('cancelKit','取消预留','','link subdued'):''}
-      ${m.verifiedGear?act('unfreezeKit','取消保护','','link subdued'):''}
+      ${m.verifiedGear||m.keepKit?act('unfreezeKit','取消保护','','link subdued'):''}
       <p>只分配闲置装备，按属性和用途排序。保留原装和预留计划不会更改游戏，套装效果及特殊限制需在游戏中核实。</p>`,
       act('close','返回','','btn secondary')+
-      (stats.filled&&!m.verifiedGear?act('protectKit','保留原装','Check','btn secondary'):'')+
+      (stats.filled&&!m.verifiedGear&&!m.keepKit?act('protectKit','保留原装','Check','btn secondary'):'')+
       (canPlan?act('holdKit','预留推荐装备','Boxes','btn primary'):''),true);
   }
   on('click','[data-member]',b=>{
@@ -175,8 +208,8 @@
   }
   action('holdKit',()=>{F.reserveKit(S,V.kitRow,V.kitRole);close();refresh();toast('已为这艘船预留，不会重复分配')});
   action('cancelKit',()=>{clearKit();close();refresh();toast('已释放预留装备')});
-  action('protectKit',()=>{clearKit().verifiedGear=true;close();refresh();toast('已保留这艘船的原装')});
-  action('unfreezeKit',()=>{S.port.ships[V.kitIndex].verifiedGear=false;close();refresh();toast('已取消原装保护，未更换装备')});
+  action('protectKit',()=>{clearKit().keepKit=true;close();refresh();toast('已保留这艘船的原装')});
+  action('unfreezeKit',()=>{Object.assign(S.port.ships[V.kitIndex],{keepKit:false,verifiedGear:false});close();refresh();toast('已取消原装保护，未更换装备')});
   const suggested=L.uniq([...G.training.flatMap(r=>r[1].split(' ')),...C.chests.flatMap(r=>r[1].split('，'))]);
   const slot=(v,i)=>`<div class="shiprow"><div class="slotnumber">${i+1}</div><div class="shipinputs"><input aria-label="第 ${i+1} 位舰船" data-ship="${i}" list="suggested" maxlength="50" placeholder="${i===0?'旗舰':'舰船名称'}" value="${esc(v.ship)}">
       <input aria-label="第 ${i+1} 位装备" data-kit="${i}" placeholder="装备或备注" maxlength="220" value="${esc(v.gear)}"></div>
@@ -184,7 +217,7 @@
   renderers.lineup=()=>`<div class="split rightwide"><div>${panel(title('舰队编成',navButton('fleet','equipment','选装备','Boxes'),'看实装、练度和替换建议。草案与游戏实际编成分开。'),
     `<div class="port-actions">${UI.linked?act('fleetRead','识别四队','ScanLine','btn primary'):''}${act('planFleet','按港区配队配装','Ship','btn primary')}${navButton('fleet','yard','我的舰船','Layers','btn secondary')}${act('gearStock','我的库存','Boxes','btn secondary')}</div>`+
     segment('fleetid',{0:'一队',1:'二队',2:'三队',3:'四队'},S.fleetIndex)+
-    `<div class="row spread wraprow gap tail"><span>${F.purposes[S.fleetIndex]} · <b id="fleet-source">${source()}</b></span>${act('trainingFleet','推荐养成队','Ship','btn secondary')}</div>`+
+    `<div class="row spread wraprow gap tail"><span>${F.purposes[S.fleetIndex]} · <b id="fleet-source">${source()}</b></span>${act('focusKit','逐舰毕业','Flag','btn secondary')}${act('trainingFleet','推荐养成队','Ship','btn secondary')}</div>`+
     `<datalist id="suggested">${suggested.map(n=>'<option value="'+esc(n)+'"></option>').join('')}</datalist>
     <div class="fleet-cards">${roster().map(fleetMember).join('')}</div>
     <details id="formationEditor"><summary>手动编辑舰名、站位和备注</summary>

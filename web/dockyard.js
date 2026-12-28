@@ -26,7 +26,7 @@
         return `<div class="menurow hull-row"><button data-hull="${i}" class="fill hull-detail"><b>${esc(s.name)} <span>Lv.${s.level}</span></b>
           <div class="row gap wraprow">${tag(F.typeOf(s))}${tag(locks[s.lock||'unknown'],lead?'blue':'')}${s.busy?tag(s.activity||'占用','gold'):''}
             ${minutes?tag((copies.has(L.norm(s.name))?'同名舰':'')+'修理约 '+minutes+' 分钟','gold'):''}
-            ${lead&&info.trained?tag(info.graduated?'已毕业':'养成完成','green'):''}</div>
+            ${lead&&info.trained?tag('养成毕业','green'):''}${lead&&info.equipped?tag('配装毕业','green'):''}</div>
           <small>${esc(why)}</small></button>
           ${lead&&!duplicates&&active(s)?btn('data-fitship="'+i+'"','配装','SlidersHorizontal','link'):btn('data-hull="'+i+'"','核对','Pencil','link')}</div>`;
       }).join('')+(entries.length>cap?act('moreHulls','再显示 30 艘','ChevronDown','btn secondary full'):'');
@@ -112,6 +112,7 @@
       verifiedGear:$('hull-ok').checked,equipped,trainCopy:lock==='copy'&&!!F.torpedoes[name]?.cost&&$('hull-temp').checked};
     if(slots)row.slots=slots;
     const previous=S.port.ships[V.hull];
+    if(previous?.name===name&&previous.keepKit&&!row.verifiedGear&&JSON.stringify(previous.equipped)===JSON.stringify(equipped))row.keepKit=true;
     if(row.busy&&previous?.name===name&&previous.activity)row.activity=previous.activity;
     if(row.skill>row.skillMax)throw Error('技能等级高于所选上限，请检查');
     if(C.retros[name]&&row.refit==='none')throw Error('图鉴收录了该舰改造，请先确认改造状态');

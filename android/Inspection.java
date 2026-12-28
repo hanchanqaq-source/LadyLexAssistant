@@ -149,6 +149,10 @@ final class Inspection {
         return false;
     }
     int[] action(String name,JSONObject p)throws Exception{
+        if(name.equals("leaveSupply"))return Provision.shown(new DailyPage(p))?new int[]{
+            Math.round(319*p.getInt("width")/1920f),Math.round(844*p.getInt("height")/1080f)}:null;
+        if(name.equals("returnChart"))return Chart.parse(new DailyPage(p))!=null?new int[]{
+            Math.round(61*p.getInt("width")/1920f),Math.round(56*p.getInt("height")/1080f)}:null;
         if(name.equals("returnPrep"))return Arena.prepPage(new DailyPage(p))?new int[]{
             Math.round(61*p.getInt("width")/1920f),Math.round(56*p.getInt("height")/1080f)}:null;
         if(name.equals("returnArena"))return Daily.opponents(new DailyPage(p))?new int[]{
@@ -218,7 +222,7 @@ final class Inspection {
         return objective&&found.size()==labels.length;
     }
     private String navigation(JSONObject page)throws Exception{
-        for(String step:new String[]{"backFromQuest","backFromBattle","closeResources","closeMenu","backFromYard","returnFormula","returnDock","returnShipCard","returnVoyage","returnArena","returnPrep"})
+        for(String step:new String[]{"backFromQuest","backFromBattle","closeResources","closeMenu","backFromYard","returnFormula","returnDock","returnShipCard","returnVoyage","returnArena","returnPrep","returnChart","leaveSupply"})
             if(action(step,page)!=null)return step;
         return null;
     }

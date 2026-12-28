@@ -87,6 +87,62 @@ const executablePath=process.env.LEX_BROWSER||['C:/Program Files (x86)/Microsoft
   const target=await page.evaluate(()=>launches.pop())
   assert.equal(target.plan.count,1);assert.equal(target.plan.target,'U-505')
   assert.equal(target.plan.reserve,11)
+  await page.evaluate(()=>{
+    const {S}=UI
+    S.port.ships=[];S.port.currentMap='2-5';S.cleared=[]
+    for(let i=0;i<6;i++){
+      const v={name:'测试舰'+i,level:95,type:'航母',lock:'main',busy:false,slots:4,equipped:['烈风','烈风','F4U-7','F4U-7']}
+      S.port.ships.push(v);S.fleets[2][i].ship=v.name
+      Fitting.observeMounts(S.port,v,2,i,['烈风','烈风',null,'F4U-7'])
+    }
+    UI.go('maps','atlas')
+  })
+  for(const [width,height] of [[320,700],[640,320],[960,540],[1920,1080]]){
+    await page.setViewportSize({width,height})
+    await action('resumeMap');await check('推图选队 '+width)
+    await action('inspectCourse');await check('出征前核对 '+width)
+    assert.equal(await page.locator('#course-mirror').isChecked(),false)
+    await click('label:has(#course-mirror)')
+    await click('[data-verify-course]')
+    const preflight=await page.evaluate(()=>launches.pop())
+    assert.equal(preflight.type,'passage');assert.equal(preflight.mirror,true)
+    assert.equal(preflight.plan.fleet,3);assert.equal(preflight.plan.code,'2-5')
+    assert.equal(preflight.plan.roster.length,6)
+    assert.deepEqual(Object.keys(preflight.plan).sort(),['code','fleet','roster'])
+  }
+  await action('resumeMap');await action('inspectCourse')
+  await click('[data-start-course]')
+  const armed=await page.evaluate(()=>launches.pop())
+  assert.equal(armed.type,'advance')
+  assert.equal(armed.mirror,undefined)
+  assert.equal(armed.plan.fleet,3)
+  assert.equal(armed.plan.fastBudget,undefined)
+  await page.evaluate(()=>{LadyAndroid.pendingSea=()=>'2-5 · 第 3 队';UI.refresh()})
+  await action('resumeSea');await action('continueSea')
+  assert.deepEqual(await page.evaluate(()=>launches.pop()),{type:'resumeSea',confirmed:true,plan:{}})
+  await page.evaluate(()=>{
+    const {S}=UI
+    S.fleetIndex=1
+    for(const [n,name] of ['企业','赤城'].entries()){
+      S.port.ships.push({name,type:'航母',lock:'main',busy:false,level:76,slots:1,equipped:[]})
+      S.fleets[1][n].ship=name
+    }
+    S.port.gear={'F2A水牛':1}
+    UI.go('fleet','lineup')
+  })
+  for(const [width,height] of [[320,680],[720,330],[1320,720]]){
+    await page.setViewportSize({width,height})
+    await action('focusKit')
+    await page.locator('#focus-role').selectOption('制空')
+    await page.locator('#focus-ship').selectOption('7')
+    await check('逐舰毕业 '+width)
+    assert.match(await page.locator('#sheet').textContent(),/先给 赤城 配装/)
+    if(width!==1320)await page.evaluate(()=>UI.close())
+  }
+  await action('reserveFirst')
+  assert.deepEqual(await page.evaluate(()=>UI.S.port.kitPlans.map(r=>r.name)),['赤城'])
+  assert.equal(await page.locator('[data-action="reserveFirst"]').count(),0)
+  assert.equal(await page.evaluate(()=>launches.length),0)
   assert.deepEqual(errors,[])
   console.log('24 responsive views, 96 dialogs, session separation, exercise filters and daily collection passed')
  }finally{await browser.close()}

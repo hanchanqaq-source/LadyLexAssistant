@@ -21,6 +21,48 @@ window.Sortie=(function(C,G,L,H){
     const blocked=required&&!cleared.has(required)?required:'';
     return {queue,first,blocked,mode,manual:!!first&&first.startsWith('10-')};
   }
+  // A candidate is eligible for a live check, never a substitute for the in-game preflight.
+  function crews(s,code,now=Date.now()){
+    const F=window.Fitting;
+    const locked=s.port.mapLocks[code],section=Number(code?.split('-')[0]);
+    return [0,1,2,3].map(team=>{
+      const slots=Array.from({length:6},(_,j)=>F.resolve(s,team,j));
+      const names=new Set(),issues=[],roster=[];
+      let seen=0,expected=0,total=0,carriers=0,guns=0,fighters=0;
+      if(!order.includes(code)||s.cleared.includes(code)||locked&&!s.cleared.includes(locked))issues.push('海域未开放或已通关');
+      for(let j=0;j<6;j++){
+        const v=slots[j],label=(j+1)+'号';
+        if(!v||v.lock!=='main'||names.has(v.name)){issues.push(label+'未匹配唯一主力');continue}
+        if(v.busy&&v.activity!=='编队')issues.push(v.name+'忙碌');
+        if(v.level<Math.min(75,section*9+12))issues.push(v.name+'等级偏低');
+        names.add(v.name);total+=v.level;
+        const type=F.typeOf(v),eq=v.equipped||[],types=eq.map(n=>C.gear[n]?.[0]);
+        if(!F.status(v).filled||!v.slots||v.slots>4)issues.push(v.name+'配装待核对');
+        if(['航母','装母','轻母'].includes(type)){
+          carriers++;fighters+=types.filter(t=>t==='常规战斗机').length;
+          if(!types.some(t=>['常规轰炸机','攻击机'].includes(t)))issues.push(v.name+'未确认攻击机或轰炸机');
+        }else if(['战列','战巡','航战'].includes(type)){
+          guns++;
+          if(!types.includes('大型主炮'))issues.push(v.name+'缺少主炮');
+        }else if(!['驱逐','轻巡','重巡'].includes(type))issues.push('需要专门路线');
+        const current=F.lastMounts(v,team,j);
+        if(!current||!v.sighting?.at||now<v.sighting.at||now-v.sighting.at>3600000)issues.push('请重新识别四队');
+        const pool=eq.slice();
+        for(const item of current||[])if(item){
+          const idx=pool.indexOf(item);
+          if(idx<0)issues.push(v.name+'实装与档案不同');
+          else{pool.splice(idx,1);seen++}
+        }
+        expected+=v.slots||0;
+        roster.push({name:v.name,type,level:v.level,gear:eq});
+      }
+      if(carriers+guns<2||carriers&&!fighters)issues.push('火力或制空装备不足');
+      if(code==='2-6'&&roster[0]?.type!=='战巡')issues.push('优先使用战巡旗舰');
+      if(code==='7-4'&&(roster[0]?.type!=='战巡'||roster.filter(v=>v.type==='战列').length<2))issues.push('优先战巡旗舰和两艘战列');
+      if(section>=8)issues.push('先核对本章带路条件');
+      return {team:team+1,ready:!issues.length&&roster.length===6,roster,seen,expected,total,issues:[...new Set(issues)]};
+    }).sort((a,b)=>Number(b.ready)-Number(a.ready)||b.seen-a.seen||b.total-a.total||a.team-b.team);
+  }
   function repairChoice(p,{atPort,ships,minutes,substitute,spent,allowFast,stock}){
     const stop={action:'stop',remaining:0};
     if(!Array.isArray(ships)||!ships.length||ships.length>6||typeof atPort!=='boolean')return stop;
@@ -31,7 +73,8 @@ window.Sortie=(function(C,G,L,H){
     if(!minutes)return {action:'continue',remaining:0};
     if(substitute)return {action:'rotate',remaining:0};
     if(minutes<=p.natural)return {action:'natural',remaining:0};
-    const budget=allowFast===true&&Number.isSafeInteger(stock)&&stock>=0&&Number.isInteger(spent)&&spent>=0
+    const budget=allowFast===true&&Number.isInteger(p.sortieCap)&&p.sortieCap>=0&&p.sortieCap<=500&&
+      Number.isSafeInteger(p.reserve)&&p.reserve>=0&&Number.isSafeInteger(stock)&&stock>=0&&Number.isInteger(spent)&&spent>=0
       ?Math.max(0,Math.min(p.sortieCap-spent,stock-p.reserve)):0;
     return {action:budget>0?'quick':'wait',remaining:budget};
   }
@@ -94,5 +137,5 @@ window.Sortie=(function(C,G,L,H){
     if(s.port.sessionMinutes!==45)plan.sessionMinutes=s.port.sessionMinutes;
     return plan;
   }
-  return {eligible,front,route,repairChoice,rank,today,readiness,windowEnd,rotation};
+  return {eligible,front,route,crews,repairChoice,rank,today,readiness,windowEnd,rotation};
 })(window.CATALOG,window.GUIDE,window.Lex,window.Harbor);

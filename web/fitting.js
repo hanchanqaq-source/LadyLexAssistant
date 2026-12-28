@@ -52,6 +52,7 @@ window.Fitting=(function(C,G,H,L,R){
     if(eq==='强化部件')return true;
     if(aviation.includes(type))return ['常规战斗机','常规轰炸机','攻击机','侦察机','VTOL战斗机','VTOL轰炸机','通用雷达','防空炮'].includes(eq);
     if(type==='潜艇')return eq==='潜艇鱼雷';
+    if(type==='重巡'&&eq==='中型主炮（轻）')return true;
     if(guns[type]){
       if([guns[type],'防空炮','通用雷达'].includes(eq))return true;
       if(['驱逐','轻巡'].includes(type))return ['声纳','反潜装备','通用鱼雷'].includes(eq);
@@ -74,8 +75,9 @@ window.Fitting=(function(C,G,H,L,R){
     const filled=!!ship.slots&&ship.equipped?.length===ship.slots&&ship.equipped.every(name=>compatible(ship,name));
     if(!filled)steps.push('核对可用槽数，补齐并检查装备');
     if(!ship.verifiedGear)steps.push('确认当前配装适合目标用途');
-    const graduated=!steps.length;
-    return {trained,graduated,next:steps[0]||'已毕业，可继续出战',steps,filled,skills};
+    const equipped=!!filled&&ship.verifiedGear===true;
+    const graduated=trained&&equipped;
+    return {trained,equipped,graduated,next:steps[0]||'已毕业，可继续出战',steps,filled,skills};
   }
   // Prioritize the role's primary stat. Use secondary stats only to break a tie.
   function score(name,stat){
@@ -96,7 +98,7 @@ window.Fitting=(function(C,G,H,L,R){
       throw Error('舰队实装读数无效');
     const original=(ship.equipped||[]).slice(),confirmed=gear.filter(Boolean);
     const sameSet=JSON.stringify(confirmed.slice().sort())===JSON.stringify(original.slice().sort());
-    if(!ship.verifiedGear&&!p.kitPlans.some(plan=>plan.name===ship.name)&&sameSet&&confirmed.length===ship.slots&&
+    if(!ship.verifiedGear&&!ship.keepKit&&!p.kitPlans.some(plan=>plan.name===ship.name)&&sameSet&&confirmed.length===ship.slots&&
        gear.slice(0,ship.slots).every(Boolean))ship.equipped=confirmed;
     ship.sighting={team,pos,at,gear:gear.slice(),before:(ship.equipped||[]).slice(),
       name:ship.name,level:ship.level,type:ship.type,lock:ship.lock||'unknown'};
@@ -168,6 +170,14 @@ window.Fitting=(function(C,G,H,L,R){
       if(exact.size&&!exact.has(full))return false;
       if(![one,two].every(dict=>Object.entries(dict).every(([key,value])=>stats[key]===value)))return false;
       if(titles.every(names=>names.some(n=>n===normalized||n===full)))return true;
+      // A one-stat item has no secondary line to compare. Require two distinct scrolling
+      // fragments (including the wrap from the last character to the first), both stat
+      // values, and one unambiguous match in the complete catalogue.
+      if(agreed===1&&coverage===1&&Object.keys(stats).length===1){
+        const loop=full+full;
+        if(titles[0].some(a=>a.length>=2&&loop.includes(a)&&titles[1].some(b=>
+          b.length>=2&&b!==a&&loop.includes(b)&&Math.max(a.length,b.length)>=3&&new Set(a+b).size>=4)))return true;
+      }
       // Long captions move. Accept overlapping ends when they reconstruct the entire
       // title, both frames agree on one stat and a second independent stat is present.
       if(agreed>=1&&coverage>=2&&titles.some((first,i)=>first.some(prefix=>
@@ -180,8 +190,23 @@ window.Fitting=(function(C,G,H,L,R){
     return found.length===1?found[0].name:null;
   }
   function readMounts(frames){
-    if(!Array.isArray(frames)||frames.length!==2||!frames.every(f=>Array.isArray(f)&&f.length===4))return null;
-    return frames[0].map((a,j)=>mountName(a,frames[1][j]));
+    if(!Array.isArray(frames)||frames.length<2||frames.length>5||!frames.every(f=>Array.isArray(f)&&f.length===4))return null;
+    return frames[0].map((_,j)=>{
+      const list=frames.map(row=>row[j]),choices=new Set();
+      if(list.some(v=>v?.on!==true||!Array.isArray(v.stats)))return null;
+      for(let a=0;a<list.length;a++)for(let b=0;b<a;b++){
+        const name=mountName(list[a],list[b]);
+        if(name)choices.add(name);
+      }
+      if(choices.size!==1)return null;
+      const [name]=choices;
+      const witness={on:true,name,stats:[]};
+      for(const v of list){
+        if(!mountName(witness,{...v,name,caption:v.caption||v.name}))return null;
+        if(!mountName(witness,{...v,caption:name}))return null;
+      }
+      return name;
+    });
   }
   function matchFleet(s,team,read){
     if(!Array.isArray(read)||read.length>6||team<1||team>4||!Number.isInteger(team))throw Error('队号或站位无效');
@@ -247,7 +272,7 @@ window.Fitting=(function(C,G,H,L,R){
       if(!ship.slots)warnings.push(ship.name+' · 暂按 '+slotsOf(ship)+' 格试排，请核对实际槽数');
       if(!criteria.length)warnings.push(ship.name+' · 特殊舰种，请按游戏适配表手动配置');
       const current=currentKit(ship),plan=i===revisit?null:reserved(p,ship);
-      const frozen=i!==revisit&&(ship.verifiedGear||!!plan);
+      const frozen=i!==revisit&&(ship.keepKit||ship.verifiedGear||!!plan);
       for(let j=0;j<current.length;j++){
         const old=current[j],rule=criteria[j];
         if(!rule){
@@ -284,6 +309,13 @@ window.Fitting=(function(C,G,H,L,R){
       rows.push({i,name:ship.name,type,level:ship.level,slots,protected:!!frozen,trained:status(ship).trained});
     }
     return {rows,stock,warnings,missing};
+  }
+  function focus(s,indices,role='均衡',preferred=-1,now=Date.now()){
+    const valid=[...new Set(indices)].filter(i=>s.port.ships[i]).slice(0,6);
+    const order=valid.includes(preferred)?[preferred,...valid.filter(i=>i!==preferred)]:valid;
+    const result=fit(s,order,role,now);
+    const first=result.rows.find(r=>!r.protected&&r.slots.some(slot=>slot.source==='库存'))||null;
+    return {...result,first};
   }
   function duplicates(s,now=Date.now()){
     const p=s.port,groups={train:[],ready:[],collect:[],protected:[]};
@@ -494,5 +526,5 @@ window.Fitting=(function(C,G,H,L,R){
     out.warnings.unshift('优先用养成清单，其次选接近目标等级的上锁舰。旗舰在前，水面与潜艇分开，不动其他三队。');
     return out;
   }
-  return {gift,torpedoes,roles,typeOf,slotsOf,roleList,status,count,holders,resolve,matchFleet,observeMounts,lastMounts,mountName,readMounts,reserved,reserveKit,fit,duplicates,lineup,upgrades,exchange,audit,origins,purposes,opponents,huntTeams,exercise,trainingTeam};
+  return {gift,torpedoes,roles,typeOf,slotsOf,roleList,status,count,holders,resolve,matchFleet,observeMounts,lastMounts,mountName,readMounts,reserved,reserveKit,fit,focus,duplicates,lineup,upgrades,exchange,audit,origins,purposes,opponents,huntTeams,exercise,trainingTeam};
 })(window.CATALOG,window.GUIDE,window.Harbor,window.Lex,window.PortReader);

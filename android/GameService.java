@@ -47,14 +47,17 @@ public final class GameService extends AccessibilityService implements Main.Link
         new ScreenTest(caller,this,worker,()->testing=false).run();
     }
     @Override public void start(String type,JSONObject plan,Intent permission)throws Exception{
-        if(busy()||Main.service!=this||!("run".equals(type)||"scan".equals(type)||"tour".equals(type)||"supplies".equals(type)||"shelf".equals(type)||"portCheck".equals(type)||"daily".equals(type)||"waitVoyage".equals(type)||"fleetRead".equals(type)))throw new IllegalStateException();
+        if(busy()||Main.service!=this||!("run".equals(type)||"scan".equals(type)||"tour".equals(type)||"supplies".equals(type)||"shelf".equals(type)||"portCheck".equals(type)||"daily".equals(type)||"waitVoyage".equals(type)||"fleetRead".equals(type)||"passage".equals(type)||"advance".equals(type)||"resumeSea".equals(type)))throw new IllegalStateException();
         if(!Main.verified(getPackageManager(),Main.GAME,Main.GAME_CERT))throw new IllegalStateException();
         final boolean tasks="run".equals(type);
         final DailyRules daily="daily".equals(type)?new DailyRules(plan):null;
         final int waitMinutes="waitVoyage".equals(type)?DailyRules.waitMinutes(plan):0;
-        if(!tasks&&waitMinutes==0&&daily==null&&plan.length()!=0)throw new IllegalArgumentException();
+        if("resumeSea".equals(type)&&plan.length()!=0)throw new IllegalArgumentException();
+        final Passage passage="resumeSea".equals(type)?Passage.pending(getSharedPreferences("sea-in-progress",0)):
+            ("passage".equals(type)||"advance".equals(type))?new Passage(plan):null;
+        if(!tasks&&waitMinutes==0&&daily==null&&passage==null&&plan.length()!=0)throw new IllegalArgumentException();
         final Session s=new Session(type,tasks?Jobs.compile(this,plan):Collections.emptyList(),plan.optInt("fastBudget",0),plan.optJSONObject("rotation"),waitMinutes>0?waitMinutes+4:Jobs.sessionMinutes(plan));
-        s.voyageMinutes=waitMinutes;
+        s.voyageMinutes=waitMinutes;s.passage=passage;s.operation=type;
         if(tasks)s.collection.addAll(CollectionsStep.kinds(plan));
         if(daily!=null)s.daily=new Daily(GameService.this,daily);
         if(permission!=null){
@@ -185,6 +188,8 @@ public final class GameService extends AccessibilityService implements Main.Link
         int attempts;
         ScreenShare.Session share;
         Daily daily;
+        Passage passage;
+        String operation;
         int voyageMinutes;
         final AtomicBoolean manual=new AtomicBoolean(),checkPending=new AtomicBoolean();
         volatile long progress=now();
@@ -200,7 +205,7 @@ public final class GameService extends AccessibilityService implements Main.Link
             sessionMinutes=minutes;
             expires=now()+minutes*60000L;
             fleetRead="fleetRead".equals(type);
-            portCheck="waitVoyage".equals(type)||"portCheck".equals(type)||"daily".equals(type)||fleetRead;
+            portCheck="passage".equals(type)||"advance".equals(type)||"resumeSea".equals(type)||"waitVoyage".equals(type)||"portCheck".equals(type)||"daily".equals(type)||fleetRead;
             read="scan".equals(type);supplies=portCheck||"supplies".equals(type);tour=supplies||"tour".equals(type);
             shelf="shelf".equals(type);
             this.jobs=jobs;this.budget=budget;
@@ -367,6 +372,11 @@ public final class GameService extends AccessibilityService implements Main.Link
                     }
                     else if(tour){
                         Inspection inspector=new Inspection(GameService.this);
+                        if(passage!=null){
+                            String status=passage.run(GameService.this,v,this,inspector,pages,operation);
+                            if(live()){reopen=true;stop(status);}
+                            return;
+                        }
                         if(daily!=null&&daily.finishing()){
                             daily.finishExercise(v,this,inspector,pages);
                             if(live()){reopen=true;stop("已回到母港");}
@@ -430,7 +440,7 @@ public final class GameService extends AccessibilityService implements Main.Link
                     if(share!=null)share.finish();
                     if(current!=this)return;
                     current=null;removePanel();
-                    String result=daily!=null?daily.report(reason):read||tour||shelf?reason+" · "+pages.length()+" 页待核对":reason;
+                    String result=passage!=null?reason:daily!=null?daily.report(reason):read||tour||shelf?reason+" · "+pages.length()+" 页待核对":reason;
                     Main.deliver(script,result);
                     Toast.makeText(GameService.this,result,Toast.LENGTH_SHORT).show();
                     if(reopen){

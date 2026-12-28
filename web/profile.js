@@ -144,6 +144,12 @@
     }
     estimate();
   });
+  function afterScan(){
+    // A standalone Android result has no parent. Do not push its spent controls onto the stack.
+    if(!UI.backTo('识别港区'))close();
+    profile();
+  }
+  action('discardScan',()=>{if(!UI.backTo())afterScan()});
   action('saveScan',()=>{
     if(V.busy)return toast('请等当前操作结束');
     const rows=selected().map(el=>{
@@ -158,7 +164,7 @@
     localStorage.setItem('lady.lex.v1',L.backup(next));
     Object.assign(S,next);V.readings=[];refresh();
     if(rows.every(r=>r.area==='shop')){close();UI.go('ops','shop')}
-    else if(!UI.returnFromScan?.(rows))profile();
+    else if(!UI.returnFromScan?.(rows))afterScan();
     toast('已保存 '+rows.length+' 项，其他记录保留');
   });
   function matchHull(r){
@@ -196,7 +202,7 @@
         const group=rows.map((v,i)=>({...v,i})).filter(x=>x.area===id);
         if(!group.length)return '';
         return '<h3>'+name+'</h3>'+group.map(r=>`<label class="read-line check"><input type="checkbox" data-read="${r.i}" ${r.checked?'checked':''}><i>${ic('Check',14)}</i><span class="fill"><b>${esc(r.label)}</b><small>${esc(details(r))}</small></span><strong>${esc(r.display)}</strong></label>${matchHull(r)}`).join('');
-      }).join(''),act('profile','放弃','','btn secondary')+act('saveScan','保存','','btn primary'),true);
+      }).join(''),act('discardScan','放弃','','btn secondary')+act('saveScan','保存','','btn primary'),true);
     estimate();
   }
   UI.showScan=window.onLadyScan=showScan;

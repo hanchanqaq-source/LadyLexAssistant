@@ -18,8 +18,9 @@ final class DailyPage {
         return false;
     }
     boolean safe(){return safeExcept(null);}
-    boolean safeExcept(Inspection.Line reward){
-        for(Inspection.Line r:rows)if(r!=reward&&BLOCK.matcher(r.text).find())return false;
+    boolean safeExcept(Inspection.Line reward){return safeExcept(reward,null);}
+    boolean safeExcept(Inspection.Line reward,Inspection.Line other){
+        for(Inspection.Line r:rows)if(r!=reward&&r!=other&&BLOCK.matcher(r.text).find())return false;
         return true;
     }
     boolean plain(){return safe()&&!has("确认|确定|是否|取消|警告|继续使用|弹窗");}

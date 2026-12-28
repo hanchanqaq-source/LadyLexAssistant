@@ -1,0 +1,220 @@
+package io.ladylex.assistant;
+
+import android.graphics.Bitmap;
+import android.content.Context;
+import android.content.SharedPreferences;
+import java.util.*;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/** One identified sea and one roster. Never accept gestures, URLs, or coordinates from the WebView. */
+final class Passage {
+    final String code;
+    final int fleet;
+    final JSONArray roster;
+    private Vision vision;
+    private Vision.Device device;
+    private Inspection inspector;
+    Passage(JSONObject request)throws Exception{
+        code=request.getString("code");
+        fleet=request.getInt("fleet");
+        roster=request.getJSONArray("roster");
+        if(request.length()!=3||!Chart.known(code)||!(request.get("fleet") instanceof Integer)||
+            fleet<1||fleet>4||roster.length()!=6)throw new IllegalArgumentException("出击前检查参数不完整");
+        Set<String> unique=new HashSet<>();
+        for(int i=0;i<6;i++){
+            JSONObject r=roster.getJSONObject(i);
+            String name=r.getString("name"),type=r.getString("type");
+            JSONArray gear=r.getJSONArray("gear");
+            if(r.length()!=4||!(r.get("level") instanceof Integer)||r.getInt("level")<1||r.getInt("level")>120||
+               !name.matches("[\\p{L}0-9（）().· /-]{1,35}")||!unique.add(Chart.normalize(name))||
+               !Daily.suitable(Collections.nCopies(6,type),true)||type.equals("空位")||
+               gear.length()<2||gear.length()>4)throw new IllegalArgumentException("请核对六名成员和实装");
+            for(int j=0;j<gear.length();j++)if(!(gear.get(j) instanceof String)||gear.getString(j).isEmpty()||
+                gear.getString(j).length()>80)throw new IllegalArgumentException("装备记录不完整");
+        }
+    }
+    private void tap(DailyPage p,int x,int y,int ms){
+        int u=Math.round(x*p.page.optInt("width")/1920f),v=Math.round(y*p.page.optInt("height")/1080f);
+        if(!device.live()||!device.move(u,v,u,v,0)||!RunSafety.waitFor(device::live,ms))
+            throw new IllegalStateException("推图检查中断");
+    }
+    private Chart chart()throws Exception{
+        Chart first=null;
+        for(int n=0;n<5;n++){
+            DailyPage p=new DailyPage(inspector.sync());
+            Chart c=Chart.parse(p);
+            if(c!=null&&c.same(first))return c;
+            if(c==null&&n==1)android.util.Log.i("LadyLexStatus","chart headers="+(p.count("出征")+p.count("演习")+p.count("远征")+p.count("战役")+p.count("决战"))+" plain="+p.plain());
+            if(!device.live()||c==null&&!p.plain()&&n>=1)break;
+            first=c;
+        }
+        throw new IllegalStateException("海域标题或章节不清，没有进入关卡");
+    }
+    private Chart find()throws Exception{
+        device.stage("核对海域");
+        device.liftPanel(false);
+        inspector.atHome();inspector.step("sail");
+        int remembered=otherTab(new DailyPage(inspector.sync()));
+        if(remembered!=0){
+            DailyPage next=new DailyPage(inspector.sync());
+            if(remembered!=otherTab(next))throw new IllegalStateException("出征菜单变化，未切换");
+            device.stage("切到出征");
+            tap(next,337,49,1780);
+        }
+        Chart current=chart();
+        int world=Chart.world(code);
+        for(int i=0;i<14;i++){
+            device.stage("海域"+current.code);
+            if(code.equals(current.code))return current;
+            if(world==current.section&&current.code.compareTo(code)<0){
+                if(current.locked)break;
+                String expected=world+"-"+(current.code.charAt(current.code.length()-1)-'0'+1);
+                tap(current.page,1862,557,1700);
+                current=chart();
+                if(!current.code.equals(expected))break;
+            }else{
+                int delta=world-current.section;
+                if(delta==0)delta=world==1?1:-1;
+                int dir=Integer.signum(delta);
+                int next=current.section+dir;
+                Inspection.Line line=null;
+                for(int distance=Math.min(2,Math.abs(delta));distance>=1;distance--){
+                    next=current.section+dir*distance;
+                    if((line=current.chapter(next))!=null)break;
+                }
+                if(line==null)break;
+                tap(current.page,(int)line.x+50,(int)line.y+23,1700);
+                current=chart();
+                if(current.section!=next)break;
+            }
+        }
+        throw new IllegalStateException("章节没有按预期变化，未进入关卡");
+    }
+    private int otherTab(DailyPage p)throws Exception{
+        if(!p.at("出征",300,22))return 0;
+        if(Voyages.list(p))return 1;
+        if(Daily.opponents(p))return 2;
+        return inspector.action("backFromBattle",p.page)!=null?3:0;
+    }
+    static String normalize(String s){return Chart.normalize(s).replaceAll("[.·－‐‑–—-]","").toUpperCase(Locale.ROOT);}
+    boolean matches(List<String> slots)throws Exception{
+        if(slots==null||slots.size()!=12)return false;
+        for(int i=0;i<6;i++){
+            JSONObject r=roster.getJSONObject(i);
+            if(!r.getString("type").equals(slots.get(i*2))||!Integer.toString(r.getInt("level")).equals(slots.get(i*2+1)))return false;
+        }
+        return true;
+    }
+    String checkTeam(JSONObject team)throws Exception{
+        JSONArray ships=team.getJSONArray("ships");
+        if(team.getInt("team")!=fleet||ships.length()!=6)return "六名成员未读全";
+        for(int i=0;i<6;i++){
+            JSONObject a=roster.getJSONObject(i),b=ships.getJSONObject(i);
+            String position="第"+(i+1)+"位";
+            if(b.getInt("position")!=i||!normalize(a.getString("name")).equals(normalize(b.getString("name")))||
+               !a.getString("type").equals(b.getString("type"))||a.getInt("level")!=b.getInt("level"))return position+"舰名或等级变化";
+            String hp=b.optString("hp","").replace('／','/');
+            if(!hp.matches("([1-9][0-9]{0,2})/\\1"))return position+"耐久不满或读数不明";
+            JSONArray detail=b.optJSONArray("outfit");
+            if(detail==null||detail.length()<2||detail.length()>5)return position+"未读到装备";
+            int size=a.getJSONArray("gear").length();
+            for(int n=0;n<detail.length();n++){
+                JSONArray read=detail.getJSONArray(n);
+                if(read.length()!=4)return position+"装备槽不清";
+                for(int j=0;j<4;j++)if(!Boolean.valueOf(j<size).equals(read.getJSONObject(j).opt("on")))
+                    return position+"第"+(j+1)+"格装备状态不符";
+            }
+        }
+        return "";
+    }
+    private DailyPage prepare(boolean supply)throws Exception{
+        device.stage("核对出征队");
+        device.liftPanel(true);
+        if(!RunSafety.waitFor(device::live,550))throw new IllegalStateException("检查已打断");
+        int previous=0;
+        boolean wasFull=false,used=false;
+        List<String> first=null;
+        for(int n=0;n<6;n++){
+            Bitmap frame=device.frame();
+            int number;DailyPage p;boolean full=false;
+            List<String> slots=null;
+            try{
+                p=new DailyPage(vision.scan(frame));
+                number=Vision.activeFleet(frame);
+                if(!Arena.prepPage(p)||number<1||number>4)throw new IllegalStateException("出征准备或队号待核对");
+                if(number==fleet){
+                    if(!Vision.practiceHealthy(frame))throw new IllegalStateException("未核实六艘满耐久，停止出征");
+                    full=Vision.practiceStocked(frame);
+                    slots=Arena.layout(p,vision,frame);
+                    if(!matches(slots))throw new IllegalStateException("准备页与港区舰种或等级不符，未出征");
+                }
+            }finally{frame.recycle();}
+            if(n%2==0){previous=number;first=slots;wasFull=full;continue;}
+            if(number!=previous||wasFull!=full||!Objects.equals(slots,first))throw new IllegalStateException("编队变化，未出征");
+            if(number==fleet){
+                if(full)return p;
+                if(!supply||used||p.count("快速补给")!=1||!p.at("快速补给",508,822))throw new IllegalStateException("油弹未满，未出征");
+                device.stage("常规补给");
+                used=true;tap(p,578,846,1700);
+                Provision.replenish(this,vision,device,inspector);
+                continue;
+            }
+            if(n==1)tap(p,213+(fleet-1)*235,171,1500);
+        }
+        throw new IllegalStateException("未切换到所选出征队");
+    }
+    static Passage pending(SharedPreferences memory)throws Exception{
+        if(!memory.contains("state"))throw new IllegalStateException("没有待核对出征");
+        return new Passage(new JSONObject().put("code",memory.getString("code","")).put("fleet",memory.getInt("fleet",0))
+            .put("roster",new JSONArray(memory.getString("roster","[]"))));
+    }
+    String run(Context ctx,Vision v,Vision.Device d,Inspection inspection,JSONArray pages,String kind)throws Exception{
+        vision=v;device=d;inspector=inspection;
+        inspector.bind(v,d);
+        SharedPreferences memory=ctx.getSharedPreferences("sea-in-progress",0);
+        SeaBattle trip=new SeaBattle(memory,this,d,inspection);
+        if(kind.equals("resumeSea")){
+            if(!trip.load())throw new IllegalStateException("没有待核对的战斗");
+            return trip.run();
+        }
+        boolean launch=kind.equals("advance");
+        if(memory.contains("state"))throw new IllegalStateException("先核对上一次战斗，未再次出征");
+        KitEvidence kit=new KitEvidence(ctx);
+        inspector.awaitHome(v,d);
+        inspector.enterLineup(v,d);
+        JSONObject team=new FleetRead(v,d).inspectTeam(fleet,this,kit);
+        inspector.atHome();
+        String reason=checkTeam(team);
+        pages.put(team.put("preflight",code).put("review",reason));
+        if(!reason.isEmpty())return reason+"，未出征";
+        if(launch){
+            try{kit.requireReady(this,team);}
+            catch(IllegalStateException e){team.put("review",e.getMessage());return e.getMessage();}
+        }
+        Chart target=find();
+        if(target.cleared||target.locked){
+            inspector.step("returnChart");inspector.atHome();
+            String result=target.cleared?"已通关，跳过":"尚未解锁";
+            team.put("review",result);
+            return code+result;
+        }
+        device.stage("检查"+code);
+        tap(target.page,1089,481,2100);
+        DailyPage prep;
+        try{prep=prepare(launch);}
+        catch(IllegalStateException e){team.put("review",e.getMessage());throw e;}
+        device.liftPanel(false);
+        if(launch){
+            trip.arm(team);
+            pages.remove(0);
+            device.stage("出征"+code);
+            tap(prep,1698,992,2350);
+            return trip.run();
+        }
+        inspector.sync();inspector.step("returnPrep");
+        chart();inspector.step("returnChart");inspector.atHome();
+        team.put("review","六艘满耐久、油弹充足，已返回母港");
+        return code+"检查通过，未出征";
+    }
+}

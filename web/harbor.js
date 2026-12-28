@@ -51,7 +51,7 @@ window.Harbor=(function(C,G){
       (x.activity===undefined||x.busy&&activities.includes(x.activity))&&
       (x.refit===undefined||['unknown','yes','no','none'].includes(x.refit))&&
       (x.skill===undefined||x.skill===null||int(x.skill,0,3))&&(x.skillMax===undefined||int(x.skillMax,0,3))&&
-      (x.full===undefined||bool(x.full))&&(x.verifiedGear===undefined||bool(x.verifiedGear))&&
+      (x.full===undefined||bool(x.full))&&(x.verifiedGear===undefined||bool(x.verifiedGear))&&(x.keepKit===undefined||bool(x.keepKit))&&
       (x.slots===undefined||int(x.slots,1,5))&&(x.trainCopy===undefined||bool(x.trainCopy))&&
       (x.equipped===undefined||(Array.isArray(x.equipped)&&x.equipped.length<=5&&x.equipped.every(g=>g===''||own(C.gear,g))))));
     for(const {sighting:x} of p.ships)if(x!==undefined){
@@ -91,7 +91,7 @@ window.Harbor=(function(C,G){
     }
     const uniqueNames=(list,source)=>Array.isArray(list)&&list.length<=Object.keys(source).length&&
       new Set(list).size===list.length&&list.every(name=>typeof name==='string'&&own(source,name));
-    ok(uniqueNames(p.wishes,C.buildable||{})&&uniqueNames(p.album,C.shipNames)&&bool(p.pursue)&&bool(p.skipSubs)&&int(p.sortieCap,0,12));
+    ok(uniqueNames(p.wishes,C.buildable||{})&&uniqueNames(p.album,C.shipNames)&&bool(p.pursue)&&bool(p.skipSubs)&&int(p.sortieCap,0,500));
     ok(time(p.buildRequestedAt)&&int(p.buildReserve,1)&&int(p.buildHeld));
     // Old backups recorded a start but not its quantity. Wait for a newer count.
     if(!own(input,'buildHeld')&&p.buildRequestedAt&&!(p.observed['item|建造图纸']>p.buildRequestedAt)){

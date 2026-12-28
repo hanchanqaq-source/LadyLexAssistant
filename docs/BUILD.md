@@ -37,9 +37,9 @@ python -X utf8 scripts/prepare.py android
 python -X utf8 scripts/build_android.py
 ```
 
-生成 `packages/太太助手-Android-普通.apk`。脚本使用 Android 35 平台、Build Tools 35 和 Temurin JDK 17。在本机首次签名时生成 `.private/local-signing.p12` 和配套密码文件。请妥善保存，后续覆盖安装需要同一把签名密钥。不要公开这两个文件。应用本身不申请联网、录屏、无障碍或 Root 权限。
+默认生成 `packages/太太助手.apk`，适用于 Android 11 及以上。脚本使用 Android 35 平台、Build Tools 35 和 Temurin JDK 17。在本机首次签名时生成 `.private/local-signing.p12` 和配套密码文件。请妥善保存，后续覆盖安装需要同一把签名密钥。不要公开这两个文件。应用本身不申请联网或 Root。默认不启动游戏任务。
 
-需要联动版时运行 `python -X utf8 scripts/build_android.py both`。同时生成普通版和适用于 Android 11 起的 `packages/太太助手-Android-联动.apk`。只有联动版声明无障碍和可选的媒体投影前台服务。需要时，由本人为单次会话同意系统共享，离开游戏或本轮结束即停。`qa` 构建独立测试包，用于合成识别测试。
+主应用沿用联动版包名。需要控制游戏时，由本人开启无障碍并选择本轮任务。需要媒体投影时单次确认，离开游戏或本轮结束即停。`python -X utf8 scripts/build_android.py offline` 可构建兼容 Android 9 的无服务旧包，`both` 构建两者供回归检查。`qa` 构建独立测试包，只使用合成数据。
 
 第三方执行组件可选。以下命令只下载并校验上游安卓包，放在 `packages` 目录。权限、配置和启动流程见[安卓独立使用](../README.md#安卓独立使用)。
 
@@ -79,6 +79,7 @@ node tests/layout.cjs
 npm install --no-save --package-lock=false playwright@1.62.1
 node tests/bridge.cjs
 node tests/ui.cjs
+node tests/reliability.cjs
 ```
 
 这些测试覆盖任务计数、日期切换、预算、备份、分享码、执行前确认、输入边界、识别流程和安装包。实际账号的战斗结果、掉落、设备兼容性和第三方导入仍需本人核对。

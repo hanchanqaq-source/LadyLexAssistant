@@ -16,6 +16,8 @@ final class FleetRead {
     private static final Pattern TYPE=Pattern.compile("^(驱逐|轻巡|重巡|战巡|战列|航母|轻母|装母|潜艇|航战|重炮|补给|导驱|导巡|防驱|导战|炮潜|航巡|防巡|雷巡|大巡|导潜|防战)(?:[(（].*)?$");
     private final Vision vision;
     private final Vision.Device device;
+    private Passage expected;
+    private KitEvidence evidence;
     private int w,h;
     FleetRead(Vision v,Vision.Device d){vision=v;device=d;}
     static boolean header(JSONObject page)throws Exception{
@@ -156,7 +158,9 @@ final class FleetRead {
     }
     private void readOutfit(JSONObject ship)throws Exception{
         JSONArray details=new JSONArray();
-        for(int n=0;n<2;n++){
+        JSONArray prior=expected==null?null:expected.roster.getJSONObject(ship.getInt("position")).getJSONArray("gear");
+        for(int n=0;n<(prior==null?2:5);n++){
+            if(n>=2&&evidence.matches(prior,details))break;
             if(!device.live())throw new IllegalStateException("离开舰队页");
             Bitmap b=device.frame();
             try{
@@ -170,6 +174,7 @@ final class FleetRead {
                 details.put(Outfit.observe(p,b,vision));
             }finally{b.recycle();}
         }
+        if(prior!=null)ship.put("consistent",evidence.matches(prior,details));
         ship.put("outfit",details);
     }
     private void readKits(JSONObject team)throws Exception{
@@ -294,6 +299,40 @@ final class FleetRead {
         if(!device.live()||!device.move(u,v,u,v,0))throw new IllegalStateException("停止切换编队");
         SystemClock.sleep(1390);
     }
+    private int viewedFleet(int tab)throws Exception{
+        Bitmap b=device.frame();
+        try{
+            if(w!=b.getWidth()||h!=b.getHeight()||!header(vision.scan(b)))return -1;
+            return active(b,tab);
+        }finally{b.recycle();}
+    }
+    // The equipment and formation tabs remember their selected fleet independently.
+    private void selectOnTab(int tab,int index)throws Exception{
+        int a=viewedFleet(tab);
+        if(a<0||a!=viewedFleet(tab))throw new IllegalStateException("舰队标签不稳定，未切队");
+        if(a!=index){
+            device.stage("切到第"+(index+1)+"队");
+            tap(X[index],158);
+        }
+    }
+    JSONObject inspectTeam(int fleet,Passage plan,KitEvidence catalog)throws Exception{
+        expected=plan;evidence=catalog;
+        if(fleet<1||fleet>4)throw new IllegalArgumentException();
+        device.stage("核对第"+fleet+"队");
+        JSONObject team=pair(-1);
+        if(team.getInt("team")!=fleet){
+            tap(X[fleet-1],158);
+            team=pair(fleet-1);
+        }
+        tap(837,46);
+        selectOnTab(828,fleet-1);
+        readKits(team);
+        tap(332,46);
+        selectOnTab(332,fleet-1);
+        supplement(team,pair(fleet-1));
+        tap(61,57);
+        return team;
+    }
     void run(JSONArray pages)throws Exception{
         device.stage("核对队号");
         JSONObject first=pair(-1);
@@ -308,6 +347,7 @@ final class FleetRead {
         }
         device.stage("装备页核对");
         tap(837,46);
+        selectOnTab(828,initial);
         for(int n=0;n<4;n++){
             if(n>0)tap(X[(n+initial)%4],158);
             readKits(pages.getJSONObject(n));
@@ -315,6 +355,7 @@ final class FleetRead {
         tap(X[initial],158);
         readyKit(first,-1,false);readyKit(first,-1,false);
         tap(332,46);
+        selectOnTab(332,initial);
         supplement(first,pair(initial));
         tap(61,57);
     }
