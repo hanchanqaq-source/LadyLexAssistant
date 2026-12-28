@@ -13,6 +13,7 @@ final class Daily {
     private final DailyRules.Book book;
     private final List<String> log=new ArrayList<>();
     private final Set<String> claimed=new HashSet<>();
+    private final Set<String> verifiedTasks=new LinkedHashSet<>();
     private boolean firstSortie,firstExercise;
     private Vision vision;
     private Vision.Device device;
@@ -132,10 +133,19 @@ final class Daily {
         if(key.matches("常规\\[演习\\]\n任务目标:?获得1次舰队演习胜利"))return "d_exercise";
         return null;
     }
+    // Never forward raw OCR to the checklist. Only an exact pair on its own tab
+    // and a confirmed reward can complete a fixed-count task.
+    static String taskReceipt(String tab,String raw){
+        String key=java.text.Normalizer.normalize(raw,java.text.Normalizer.Form.NFKC);
+        String[] card=key.split("\n任务目标:?",-1);
+        if(card.length!=2)return null;
+        return DailyRules.Goals.receipt(tab,card[0],card[1]);
+    }
     void deliverReceipts(){
         if(Main.dailyDate()!=day)return;
         if(firstSortie)Main.receipt("d_first");
         if(firstExercise)Main.receipt("d_exercise");
+        for(String key:verifiedTasks)Main.receipt(key);
     }
     private void claim()throws Exception{
         int previous=claimed.size();
@@ -168,10 +178,12 @@ final class Daily {
                         throw new IllegalStateException("已点任务领奖，未确认回执，停止重复操作");
                     tap(again.page,959,621,1610);
                     if(r.same(questPage().prize()))throw new IllegalStateException("奖励按钮未变化，停止重复操作");
-                    if(tab.equals("day")){
-                        String key=firstClaim(r.key);
-                        if("d_first".equals(key))firstSortie=true;
-                        if("d_exercise".equals(key))firstExercise=true;
+                    String key=tab.equals("day")?firstClaim(r.key):null;
+                    if("d_first".equals(key))firstSortie=true;
+                    else if("d_exercise".equals(key))firstExercise=true;
+                    else{
+                        String id=taskReceipt(tab,r.key);
+                        if(id!=null)verifiedTasks.add(id);
                     }
                     continue;
                 }

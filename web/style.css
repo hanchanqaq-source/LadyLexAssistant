@@ -98,7 +98,11 @@ nav .ico{height:19px;width:19px;stroke-width:2}
 .date span,.hero-progress>span{display:inline-block;height:12px;width:1px;background:#ffffff59}
 .herodata h1{font-size:clamp(32px,2.75vw,39px);margin:9px 0 9px;letter-spacing:.3px;line-height:1.32;text-shadow:0 2px 5px #06214311}
 .hero-progress{gap:15px;color:#e2efff;font-size:1rem}
+.hero-progress strong{font-weight:500;white-space:nowrap}
 .hero-progress button{gap:6px}
+@media(max-width:380px),(max-width:700px) and (max-height:440px){
+  .hero-progress .ico{display:none}
+}
 .hero-progress button:hover{color:#fff}
 .hero-progress b{font-size:1.2143rem;font-variant-numeric:tabular-nums;line-height:1.2;margin-left:3px;color:white}
 .hero-progress .ico{opacity:.75}

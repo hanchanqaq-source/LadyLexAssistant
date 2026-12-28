@@ -1209,6 +1209,16 @@ public final class Check extends Instrumentation {
             Daily.firstClaim("击退敌军舰队10次\n任务目标:舰队出征，获得10次战斗胜利")!=null||
             Daily.firstClaim("常规[演习]\n任务目标:获得3次舰队演习胜利")!=null)
             throw new AssertionError("only verified first-win receipts");
+        if(!"quest:d_repair:5".equals(Daily.taskReceipt("day","舰队休整\n任务目标：进行5次修理"))||
+           !"quest:d_wins:10".equals(Daily.taskReceipt("day","击退敌军舰队10次\n任务目标:舰队出征，获得10次战斗胜利"))||
+           !"quest:d_exercise2:3".equals(Daily.taskReceipt("day","胜利的滋味\n任务目标:获得3次舰队演习胜利"))||
+           !"quest:w_expedition:50".equals(Daily.taskReceipt("week","大规模远征作战\n任务目标:进行50次远征"))||
+           Daily.taskReceipt("day","舰队休整\n任务目标:进行4次修理")!=null||
+           Daily.taskReceipt("day","舰队休整\n任务目标:进行5次修理\n确认")!=null||
+           Daily.taskReceipt("day","胜利的滋味\n任务目标:获得1次舰队演习胜利")!=null||
+           Daily.taskReceipt("week","舰队休整\n任务目标:进行5次修理")!=null||
+           Daily.taskReceipt("events","让港区更热闹\n任务目标:进行12次建造")!=null)
+            throw new AssertionError("fixed task receipts require matching tab, name and objective");
         hit(firstTrip,"任务完成度:",1478,164);hit(firstTrip,"0%",1648,158);
         DailyRules.Goals cold=new DailyRules.Goals();
         if(!cold.skipReason("repair").contains("未读到")||cold.checkAfterClaim(true,true))throw new AssertionError("unknown prerequisite");

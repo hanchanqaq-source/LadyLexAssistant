@@ -47,19 +47,40 @@ final class DailyRules {
     }
     static final class Goals {
         private static final String[][] KEYS={
-            {"first","击退敌军舰队","舰队出征,获得一次胜利","1"},
-            {"repair","舰队休整","进行5次修理","5"},
-            {"supply","舰队补给","进行10次补给","10"},
-            {"daily","[建造]新船只","进行1次船只建造","1"},
-            {"week","补充舰队船只","进行7次船只建造","7"},
+            {"first","击退敌军舰队","舰队出征,获得一次胜利","1","d_first"},
+            {"repair","舰队休整","进行5次修理","5","d_repair"},
+            {"supply","舰队补给","进行10次补给","10","d_supply"},
+            {"daily","[建造]新船只","进行1次船只建造","1","d_build"},
+            {"week","补充舰队船只","进行7次船只建造","7","w_build"},
             {"event","让港区更热闹","进行12次建造","12"},
-            {"arena","常规[演习]","获得1次舰队演习胜利","1"},
-            {"arena3","胜利的滋味","获得3次舰队演习胜利","3"},
-            {"trip","常规[远征]","完成3次远征","3"},
-            {"great","[远征]大成功!","获得3次远征大成功","3"},
-            {"trips","大规模远征作战","进行50次远征","50"},
-            {"more","食材全带走","进行25次远征","25"}
+            {"arena","常规[演习]","获得1次舰队演习胜利","1","d_exercise"},
+            {"arena3","胜利的滋味","获得3次舰队演习胜利","3","d_exercise2"},
+            {"trip","常规[远征]","完成3次远征","3","d_expedition"},
+            {"great","[远征]大成功!","获得3次远征大成功","3","d_great"},
+            {"trips","大规模远征作战","进行50次远征","50","w_expedition"},
+            {"more","食材全带走","进行25次远征","25"},
+            {"d_boss","击破敌军主力","舰队出征,击破任意关卡最终节点敌军舰队","1"},
+            {"d_wins","击退敌军舰队10次","舰队出征,获得10次战斗胜利","10"},
+            {"d_develop","[开发]新装备","进行3次装备开发","3"},
+            {"d_enhance","[强化]船只","进行5次船只强化","5"},
+            {"d_cook","食堂开饭","在生活区的食堂制作1次料理","1"},
+            {"w_wins","大获全胜","舰队出征,获得20场战斗胜利(任意关卡)","20"},
+            {"w_sinks","打击敌军","舰队出征,在战斗中击沉60艘敌军任意船只(任意关卡)","60"},
+            {"w_develop","补充舰队装备","进行7次装备开发","7"},
+            {"w_enhance","[强化]舰队","进行30次船只强化","30"},
+            {"w_cook","港区食神","在生活区的食堂制作5次料理","5"},
+            {"w_exercise","大规模[演习]","进行20次舰队演习","20"}
         };
+        static String receipt(String tab,String name,String target){
+            if(!"day".equals(tab)&&!"week".equals(tab))return null;
+            for(String[] spec:KEYS){
+                if(!spec[1].equals(name)||!spec[2].equals(target))continue;
+                String id=spec.length==5?spec[4]:spec[0];
+                if(id.startsWith(tab.equals("day")?"d_":"w_"))
+                    return "quest:"+id+":"+spec[3];
+            }
+            return null;
+        }
         private final Map<String,Integer> missing=new HashMap<>();
         int due(String key){return Math.max(0,missing.getOrDefault(key,0));}
         boolean unseen(String key){return !missing.containsKey(key);}

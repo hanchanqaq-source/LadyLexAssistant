@@ -8,6 +8,16 @@
     const now=Date.now();
     const period=key==='sign'?'date':'day';
     if(!native||!Number.isSafeInteger(at)||at<=0||at>now||L.clock(at)[period]!==L.clock(now)[period])return;
+    const confirmed=linked&&!V.readonly&&typeof key==='string'&&/^quest:([dw]_[a-z0-9]{2,12}):([1-9][0-9]?)$/.exec(key);
+    if(confirmed){
+      const id=confirmed[1],task=[...G.daily,...G.weekly].find(q=>q.id===id);
+      if(!task||task.random||task.max!==Number(confirmed[2])||L.progressKey(id,at)!==L.progressKey(id,now))return;
+      const seen=S.port.observed['task|'+id];
+      if(seen>at||seen&&L.done(S,id,at)&&L.progressKey(id,seen)===L.progressKey(id,at))return;
+      L.set(S,id,task.max,at);PortReader.touch(S.port,'daily',at,'task|'+id);
+      const label='已核实领奖 · '+task.title+'（'+task.max+' 次）';
+      rememberRun(label);addLog(label);draw();return;
+    }
     if(linked&&!V.readonly&&['d_first','d_exercise'].includes(key)){
       L.set(S,key,1,at);PortReader.touch(S.port,'daily',at,'task|'+key);save();
       addLog(key==='d_first'?'已核实出征首胜奖励':'已核实演习首胜奖励');

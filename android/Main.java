@@ -137,7 +137,8 @@ public final class Main extends Activity {
     private static String lastResult="";
     private static final JSONArray receipts=new JSONArray();
     static void receipt(String name){
-        if(("sign".equals(name)||"mail".equals(name)||"d_first".equals(name)||"d_exercise".equals(name))&&receipts.length()<4)
+        if(name!=null&&receipts.length()<26&&("sign".equals(name)||"mail".equals(name)||
+                "d_first".equals(name)||"d_exercise".equals(name)||name.matches("quest:[dw]_[a-z0-9]{2,12}:[1-9][0-9]?")))
             receipts.put(new JSONArray().put(name).put(System.currentTimeMillis()));
         if(active!=null)active.receive();
     }

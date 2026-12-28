@@ -59,7 +59,7 @@
       <div class="herodata">
         <div class="date">${ic('CalendarDays',16)} ${c.month} 月 ${c.dom} 日 <span></span> 星期${c.weekday}</div>
         <h1>${hello}，提督</h1>
-        <div class="hero-progress"><button data-progress="daily">日常 <b>${d.done}</b> / ${d.all} ${ic('ChevronRight',15)}</button><span></span><button data-progress="weekly">周常 <b>${w.done}</b> / ${w.all} ${ic('ChevronRight',15)}</button></div>
+        <div class="hero-progress"><strong>已完成</strong><button data-progress="daily" aria-label="日常已完成 ${d.done} 项，共 ${d.all} 项">日常 <b>${d.done}</b> / ${d.all} ${ic('ChevronRight',15)}</button><span></span><button data-progress="weekly" aria-label="周常已完成 ${w.done} 项，共 ${w.all} 项">周常 <b>${w.done}</b> / ${w.all} ${ic('ChevronRight',15)}</button></div>
         <div class="hero-actions">${launch}${UI.connected()?act('dailyRound','一键日常','ListChecks','btn glass'):act('smartDay','按进度安排','ListChecks','btn glass')}</div>
       </div>
       <div class="signature">CV–2 &nbsp; / &nbsp; LEXINGTON</div>
