@@ -101,7 +101,7 @@ def sortie_supply(bgr):
 
 
 class Guard:
-    def __init__(self,check=device.require_game, send=device.shell, report=lambda s:None,session_minutes=45):
+    def __init__(self,check=device.require_game, send=device.shell, report=lambda s:None,session_minutes=45,progress=lambda:None):
         if type(session_minutes) is not int or session_minutes not in SESSION_MINUTES:
             raise Abort('本轮执行时限无效')
         self.session_minutes = session_minutes
@@ -117,6 +117,15 @@ class Guard:
         self.sortie_supply = -1
         self.started = time.monotonic()
         self.deadline = self.started+session_minutes*60
+        self._progress = progress
+        self._health_at = self.started
+
+    def observed(self):
+        """Notify the host of actual foreground work, never a polling timer alone."""
+        now = time.monotonic()
+        if now-self._health_at >= 20:
+            self._health_at = now
+            self._progress()
 
     def abort(self,reason):
         self.active = False
@@ -143,6 +152,7 @@ class Guard:
                 continue
             self.check()
             self.ensure()
+            self.observed()
             return img
 
     def send(self,mode,*points):
@@ -367,7 +377,7 @@ def guarded_io(tasker,guard):
 
 def tour(emit,*,supplies=False):
     from .inspection import inspect, TourPaused
-    guard=Guard()
+    guard=Guard(progress=lambda:emit('heartbeat',''))
     tasker=connect(guard)
     read,send=guarded_io(tasker,guard)
     pages=[]
@@ -389,7 +399,7 @@ def tour(emit,*,supplies=False):
 
 def shelf(emit):
     from . import trophies
-    guard=Guard()
+    guard=Guard(progress=lambda:emit('heartbeat',''))
     read,send=guarded_io(connect(guard),guard)
     pages=[]
     try:
@@ -435,6 +445,7 @@ def check_rotation(rotation,guard,report,clock=time.time,pause=time.sleep):
     while start>now:
         guard.ensure()
         guard.check()
+        guard.observed()
         pause(min(1,(start-now)/1000))
         now=int(clock()*1000)
     if now>=end:
@@ -453,7 +464,8 @@ def split_finish(job):
 
 
 def execute(jobs,report,exit_game=False,fast_budget=0,rotation=None,collect_items=(),session_minutes=45):
-    guard=Guard(report=lambda node:report('node',node),session_minutes=session_minutes)
+    guard=Guard(report=lambda node:report('node',node),session_minutes=session_minutes,
+                progress=lambda:report('heartbeat',''))
     if type(fast_budget) is not int or not 0<=fast_budget<=12:
         raise Abort('快修上限无效')
     guard.fast_budget=fast_budget

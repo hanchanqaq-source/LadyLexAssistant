@@ -173,6 +173,7 @@
     if(d.lock!=='main')opts.push([-1,'新增一艘同名舰']);
     return select('read-ship-'+r.i,opts,picked,'匹配 '+d.name);
   }
+  UI.onRelease('核对识别结果',()=>{if(V.readings?.length)V.readings=[]});
   function showScan(raw){
     let rows,abbreviated;
     try{({rows,abbreviated}=R.audit(S,raw))}

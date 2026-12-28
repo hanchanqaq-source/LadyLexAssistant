@@ -4,7 +4,7 @@ window.UI=(function(L,G,C){
   const key='lady.lex.v1';
   const win=window.chrome?.webview||null;
   const android=window.LadyAndroid||null;
-  let readError=false, stored='';
+  let readError=false;
   const densities={fit:'自适应',dense:'多看内容',roomy:'大字舒适'};
   const densityKey='lady.view.density';
   function setDensity(name,remember=false){
@@ -14,7 +14,7 @@ window.UI=(function(L,G,C){
   }
   try{setDensity(localStorage.getItem(densityKey))}catch{setDensity('fit')}
   const S=L.create();
-  try{stored=localStorage.getItem(key);if(stored)Object.assign(S,L.restore(stored))}catch{readError=true}
+  try{const stored=localStorage.getItem(key);if(stored)Object.assign(S,L.restore(stored))}catch{readError=true}
   const tabs={
     home:['日常','CalendarDays',{today:'今日安排',quests:'任务清单',expeditions:'远征推荐'}],
     maps:['推图','Map',{atlas:'海域图鉴',ships:'捞船查询',enemy:'按敌舰找图'}],
@@ -77,12 +77,13 @@ window.UI=(function(L,G,C){
   }
   const toggle=(arr,k)=>{const i=arr.indexOf(k);if(i<0)arr.push(k);else arr.splice(i,1)};
   // Keep live form controls, including unsaved selections and the internal scroll position.
-  const trail=[];
+  const trail=[],releases=new Map();
+  const onRelease=(label,clear)=>releases.set(label,clear);
   function close(){
     trail.length=0;
     const dialog=$('sheet');if(dialog.contains($('toast')))document.body.append($('toast'));
     if(dialog.open)dialog.close();
-    dialog.innerHTML='';document.body.classList.remove('modal-open');
+    dialog.innerHTML='';document.body.classList.remove('modal-open');releaseDrafts(dialog);
   }
   function backTo(label){
     const index=label?trail.findIndex(x=>x.label===label):trail.length-1;
@@ -92,11 +93,16 @@ window.UI=(function(L,G,C){
     trail.splice(index);
     dialog.className=frame.cls;
     dialog.replaceChildren(...frame.nodes);
+    releaseDrafts(dialog);
     dialog.querySelector('.sheet-body').scrollTop=frame.scroll;
     // A return to an execution/permission prompt always requires fresh consent.
     for(const box of dialog.querySelectorAll('.consent input, #agree, #mailAgree, #readAgree'))box.checked=false;
     if(frame.focus?.isConnected&&frame.focus.tagName==='BUTTON')frame.focus.focus({preventScroll:true});
     return true;
+  }
+  function releaseDrafts(dialog){
+    const active=dialog.querySelector('#sheet-title')?.textContent;
+    for(const [label,clear] of releases)if(active!==label&&!trail.some(f=>f.label===label))clear();
   }
   function backSheet(){if(!backTo())close()}
   function modal(label,body,foot='',wide=false){
@@ -113,6 +119,7 @@ window.UI=(function(L,G,C){
     }
     dialog.className=wide?'wide':'';
     dialog.innerHTML=`<div class="sheet-head">${act('backSheet','返回','ChevronLeft','link sheet-back','返回上一步')}<h2 id="sheet-title">${esc(label)}</h2>${act('close','','X','iconbtn','关闭全部窗口')}</div><div class="sheet-body">${body}</div>${foot?'<div class="sheet-foot">'+foot+'</div>':''}`;
+    releaseDrafts(dialog);
     if(!dialog.open)dialog.showModal();
     document.body.classList.add('modal-open');
     dialog.querySelector('.sheet-body').scrollTop=0;
@@ -188,5 +195,5 @@ window.UI=(function(L,G,C){
     if(readError)toast('原有进度未通过校验，已保护旧数据。可在设置中恢复备份。');
   }
   return {L,G,C,S,V,$,win,android,esc,ic,btn,act,tag,badge,note,empty,title,panel,fmt,duration,bar,link,opts,select,field,num,val,fromNum,
-    search,check,segment,tile,renderers,on,action,toast,save,toggle,densities,setDensity,close,modal,backTo,backSheet,go,navButton,header,subnav,dock,draw,refresh,listen};
+    search,check,segment,tile,renderers,on,action,toast,save,toggle,densities,setDensity,close,modal,onRelease,backTo,backSheet,go,navButton,header,subnav,dock,draw,refresh,listen};
 })(window.Lex,window.GUIDE,window.CATALOG);

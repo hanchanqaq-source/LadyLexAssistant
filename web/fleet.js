@@ -55,6 +55,7 @@
       ${btn('data-member="'+i+'"',m?'配装':'核对','ChevronRight','link member-more','查看第 '+(i+1)+' 位配装')}
     </article>`;
   }
+  UI.onRelease('核对舰队识别',()=>{V.fleetRead=null});
   window.onLadyFleet=pages=>{
     const cards=[];
     const seen=new Set();
@@ -84,7 +85,7 @@
          (n?act('saveFaces','保存识别','Check','btn primary'):''),true);
   };
   action('saveFaces',()=>{
-    if(!V.fleetRead)return;
+    if(!V.fleetRead||$('sheet-title')?.textContent!=='核对舰队识别'||!$('sheet')?.open)return;
     const data=V.fleetRead;let saved=0,teams=0;
     for(const {team,index,i,gear} of data){
       const ship=S.port.ships[i];

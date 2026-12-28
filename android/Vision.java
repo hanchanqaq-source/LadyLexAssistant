@@ -19,6 +19,7 @@ public final class Vision implements AutoCloseable {
         Bitmap frame() throws Exception;
         boolean move(int x,int y,int x2,int y2,int ms);
         void stage(String name);
+        default void liftPanel(boolean aboveLabels){}
         default boolean ownLabel(String text,JSONArray box,int w,int h){return false;}
     }
     public interface BoolFn extends Callback { byte invoke(Pointer p); }
@@ -42,12 +43,12 @@ public final class Vision implements AutoCloseable {
         byte MaaResourceRegisterCustomAction(Pointer r,String name,Reset cb,Pointer data);
         byte MaaContextClearHitCount(Pointer c,String name);
         long MaaResourcePostBundle(Pointer p,String path);
-        int MaaResourceWait(Pointer p,long id);
+        int MaaResourceStatus(Pointer p,long id);
         void MaaResourceDestroy(Pointer p);
         Pointer MaaCustomControllerCreate(Pointer funcs,Pointer data);
         byte MaaControllerSetOption(Pointer p,int k,Pointer v,long n);
         long MaaControllerPostConnection(Pointer p);
-        int MaaControllerWait(Pointer p,long id);
+        int MaaControllerStatus(Pointer p,long id);
         void MaaControllerDestroy(Pointer p);
         Pointer MaaTaskerCreate();
         void MaaTaskerDestroy(Pointer p);
@@ -57,7 +58,7 @@ public final class Vision implements AutoCloseable {
         long MaaTaskerAddContextSink(Pointer t,Event cb,Pointer data);
         long MaaTaskerPostTask(Pointer t,String entry,String json);
         long MaaTaskerPostRecognition(Pointer t,String type,String param,Pointer img);
-        int MaaTaskerWait(Pointer t,long id);
+
         int MaaTaskerStatus(Pointer t,long id);
         long MaaTaskerPostStop(Pointer t);
         byte MaaTaskerGetTaskDetail(Pointer t,long id,Pointer entry,Pointer ids,Pointer size,Pointer status);
@@ -76,7 +77,8 @@ public final class Vision implements AutoCloseable {
     private final Api api;
     private final Device input;
     private Memory callbacks;
-    private Pointer resource,controller,task;
+    private Pointer resource,controller,task,heldFrame;
+    private boolean usable(){return input==null||input.live();}
     private Callback[] keep;
     private Event event;
     private Reset reset;
@@ -173,6 +175,35 @@ public final class Vision implements AutoCloseable {
         }
         return (double)count/region.length;
     }
+    private static boolean wide(Bitmap b){
+        return b!=null&&b.getHeight()>=640&&Math.abs((double)b.getWidth()/b.getHeight()-16.0/9)<=.018;
+    }
+    static boolean practiceHealthy(Bitmap b){
+        if(!wide(b))return false;
+        for(int i=0;i<6;i++){
+            int x=223*i;
+            if(colorRatio(b,101+x,638,186,12,Gauge.HP)<.93||
+               colorRatio(b,272+x,638,15,12,Gauge.HP)<.85)return false;
+        }
+        return true;
+    }
+    static boolean practiceStocked(Bitmap b){
+        if(!wide(b))return false;
+        for(int i=0;i<6;i++)for(int y:new int[]{700,739})for(int x:new int[]{211,228,246,263,281})
+            if(colorRatio(b,x+223*i,y,10,12,Gauge.SUPPLY)<.48)return false;
+        return true;
+    }
+    static int activeFleet(Bitmap b){
+        int result=0;
+        if(!wide(b))return 0;
+        for(int i=0;i<4;i++){
+            double ratio=colorRatio(b,116+236*i,145,173,49,Gauge.SUPPLY);
+            if(ratio<.12)continue;
+            if(ratio<.67||result!=0)return 0;
+            result=i+1;
+        }
+        return result;
+    }
     static int sortieSupply(Bitmap b){
         if(b.getHeight()<640||Math.abs((double)b.getWidth()/b.getHeight()-16.0/9)>.018)return -1;
         boolean found=false;
@@ -255,7 +286,8 @@ public final class Vision implements AutoCloseable {
             api.MaaResourceSetOption(resource,1,val,4);
             reset=(ctx,id,name,action,param,reco,box,data)->{api.MaaContextClearHitCount(ctx,"识别战斗优劣");return 1;};
             check(api.MaaResourceRegisterCustomAction(resource,"clear_node_hit",reset,null)!=0,"资源初始化异常");
-            check(api.MaaResourceWait(resource,api.MaaResourcePostBundle(resource,resources(context).getAbsolutePath()))==3000,"本机模型未载入");
+            long loadId=api.MaaResourcePostBundle(resource,resources(context).getAbsolutePath());
+            check(RunSafety.await(()->api.MaaResourceStatus(resource,loadId),this::usable,40000,"加载本机模型")==3000,"本机模型未载入");
             if(input!=null){
                 check(api.MaaResourceOverridePipeline(resource,"{\"识别战斗优劣\":{\"recognition\":\"DirectHit\"}}")!=0,"战斗提示初始化失败");
             }
@@ -273,7 +305,8 @@ public final class Vision implements AutoCloseable {
             check(controller!=null,"本机识别控制器未就绪");
             val.setInt(0,720);
             api.MaaControllerSetOption(controller,2,val,4);
-            check(api.MaaControllerWait(controller,api.MaaControllerPostConnection(controller))==3000,"本机识别连接失败");
+            long linkId=api.MaaControllerPostConnection(controller);
+            check(RunSafety.await(()->api.MaaControllerStatus(controller,linkId),this::usable,10000,"连接本机识别")==3000,"本机识别连接失败");
             task=api.MaaTaskerCreate();
             check(task!=null&&api.MaaTaskerBindResource(task,resource)!=0&&api.MaaTaskerBindController(task,controller)!=0&&
                 api.MaaTaskerInited(task)!=0,"识别任务未就绪");
@@ -419,7 +452,14 @@ public final class Vision implements AutoCloseable {
             JSONArray out=new JSONArray();
             JSONObject answer=new JSONObject().put("width",w).put("height",h).put("lines",out);
             long id=api.MaaTaskerPostRecognition(task,"OCR","{\"roi\":[0,0,"+w+","+h+"],\"threshold\":0.53,\"only_rec\":"+direct+"}",image);
-            api.MaaTaskerWait(task,id);
+            try{RunSafety.await(()->api.MaaTaskerStatus(task,id),this::usable,15000,"识别单帧");}
+            catch(RunSafety.Ended e){
+                // Keep the input alive until native destruction has joined the task.
+                heldFrame=image;
+                enabled=false;
+                api.MaaTaskerPostStop(task);
+                throw e;
+            }
             Memory ids=new Memory(8*16),size=new Memory(8),reco=new Memory(8);
             size.setLong(0,16);
             if(api.MaaTaskerGetTaskDetail(task,id,null,ids,size,null)==0||size.getLong(0)<1)return answer;
@@ -441,7 +481,7 @@ public final class Vision implements AutoCloseable {
             return answer;
         }finally{
             api.MaaStringBufferDestroy(info);
-            api.MaaImageBufferDestroy(image);
+            if(heldFrame!=image)api.MaaImageBufferDestroy(image);
         }
     }
     public boolean port()throws Exception{
@@ -455,7 +495,8 @@ public final class Vision implements AutoCloseable {
         while((status=api.MaaTaskerStatus(task,id))==1000||status==2000){
             if(!input.live()||!failure.isEmpty()){
                 enabled=false;
-                api.MaaTaskerWait(task,api.MaaTaskerPostStop(task));
+                long halt=api.MaaTaskerPostStop(task);
+                RunSafety.await(()->api.MaaTaskerStatus(task,halt),()->true,3500,"停止任务");
                 break;
             }
             SystemClock.sleep(100);
@@ -474,6 +515,7 @@ public final class Vision implements AutoCloseable {
     @Override public void close(){
         enabled=false;
         if(task!=null){api.MaaTaskerDestroy(task);task=null;}
+        if(heldFrame!=null){api.MaaImageBufferDestroy(heldFrame);heldFrame=null;}
         if(controller!=null){api.MaaControllerDestroy(controller);controller=null;}
         if(resource!=null){api.MaaResourceDestroy(resource);resource=null;}
         keep=null;reset=null;event=null;

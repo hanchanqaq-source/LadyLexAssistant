@@ -23,9 +23,11 @@ public final class ScreenShare extends Service {
     private static final String CHANNEL="game-frame";
     private static final Handler UI=new Handler(Looper.getMainLooper());
     private static volatile Session active;
-    private Session owner;
+    private static final java.util.concurrent.ExecutorService cleanup=
+        java.util.concurrent.Executors.newSingleThreadExecutor();
+    private volatile Session owner;
     static final class Session {
-        private Intent grant;
+        private volatile Intent grant;
         private final Runnable cancel;
         private final CompletableFuture<ScreenShare> ready=new CompletableFuture<>();
         private MediaProjection projection;
@@ -44,6 +46,7 @@ public final class ScreenShare extends Service {
             if(size.y<640||Math.abs((double)size.x/size.y-16.0/9)>.018||(long)size.x*size.y>6000000)
                 throw new IllegalStateException("请使用全屏横向游戏画面");
             Intent once=grant;grant=null;
+            if(closed||once==null)throw new IllegalStateException("本轮授权已结束");
             projection=service.getSystemService(MediaProjectionManager.class).getMediaProjection(Activity.RESULT_OK,once);
             if(projection==null)throw new IllegalStateException("系统没有提供共享画面");
             projection.registerCallback(new MediaProjection.Callback(){
@@ -83,18 +86,31 @@ public final class ScreenShare extends Service {
         }
         void finish(){
             if(Looper.myLooper()!=Looper.getMainLooper()){UI.post(this::finish);return;}
-            synchronized(this){
-                if(closed)return;
-                closed=true;grant=null;
-                if(active==this)active=null;
-                ready.completeExceptionally(new IllegalStateException("本轮共享结束"));
-                try{if(display!=null)display.release();}catch(RuntimeException ignored){}
-                try{if(frames!=null)frames.close();}catch(RuntimeException ignored){}
-                try{if(projection!=null)projection.stop();}catch(RuntimeException ignored){}
-                display=null;frames=null;projection=null;
-            }
-            ScreenShare s=ready.isCompletedExceptionally()?null:ready.getNow(null);
-            if(s!=null&&s.owner==this){s.owner=null;s.stopForeground(STOP_FOREGROUND_REMOVE);s.stopSelf();}
+            if(closed)return;
+            closed=true;grant=null;
+            ready.completeExceptionally(new IllegalStateException("本轮共享结束"));
+            ScreenShare service=ready.isCompletedExceptionally()?null:ready.getNow(null);
+            // take() owns the ImageReader while copying. Never make the main
+            // looper wait for a bitmap or for the display server's binder.
+            cleanup.execute(()->{
+                try{
+                    synchronized(this){
+                        try{if(display!=null)display.release();}catch(RuntimeException ignored){}
+                        try{if(frames!=null)frames.close();}catch(RuntimeException ignored){}
+                        try{if(projection!=null)projection.stop();}catch(RuntimeException ignored){}
+                        display=null;frames=null;projection=null;
+                    }
+                }finally{
+                    UI.post(()->{
+                        if(active==this)active=null;
+                        if(service!=null&&service.owner==this){
+                            service.owner=null;
+                            try{service.stopForeground(STOP_FOREGROUND_REMOVE);}
+                            finally{service.stopSelf();}
+                        }
+                    });
+                }
+            });
         }
     }
     static Session begin(Context context,Intent grant,Runnable cancel){
@@ -106,10 +122,19 @@ public final class ScreenShare extends Service {
     }
     @Override public IBinder onBind(Intent intent){return null;}
     @Override public int onStartCommand(Intent intent,int flags,int id){
+        try{return beginNotification(id);}
+        catch(RuntimeException e){
+            Session s=active;
+            if(s!=null){s.cancel.run();s.finish();}
+            stopSelf(id);
+            return START_NOT_STICKY;
+        }
+    }
+    private int beginNotification(int id){
         NotificationManager manager=getSystemService(NotificationManager.class);
         manager.createNotificationChannel(new NotificationChannel(CHANNEL,"本轮游戏读屏",NotificationManager.IMPORTANCE_LOW));
         Notification n=new Notification.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.ic_menu_view)
-            .setContentTitle("太太正在使用临时屏幕共享").setContentText("仅在战舰少女R前台读图。切走或点停止即可结束。")
+            .setContentTitle("太太助手正在使用临时屏幕共享").setContentText("仅在战舰少女R前台读图。切走或点停止即可结束。")
             .setOngoing(true).setLocalOnly(true).build();
         startForeground(411,n,ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
         owner=active;

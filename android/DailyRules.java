@@ -10,9 +10,10 @@ import org.json.JSONObject;
 final class DailyRules {
     final int count,reserve,fleet;
     final boolean supply,repair,expedition,claim,exercise,skipSubs;
-    final String target,formation;
+    final String target,formation,resume;
     DailyRules(JSONObject plan){
-        if(plan==null||plan.length()!=11)throw new IllegalArgumentException("本轮选项无效");
+        if(plan==null||plan.length()!=(plan.has("resume")?12:11))throw new IllegalArgumentException("本轮选项无效");
+        resume=plan.optString("resume","");
         count=integer(plan,"count",0,1);reserve=integer(plan,"reserve",1,9999999);
         supply=flag(plan,"supply");repair=flag(plan,"repair");
         expedition=flag(plan,"expedition");claim=flag(plan,"claim");
@@ -22,6 +23,8 @@ final class DailyRules {
         target=plan.optString("target");formation=plan.optString("formation");
         if(!formation.matches("单纵阵|复纵阵|轮型阵|梯形阵|单横阵")||target.length()>32||count==0&&!target.isEmpty())
             throw new IllegalArgumentException("日常编队或目标无效");
+        if(plan.has("resume")&&(!(plan.opt("resume") instanceof String)||resume.trim().isEmpty()||resume.length()>25||
+                count>0||!exercise||supply||repair||expedition||claim))throw new IllegalArgumentException("只可继续当前演习");
         if(count==0&&!exercise&&!supply&&!repair&&!expedition&&!claim)throw new IllegalArgumentException("未勾选日常");
     }
     static int waitMinutes(JSONObject plan){

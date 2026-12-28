@@ -1,0 +1,354 @@
+package io.ladylex.assistant;
+
+import android.graphics.Bitmap;
+import android.os.SystemClock;
+import java.util.*;
+import java.util.regex.*;
+
+/** Only opens verified practice rows. The adjacent yellow refresh button is never a target. */
+final class Arena {
+    private final Inspection inspector;
+    private final Vision.Device device;
+    private final Vision vision;
+    private final DailyRules rules;
+    Arena(Inspection inspection,Vision v,Vision.Device d,DailyRules rules){
+        this.inspector=inspection;this.device=d;this.vision=v;this.rules=rules;
+    }
+    private DailyPage fresh()throws Exception{return new DailyPage(inspector.sync());}
+    private void tap(DailyPage p,int x,int y,int delay){
+        int u=Math.round(x*p.page.optInt("width")/1920f),v=Math.round(y*p.page.optInt("height")/1080f);
+        if(!device.live()||!device.move(u,v,u,v,0)||!RunSafety.waitFor(device::live,delay))
+            throw new IllegalStateException("演习已中断");
+    }
+    private static final Pattern TYPE=Pattern.compile("^([\\u4e00-\\u9fff]{2})(?:[(（][^()（）]{1,7}[）)])?$");
+    static List<String> opponent(DailyPage p){
+        if(!Daily.details(p)||!p.at("对手舰队详情",142,242)||!p.at("驻防舰队",556,768)||
+                !p.at("刷新",1316,768)||p.has("战役奖励|出击|花费|消耗|舰队详情确认"))return null;
+        List<String> types=new ArrayList<>();
+        for(int i=0;i<6;i++){
+            String type=null;
+            for(Inspection.Line r:p.rows){
+                if(Math.abs(r.x-550-i*205)>36||r.y<593||r.y>642)continue;
+                Matcher m=TYPE.matcher(r.text);
+                if(!m.matches()||r.score<.83||type!=null)return null;
+                type=m.group(1);
+            }
+            if(type==null)return null;
+            types.add(type);
+        }
+        return types;
+    }
+    static android.graphics.Point closeButton(DailyPage p,Bitmap b){
+        if(!Daily.details(p)||!p.at("对手舰队详情",142,242)||!p.at("刷新",1316,768))return null;
+        return Bath.cross(b,1758,273);
+    }
+    private void dismiss()throws Exception{
+        android.graphics.Point last=null;
+        DailyPage p=null;
+        for(int i=0;i<2;i++){
+            Bitmap b=device.frame();
+            try{
+                p=new DailyPage(vision.scan(b));
+                android.graphics.Point cross=closeButton(p,b);
+                if(cross==null||last!=null&&!last.equals(cross))
+                    throw new IllegalStateException("演习关闭标志不清，未挑战");
+                last=cross;
+            }finally{b.recycle();}
+        }
+        tap(p,last.x,last.y,1540);
+    }
+    static List<Integer> challengers(DailyPage p){
+        if(!Daily.opponents(p))return Collections.emptyList();
+        ArrayList<Integer> rows=new ArrayList<>();
+        for(Inspection.Line r:p.rows)if(r.text.equals("挑战")&&r.x>1450&&r.x<1770&&r.y>130&&r.y<923&&r.score>=.91){
+            for(Inspection.Line other:p.rows)if(other!=r&&other.x>1395&&Math.abs(other.y-r.y)<48&&
+                    other.text.matches(".*(挑战|刷新|消耗|购买|重置).*"))return Collections.emptyList();
+            rows.add((int)Math.round(r.y));
+        }
+        Collections.sort(rows);
+        if(rows.size()>6)return Collections.emptyList();
+        for(int i=1;i<rows.size();i++)if(rows.get(i)-rows.get(i-1)<82)return Collections.emptyList();
+        return rows;
+    }
+    private void leave()throws Exception{
+        DailyPage p=fresh();
+        if(!Daily.opponents(p)||!Daily.opponents(fresh()))throw new IllegalStateException("演习列表已变化");
+        tap(p,61,56,1800);
+        inspector.atHome();
+    }
+    private void enter()throws Exception{
+        device.stage("核对演习");
+        inspector.atHome();inspector.step("sail");
+        DailyPage p=fresh();
+        if(inspector.action("battle",p.page)==null||p.only("演习",486,2,651,79)==null||
+           inspector.action("battle",fresh().page)==null)throw new IllegalStateException("未确认演习导航");
+        tap(p,590,51,1960);
+    }
+    String run()throws Exception{
+        enter();
+        int skipped=0;
+        for(int index=0;index<6;index++){
+            DailyPage page=fresh();
+            if(!Daily.opponents(page))throw new IllegalStateException("未确认演习列表，没有挑战");
+            List<Integer> rows=challengers(page);
+            if(index>=rows.size())break;
+            int y=rows.get(index);
+            DailyPage check=fresh();
+            List<Integer> stable=challengers(check);
+            if(rows.size()!=stable.size()||Math.abs(y-stable.get(index))>6)
+                throw new IllegalStateException("对手列表变动，已暂停");
+            Inspection.Line button=check.only("挑战",1450,y-6,1770,y+6);
+            if(button==null)throw new IllegalStateException("对手状态待核对");
+            device.stage("核对对手 "+(index+1));
+            tap(check,(int)button.x+47,(int)button.y+23,1550);
+            DailyPage first=fresh(),second=fresh();
+            if(!Daily.details(first)||!Daily.details(second))throw new IllegalStateException("未确认对手页，没有出战");
+            List<String> types=opponent(first);
+            if(!Daily.suitable(types,rules.skipSubs)||!types.equals(opponent(second))){
+                skipped++;device.stage("跳过对手 "+(index+1));dismiss();continue;
+            }
+            device.stage("确认演习编队");
+            // Keep our visible stop control off the first card's class and level.
+            device.liftPanel(true);
+            tap(second,1640,789,2250);
+            return prepare(skipped);
+        }
+        leave();
+        return "未见可挑战对手，跳过 "+skipped+" 队";
+    }
+    static boolean prepPage(DailyPage p){
+        Inspection.Line repair=p.only("快速修理",698,775,867,867);
+        if(repair==null||!p.safeExcept(repair)||p.has("撤退|使用道具|取消|确认|确定|是否|大破|中破|小破|需要|请先|战斗结果|改造确认"))return false;
+        if(!p.at("出征准备",167,29)||!p.at("综合战力",255,821)||!p.at("综合战力",1477,176)||
+           !p.at("快速补给",508,822)||!p.at("装备预览",1011,822)||!p.at("自动补给",132,980)||
+           p.only("开始出征",1480,915,1850,1048)==null||p.count("开始出征")!=1)return false;
+        for(int n=0;n<4;n++)if(!p.at((n+1)+"队",179+n*235,146))return false;
+        return true;
+    }
+    private static String cardValue(String s,boolean level){
+        if(s==null)return null;
+        s=java.text.Normalizer.normalize(s,java.text.Normalizer.Form.NFKC);
+        if(level){
+            Matcher m=Pattern.compile("(?i)^LV[.·。]?([1-9][0-9]{0,2})[★☆*…·.✪✰]*$").matcher(s);
+            if(m.matches()&&Integer.parseInt(m.group(1))<=120)return m.group(1);
+            return null;
+        }
+        Matcher m=TYPE.matcher(s);
+        if(!m.matches()||!Daily.suitable(Collections.nCopies(6,m.group(1)),false))return null;
+        return m.group(1);
+    }
+    static List<String> layout(DailyPage p)throws Exception{return layout(p,null,null);}
+    private static List<String> layout(DailyPage p,Vision v,Bitmap frame)throws Exception{
+        if(!prepPage(p))return null;
+        ArrayList<String> cards=new ArrayList<>();
+        for(int i=0;i<6;i++){
+            int dx=223*i;
+            for(int n=0;n<2;n++){
+                boolean level=n==1;
+                Inspection.Line candidate=null;
+                for(Inspection.Line r:p.rows){
+                    if(Math.abs(r.x-94-dx)>32||r.y<=(level?589:552)||r.y>=(level?631:590))continue;
+                    if(candidate!=null)return null;
+                    candidate=r;
+                }
+                String value=candidate==null?null:cardValue(candidate.text,level);
+                if(value==null||candidate.score<(level?.85:.82)){
+                    if(v==null)return null;
+                    String isolated=v.strip(frame,91+dx,level?601:565,dx+(level?194:237),level?636:604,.83);
+                    String read=cardValue(isolated,level);
+                    if(read==null||value!=null&&!value.equals(read)){
+                        android.util.Log.i("LadyLexStatus","arena slot="+(i+1)+" field="+n+" match="+(value!=null)+
+                            " confidence="+(candidate==null?0:Math.round(candidate.score*100))+" isolated="+(read!=null));
+                        return null;
+                    }
+                    value=read;
+                }
+                cards.add(value);
+            }
+        }
+        return cards;
+    }
+    static boolean encounter(DailyPage p){
+        return p.plain()&&!p.has("大破|中破|损管|修理|使用|迂回|地图|战役|出征准备|[0-9]+[-－][0-9]+")&&
+            p.has("敌方")&&p.has("阵")&&p.count("撤退")==1&&p.count("开始战斗")==1&&
+            p.only("开始战斗",1530,896,1860,1056)!=null;
+    }
+    static int formation(DailyPage p,String selected){
+        // Only the exact explanation under the echelon layout contains the word "locked".
+        Inspection.Line info=null;
+        for(Inspection.Line r:p.rows){
+            if(r.x<1085||r.x>1240||r.y<778||r.y>841||r.score<.82||
+               !r.text.matches("(?:大?幅)?降低被锁定舰船的回避[。.]*"))continue;
+            if(info!=null)return -1;
+            info=r;
+        }
+        if(!p.safeExcept(info)||p.count("选择阵型")!=1||
+           p.has("是否|确认|确定|警告|取消|追击|大破|中破|损管|战斗结果|开始战斗"))return -1;
+        int y=-1,found=0;
+        Set<String> names=new HashSet<>();
+        for(Inspection.Line r:p.rows){
+            if(r.x<1595||r.x>1832||r.y<169||r.y>1027||r.score<.81)continue;
+            if(!r.text.matches("(单纵阵|复纵阵|梯形阵|轮型阵|单横阵).*"))continue;
+            String title=r.text.substring(0,3);
+            if(!names.add(title))return -1;
+            if(title.equals(selected))y=(int)Math.round(r.y);
+            found++;
+        }
+        return found>=4?y:-1;
+    }
+    static int outcome(DailyPage p){
+        if(!p.plain()||p.count("战斗结果")!=1||p.has("挑战|夜战|是否|追击|出征准备|继续战斗|撤回"))return 0;
+        if(p.count("升级剩余经验")>=4)return 2;
+        int count=0;
+        for(Inspection.Line r:p.rows){
+            if(!r.text.startsWith("点击继续"))continue;
+            if(!r.text.matches("点击继续[.…。·]{0,4}")||r.x<1420||r.x>1854||r.y<856||r.y>1052||r.score<.81)return 0;
+            count++;
+        }
+        return count==1&&p.count("MVP")==1?1:0;
+    }
+    static boolean decline(DailyPage p){
+        Inspection.Line no=p.only("放弃",1152,630,1358,732);
+        return no!=null&&p.safeExcept(no)&&p.count("放弃")==1&&p.count("追击")==1&&
+            p.has("弹药")&&p.has("燃料")&&!p.has("购买|确定|确认|使用|取消|损管|建造|任务|重置|战斗结果");
+    }
+    private void pause(long ms){
+        if(!RunSafety.waitFor(device::live,ms))throw new IllegalStateException("演习已中断");
+    }
+    private DailyPage preflight()throws Exception{
+        int previous=0;
+        List<String> first=null;
+        for(int n=0;n<4;n++){
+            Bitmap frame=device.frame();
+            DailyPage p;
+            int number;
+            List<String> slots=null;
+            try{
+                p=new DailyPage(vision.scan(frame));
+                if(!prepPage(p))throw new IllegalStateException("演习准备页待核对，未出战");
+                number=Vision.activeFleet(frame);
+                if(number==0)throw new IllegalStateException("未确认所选编队，未出战");
+                if(number==rules.fleet){
+                    if(!Vision.practiceHealthy(frame))throw new IllegalStateException("六个耐久条未全部确认，未出战");
+                    if(!Vision.practiceStocked(frame))throw new IllegalStateException("未确认油弹充足，未出战");
+                    slots=layout(p,vision,frame);
+                    if(slots==null){
+                        int types=0,levels=0;
+                        for(Inspection.Line r:p.rows){
+                            if(r.x>1390)continue;
+                            if(r.y>552&&r.y<590&&TYPE.matcher(r.text).matches())types++;
+                            if(r.y>=590&&r.y<627&&r.text.startsWith("LV"))levels++;
+                        }
+                        android.util.Log.i("LadyLexStatus","arena reading types="+types+" levels="+levels);
+                        throw new IllegalStateException("本队舰种或等级不清，未出战");
+                    }
+                }
+            }finally{frame.recycle();}
+            if(n%2==0){previous=number;first=slots;continue;}
+            if(number!=previous||!Objects.equals(slots,first))throw new IllegalStateException("我方编队已变化，未出战");
+            if(number==rules.fleet)return p;
+            if(n>1)break;
+            tap(p,213+(rules.fleet-1)*235,171,1400);
+        }
+        throw new IllegalStateException("未切换到所选演习编队");
+    }
+    void resume()throws Exception{
+        if(rules.resume.isEmpty())throw new IllegalStateException("未选择继续演习");
+        device.stage("核对未完演习");
+        fresh(); // initialize projection dimensions before relocating the overlay
+        device.liftPanel(true);
+        try{
+            int prior=-1,flags=0;
+            pause(590);
+            for(int i=0;i<7;i++){
+                DailyPage p=fresh();
+                int result=outcome(p);
+                if(result!=0&&p.only(rules.resume,110,97,412,265)!=null&&p.at("战斗结果",842,61)){
+                    device.liftPanel(false);finish();return;
+                }
+                int y=formation(p,rules.formation);
+                flags=(y>0?1:0)|(p.only(rules.resume,105,516,393,601)!=null?2:0)|
+                      (p.at("选择阵型",1710,74)?4:0)|(p.has("适合炮击战")?8:0)|(p.has("反潜用阵型")?16:0);
+                if(flags==31&&prior>0&&Math.abs(y-prior)<6){
+                    device.stage("选择"+rules.formation);
+                    tap(p,1740,y+24,2160);
+                    device.liftPanel(false);
+                    finish();return;
+                }
+                prior=flags==31?y:-1;
+                pause(460);
+            }
+            android.util.Log.i("LadyLexStatus","arena resume="+flags);
+            throw new IllegalStateException("未确认演习阵型与旗舰，请核对当前画面");
+        }finally{device.liftPanel(false);}
+    }
+    private void fight()throws Exception{
+        device.stage("核对演习开战");
+        long end=SystemClock.elapsedRealtime()+20000;
+        boolean prior=false;
+        while(SystemClock.elapsedRealtime()<end&&device.live()){
+            DailyPage p=fresh();
+            boolean match=encounter(p);
+            if(match&&prior){tap(p,1694,995,1360);choose();return;}
+            if(!p.safe()||p.has("确定|确认|大破|中破|损管|是否|战役|迂回|使用道具"))break;
+            prior=match;pause(380);
+        }
+        throw new IllegalStateException("未能核对演习开战页，未继续");
+    }
+    private void choose()throws Exception{
+        device.stage("选择"+rules.formation);
+        long end=SystemClock.elapsedRealtime()+15000;
+        int prior=-1;
+        while(SystemClock.elapsedRealtime()<end&&device.live()){
+            DailyPage p=fresh();
+            int y=formation(p,rules.formation);
+            if(prior>0&&y>0&&Math.abs(y-prior)<=6){tap(p,1740,y+24,2300);finish();return;}
+            if(y<0&&(!p.safe()||p.has("确定|确认|大破|损管|是否|使用道具")))break;
+            prior=y;pause(360);
+        }
+        throw new IllegalStateException("演习阵型未能确认，未选择其他阵型");
+    }
+    private void finish()throws Exception{
+        device.stage("等待演习结算");
+        long end=SystemClock.elapsedRealtime()+130000;
+        int prior=0,cleared=0,uncertain=0,reported=0;
+        long started=SystemClock.elapsedRealtime();
+        boolean declined=false;
+        while(SystemClock.elapsedRealtime()<end&&device.live()){
+            DailyPage p=fresh();
+            int state=decline(p)?-1:outcome(p);
+            int seconds=(int)((SystemClock.elapsedRealtime()-started)/1000);
+            if(state==0&&seconds>=reported+10){
+                reported=seconds;device.stage("演习"+seconds+"秒");
+            }
+            if(state==0&&p.has("战斗结果|升级剩余经验|点击继续")){
+                if(uncertain++==0)device.stage("核对战报");
+                if(uncertain>=4)break;
+            }else uncertain=0;
+            if(state!=0&&state==prior){
+                if(state==-1&&!declined){
+                    device.stage("演习不追击");
+                    declined=true;tap(p,1240,681,2160);
+                }else if(state>cleared){
+                    device.stage(state==1?"演习结算":"核对演习经验");
+                    cleared=state;tap(p,1732,980,2100);
+                }else break;
+                prior=0;continue;
+            }
+            if(cleared>0&&Daily.opponents(p)){leave();return;}
+            if(state==0&&(!p.safe()||p.has("确认|确定|是否|网络异常|系统提示|使用道具")))break;
+            prior=state;
+            pause(state==0?1450:350);
+        }
+        throw new IllegalStateException("演习结算未完成核对，停止重复操作");
+    }
+    private String prepare(int skipped)throws Exception{
+        DailyPage p;
+        try{p=preflight();}
+        finally{device.liftPanel(false);}
+        device.stage("演习"+rules.fleet+"队");
+        tap(p,1698,992,2220);
+        fight();
+        return "已结算演习 1 场"+(skipped==0?"":"，跳过 "+skipped+" 队");
+    }
+}

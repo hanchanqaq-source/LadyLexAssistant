@@ -89,7 +89,8 @@ final class Voyages {
     }
     static final class Result {
         int collected,underway,earliest=Integer.MAX_VALUE;
-        String message(){return collected>0?"已收并续派 "+collected+" 队":underway==0?"未发现可收的远征":"远征尚未到港";}
+        final List<String> reports=new ArrayList<>();
+        String message(){return collected>0?"已收并续派 "+collected+" 队（"+String.join("、",reports)+"）":underway==0?"未发现可收的远征":"远征尚未到港";}
     }
     static int countdown(DailyPage p,int i){
         int y=166+i*214,seconds=-1;
@@ -144,6 +145,7 @@ final class Voyages {
         return null;
     }
     private boolean resumed;
+    private int xpRead;
     boolean resumeAtStart(JSONObject page,Vision v,Inspection inspector,Vision.Device device)throws Exception{
         if(resumed)return false;
         DailyPage p=new DailyPage(page);
@@ -162,7 +164,8 @@ final class Voyages {
             DailyPage second=fresh();
             if(!summary(second))throw new IllegalStateException("远征回报页已变化，未继续");
             int xp=memberXP(p);
-            device.stage(xp>0&&xp==memberXP(second)?"成员经验 +"+xp:"已核对远征回报");
+            xpRead=xp>0&&xp==memberXP(second)?xp:0;
+            device.stage(xpRead>0?"成员经验 +"+xpRead:"已核对远征回报");
             tap(second,1732,1001,1850);
             p=fresh();
         }
@@ -195,6 +198,7 @@ final class Voyages {
                 if(routes[c][i]==null)continue;
                 if(reward(p,c,i)){
                     p=receive(c,i);r.collected++;
+                    r.reports.add(c+"-"+(i+1)+(xpRead>0?" 经验 +"+xpRead:""));
                 }else if(departed(p,c,i)){
                     int t=countdown(p,i);
                     if(t>0)r.earliest=Math.min(r.earliest,t);
@@ -222,7 +226,7 @@ final class Voyages {
             while(device.live()&&android.os.SystemClock.elapsedRealtime()<until){
                 long wait=until-android.os.SystemClock.elapsedRealtime();
                 device.stage("等远征 "+((wait+59999)/60000)+"分");
-                android.os.SystemClock.sleep(Math.max(1,Math.min(30000,wait)));
+                if(!RunSafety.waitFor(device::live,Math.max(1,Math.min(10000,wait))))break;
             }
             if(!device.live()||android.os.SystemClock.elapsedRealtime()>=deadline)break;
         }while(true);

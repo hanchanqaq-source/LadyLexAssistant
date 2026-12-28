@@ -54,7 +54,40 @@ public final class Main extends Activity {
     static final int PHOTO=409;
     static final int PORT_FILE=410;
     private final ExecutorService reader=Executors.newSingleThreadExecutor();
-    private volatile boolean reading,visible,loaded,closed;
+    static final String READY="!!(document.querySelector('#main > *')&&document.querySelector('#mast button')"+
+        "&&typeof window.ladyBack==='function'&&typeof window.onLadyScan==='function'"+
+        "&&typeof window.onLadyFleet==='function'&&typeof window.onLadyResult==='function')";
+    private volatile boolean reading,visible,loaded,closed,stalled;
+    private final android.os.Handler lifecycle=new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable noPage=()->{
+        if(visible&&!closed&&!loaded)recovery("助手首页加载超时。");
+    };
+    private final Runnable noResponse=()->{
+        if(stalled&&!closed)recovery("助手界面长时间没有响应，本轮已停止。");
+    };
+    private void unresponsive(WebView target,boolean blocked){
+        if(target!=view||closed||blocked==stalled)return;
+        stalled=blocked;
+        lifecycle.removeCallbacks(noResponse);
+        if(blocked){
+            pending=null;
+            Link link=service;
+            if(linked()&&link!=null&&link.busy())link.cancel("助手界面暂无响应，本轮已停止");
+            if(visible)notice("界面响应较慢，正在等待恢复");
+            lifecycle.postDelayed(noResponse,12000);
+        }else if(visible)notice("界面已恢复，请核对任务进度");
+    }
+    @android.annotation.TargetApi(29)
+    private static final class Responsiveness extends android.webkit.WebViewRenderProcessClient {
+        final Main owner;
+        Responsiveness(Main host){owner=host;}
+        @Override public void onRenderProcessUnresponsive(WebView target,android.webkit.WebViewRenderProcess renderer){
+            owner.unresponsive(target,true);
+        }
+        @Override public void onRenderProcessResponsive(WebView target,android.webkit.WebViewRenderProcess renderer){
+            owner.unresponsive(target,false);
+        }
+    }
     interface Link {
         void start(String type,JSONObject plan,Intent permission)throws Exception;
         void test(Main caller);
@@ -63,7 +96,8 @@ public final class Main extends Activity {
     }
     static volatile Link service;
     private static final int SCREEN=411;
-    private Pending pending;
+    private volatile Pending pending;
+    private final RunSafety.Gate startGate=new RunSafety.Gate();
     private final class Pending {
         final Link link;
         final String type;
@@ -72,7 +106,7 @@ public final class Main extends Activity {
         Pending(Link link,String type,JSONObject plan){this.link=link;this.type=type;this.plan=plan;}
         void launch(Intent permission){
             try{
-                if(!visible||closed||!loaded||reading||link!=service||link.busy()||SystemClock.elapsedRealtime()>=until)
+                if(!visible||closed||stalled||!loaded||reading||link!=service||link.busy()||SystemClock.elapsedRealtime()>=until)
                     throw new IllegalStateException();
                 PackageManager pm=getPackageManager();
                 Intent launch=pm.getLaunchIntentForPackage(GAME);
@@ -84,7 +118,21 @@ public final class Main extends Activity {
         }
     }
     // Kept only until the user returns to this app. Never persist full OCR results.
-    private static JSONArray pageBatch;
+    private static final long RETAIN_MS=15*60000L;
+    private static final android.os.Handler cleanup=new android.os.Handler(android.os.Looper.getMainLooper());
+    private static String pageBatch;
+    private static final Runnable expireBatch=()->pageBatch=null;
+    // Called on the recognition worker, never on the activity's main thread.
+    static String encodePages(JSONArray batch){
+        if(batch==null||batch.length()==0)return "";
+        try{
+            JSONObject first=batch.optJSONObject(0);
+            String method=first!=null&&"team".equals(first.optString("kind"))?"onLadyFleet":"onLadyScan";
+            String value=batch.toString();
+            if(value==null||value.length()>3*1024*1024)return null;
+            return "window."+method+"(JSON.parse("+JSONObject.quote(value)+"))";
+        }catch(RuntimeException|OutOfMemoryError error){return null;}
+    }
     private static String lastResult="";
     private static final JSONArray receipts=new JSONArray();
     static void receipt(String name){
@@ -94,8 +142,13 @@ public final class Main extends Activity {
     }
     private static long expires;
     private static Main active;
-    static void deliver(JSONArray pages,String note){
-        if(pages!=null&&pages.length()>0){pageBatch=pages;expires=SystemClock.elapsedRealtime()+15*60000;}
+    static void deliver(String pages,String note){
+        cleanup.removeCallbacks(expireBatch);pageBatch=null;
+        if(pages==null)note=(note==null?"":note+" · ")+"这批识别结果未能载入，请分批核对";
+        else if(!pages.isEmpty()){
+            pageBatch=pages;expires=SystemClock.elapsedRealtime()+RETAIN_MS;
+            cleanup.postDelayed(expireBatch,RETAIN_MS);
+        }
         if(note!=null&&!note.isEmpty())lastResult=note;
         if(active!=null)active.receive();
     }
@@ -107,10 +160,9 @@ public final class Main extends Activity {
             receipts.remove(0);
         }
         if(pageBatch!=null){
-            if(SystemClock.elapsedRealtime()<=expires)
-                view.evaluateJavascript((pageBatch.optJSONObject(0)!=null&&"team".equals(pageBatch.optJSONObject(0).optString("kind"))?
-                    "window.onLadyFleet":"window.onLadyScan")+"(JSON.parse("+JSONObject.quote(pageBatch.toString())+"))",null);
-            pageBatch=null;
+            String script=pageBatch;pageBatch=null;
+            cleanup.removeCallbacks(expireBatch);
+            if(SystemClock.elapsedRealtime()<=expires)view.evaluateJavascript(script,null);
         }
         if(!lastResult.isEmpty()){
             view.evaluateJavascript("window.onLadyResult("+JSONObject.quote(lastResult)+")",null);
@@ -166,7 +218,8 @@ public final class Main extends Activity {
     @SuppressLint({"SetJavaScriptEnabled","AddJavascriptInterface"})
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        view=new WebView(this);
+        try{view=new WebView(this);}
+        catch(RuntimeException|LinkageError e){recovery("无法加载安卓系统 WebView，请检查系统组件。");return;}
         view.setBackgroundColor(Color.rgb(241,245,250));
         setContentView(view);
         if(Build.VERSION.SDK_INT>=35) {
@@ -182,9 +235,23 @@ public final class Main extends Activity {
         getWindow().setNavigationBarColor(Color.WHITE);
         configure(view);
         view.addJavascriptInterface(new Local(),"LadyAndroid");
+        if(Build.VERSION.SDK_INT>=29)view.setWebViewRenderProcessClient(new Responsiveness(this));
         view.setWebViewClient(new WebViewClient(){
+            @Override public boolean onRenderProcessGone(WebView v,android.webkit.RenderProcessGoneDetail detail){
+                if(v==view)recovery("系统网页组件已退出，本轮操作已停止。");
+                return true;
+            }
+            @Override public void onReceivedError(WebView v,WebResourceRequest r,android.webkit.WebResourceError e){
+                if(v==view&&r.isForMainFrame())v.post(()->{if(v==view)recovery("助手首页没有加载完成。");});
+            }
             @Override public void onPageFinished(WebView v,String url){
-                if(HOME.equals(url)){loaded=true;receive();}
+                if(closed||v!=view)return;
+                if(HOME.equals(url)&&!loaded)v.evaluateJavascript(READY,ready->{
+                    if(closed||v!=view)return;
+                    if(!"true".equals(ready)){recovery("首页组件未加载完整，请检查系统 WebView。");return;}
+                    lifecycle.removeCallbacks(noPage);
+                    loaded=true;receive();
+                });
             }
             @Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r) {
                 return asset(Main.this,r);
@@ -203,15 +270,49 @@ public final class Main extends Activity {
         if(state==null)shared(getIntent());
     }
 
+    private void discardView(){
+        WebView old=view;view=null;
+        if(old==null)return;
+        if(old.getParent() instanceof android.view.ViewGroup)
+            ((android.view.ViewGroup)old.getParent()).removeView(old);
+        old.destroy();
+    }
+    private void recovery(String problem){
+        if(closed||isFinishing()||isDestroyed())return;
+        closed=true;loaded=false;pending=null;
+        lifecycle.removeCallbacksAndMessages(null);
+        if(active==this)active=null;
+        Link link=service;
+        if(linked()&&link!=null&&link.busy())link.cancel("助手界面已中断，本轮已停止");
+        discardView();
+        android.widget.LinearLayout box=new android.widget.LinearLayout(this);
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        box.setGravity(android.view.Gravity.CENTER);
+        int space=Math.round(getResources().getDisplayMetrics().density*24);
+        box.setPadding(space,space,space,space);
+        box.setBackgroundColor(Color.rgb(243,247,252));
+        android.widget.TextView message=new android.widget.TextView(this);
+        message.setText(problem+"\n已保存的资料会保留。重新打开后请核对进度，任务不会自动重跑。");
+        message.setTextColor(Color.rgb(26,53,89));message.setTextSize(17);
+        box.addView(message);
+        android.widget.Button retry=new android.widget.Button(this);
+        retry.setText("重新打开太太助手");
+        retry.setOnClickListener(v->{v.setEnabled(false);recreate();});
+        box.addView(retry);
+        setContentView(box);
+    }
     void notice(String text){Toast.makeText(this,text,Toast.LENGTH_SHORT).show();}
     @Override public void onResume(){
-        super.onResume();active=this;visible=true;receive();
+        super.onResume();if(closed||view==null)return;
+        active=this;visible=true;
+        if(!loaded)lifecycle.postDelayed(noPage,22000);
+        receive();
         if(loaded)view.evaluateJavascript("window.onLadyResume && window.onLadyResume()",null);
     }
-    @Override public void onPause(){visible=false;if(active==this)active=null;super.onPause();}
+    @Override public void onPause(){lifecycle.removeCallbacks(noPage);visible=false;if(active==this)active=null;super.onPause();}
     @Override protected void onNewIntent(Intent intent){
         super.onNewIntent(intent);
-        shared(intent);
+        if(!closed)shared(intent);
     }
     private void shared(Intent intent){
         if(intent==null||!Intent.ACTION_SEND.equals(intent.getAction())||intent.getType()==null||
@@ -238,21 +339,24 @@ public final class Main extends Activity {
                     try{
                         b=Pictures.open(getContentResolver(),uri);
                         pages.put(v.scan(b));
-                    }catch(Exception e){error="有截图无效或含登录、协议等信息，已跳过";}
+                    }catch(RunSafety.Ended e){error=e.getMessage();break;}
+                    catch(Exception e){error="有截图无效或含登录、协议等信息，已跳过";}
                     finally{if(b!=null)b.recycle();}
                 }
             }catch(Throwable t){error="本机识别未完成，请检查可用内存与系统版本";}
             final String msg=error;
+            final String script=closed?"":encodePages(pages);
             runOnUiThread(()->{
                 reading=false;
                 if(closed)return;
                 if(!msg.isEmpty())notice(msg);
-                deliver(pages,null);
+                deliver(script,null);
             });
         });
     }
     @Override protected void onActivityResult(int code,int result,Intent data){
         super.onActivityResult(code,result,data);
+        if(closed||view==null)return;
         if(code==SCREEN){
             final Pending start=pending;
             pending=null;
@@ -360,10 +464,11 @@ public final class Main extends Activity {
         @JavascriptInterface public boolean startLocal(String raw){
             if(!linked()||!visible||!loaded||reading||closed||service==null||raw==null||raw.length()>8192)return false;
             Link target=service;
-            if(target.busy()||pending!=null)return false;
+            if(target==null||target.busy()||pending!=null||!startGate.enter())return false;
             runOnUiThread(()->{
-                if(!visible||closed||service!=target||target.busy()||pending!=null||!view.hasWindowFocus())return;
+
                 try{
+                    if(!visible||closed||service!=target||target.busy()||pending!=null||!view.hasWindowFocus())return;
                     JSONObject request=new JSONObject(raw);
                     boolean mirror=Boolean.TRUE.equals(request.opt("mirror"));
                     if(request.length()!=(mirror?4:3)||!Boolean.TRUE.equals(request.get("confirmed")))throw new IllegalArgumentException();
@@ -377,6 +482,7 @@ public final class Main extends Activity {
                     startActivityForResult(getSystemService(android.media.projection.MediaProjectionManager.class)
                         .createScreenCaptureIntent(),SCREEN);
                 }catch(Exception e){pending=null;notice("本轮参数未通过本机校验，请检查勾选项");}
+                finally{startGate.leave();}
             });
             return true;
         }
@@ -407,14 +513,16 @@ public final class Main extends Activity {
     }
 
     @Override public void onBackPressed(){
+        if(closed||!loaded||view==null){finish();return;}
         view.evaluateJavascript("window.ladyBack ? window.ladyBack() : false",
             value->{if(!"true".equals(value))finish();});
     }
     @Override public void onDestroy(){
         closed=true;pending=null;reader.shutdownNow();
+        lifecycle.removeCallbacksAndMessages(null);
         if(active==this)active=null;
-        view.removeJavascriptInterface("LadyAndroid");
-        view.destroy();
+        if(view!=null)view.removeJavascriptInterface("LadyAndroid");
+        discardView();
         super.onDestroy();
     }
 }

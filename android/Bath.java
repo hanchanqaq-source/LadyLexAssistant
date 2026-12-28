@@ -217,11 +217,14 @@ final class Bath {
     }
     static Point dismiss(JSONObject p,Bitmap b)throws Exception{
         if(!"empty".equals(panel(p,b)))return null;
+        return cross(b,1835,96);
+    }
+    static Point cross(Bitmap b,int baseX,int baseY){
         int w=b.getWidth(),h=b.getHeight();
         Point target=null;double best=60;
         int[] crop=new int[57*57];
         for(int y=-28;y<=28;y++)for(int x=-28;x<=28;x++)
-            crop[(y+28)*57+x+28]=b.getPixel(sx(1835+x,w),sy(96+y,h));
+            crop[(y+28)*57+x+28]=b.getPixel(sx(baseX+x,w),sy(baseY+y,h));
         for(int cx=-6;cx<=6;cx+=2)for(int cy=-6;cy<=6;cy+=2){
             double white=0,blue=0,mean=0;int count=0,other=0;
             for(int x=-21;x<=21;x++)for(int y=-21;y<=21;y++){
@@ -234,7 +237,7 @@ final class Bath {
             }
             if(white/count<168||blue/other<68)continue;
             double score=white/count-mean/other-.03*Math.hypot(cx,cy);
-            if(score>best){target=new Point(1835+cx,96+cy);best=score;}
+            if(score>best){target=new Point(baseX+cx,baseY+cy);best=score;}
         }
         return target;
     }

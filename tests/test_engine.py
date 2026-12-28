@@ -17,6 +17,30 @@ if MAA:
 
 @unittest.skipUnless(MAA, 'Use embedded Python to test the native engine')
 class EngineTest(unittest.TestCase):
+    def test_desktop_health_uses_completed_checks_and_frames(self):
+        from unittest.mock import patch
+        from lady.engine import check_rotation
+        updates=[]
+        with patch('lady.engine.time.monotonic',return_value=100.0) as now:
+            guard=Guard(check=lambda:None,progress=lambda:updates.append(now.return_value))
+            guard.capture(lambda:b'ok')
+            self.assertEqual(updates,[])
+            now.return_value=135
+            with self.assertRaises(Abort):
+                guard.capture(lambda:(_ for _ in ()).throw(subprocess.TimeoutExpired('fixture',1)))
+            self.assertEqual(updates,[])
+            guard.capture(lambda:b'ok')
+            guard.capture(lambda:b'ok')
+            self.assertEqual(updates,[135])
+            def advance(seconds):
+                now.return_value+=seconds
+            check_rotation(dict(startAt=181000,until=230000),guard,lambda *args:None,lambda:now.return_value,advance)
+            self.assertEqual(updates,[135,155,175])
+            guard.abort('stop')
+            now.return_value=220
+            with self.assertRaises(Abort):guard.capture(lambda:None)
+            self.assertEqual(updates,[135,155,175])
+
     def test_sortie_requires_blue_ammo_and_fuel_even_with_full_health(self):
         from types import SimpleNamespace
         def prep(width,low=0,bad_y=0,level=1,ships=6):

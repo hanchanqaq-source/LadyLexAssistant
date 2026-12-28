@@ -3,6 +3,7 @@
   const {android,win,L,V,S,act,modal,note,esc,toast,action,on,go}=UI;
   const key='lady.lex.v1',undo='lady.lex.undo-port';
   let file='',prior='';
+  UI.onRelease('核对本机盘点',()=>{file='';prior=''});
   function canUndo(){try{return !!localStorage.getItem(undo)}catch{return false}}
   UI.portFileButtons=()=>{
     if(android&&!android.portFile)return '';
@@ -48,7 +49,7 @@
         ${warnings.length?note(warnings.join('。'),'TriangleAlert','warm')+UI.check('id="replacePort"',false,'我已核对这些变化，仍要替换本机档案','consent'):''}
         ${note('只保存本机资料，不启动任务。勾选、消耗上限与手配队伍保留。导入前自动存一份可撤回的备份。') }`,
         act('close','取消','','btn secondary')+act('applyPort','保存盘点','Check','btn primary'));
-    }catch(e){toast('未能核对盘点，请检查格式、总数和时间')}
+    }catch(e){file='';prior='';toast('未能核对盘点，请检查格式、总数和时间')}
   };
   action('applyPort',()=>{
     if(!available()||!file)return;

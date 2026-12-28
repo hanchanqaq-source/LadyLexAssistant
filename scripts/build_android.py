@@ -69,9 +69,9 @@ def prepare_assets(out,variant):
         ET.SubElement(rule,'action',{a+'name':'android.intent.action.'+action})
         ET.SubElement(rule,'category',{a+'name':'android.intent.category.DEFAULT'})
         ET.SubElement(rule,'data',{a+'mimeType':'image/*'})
-    sources=['android/Main.java','android/Vision.java','android/Jobs.java','android/Pictures.java','android/CollectionsStep.java','android/ShipCards.java','android/Trophies.java']
+    sources=['android/Main.java','android/RunSafety.java','android/Vision.java','android/Jobs.java','android/Pictures.java','android/CollectionsStep.java','android/ShipCards.java','android/Trophies.java']
     if linked:
-        sources.extend(['android/Inspection.java','android/Bath.java','android/FrameCopy.java','android/DailyRules.java','android/DailyPage.java','android/Factory.java','android/FleetRead.java','android/Outfit.java','android/Voyages.java','android/Daily.java'])
+        sources.extend(['android/Inspection.java','android/Bath.java','android/FrameCopy.java','android/DailyRules.java','android/DailyPage.java','android/Factory.java','android/FleetRead.java','android/Outfit.java','android/Voyages.java','android/Arena.java','android/Daily.java'])
         tree.set('package','io.ladylex.link')
         tree.find('uses-sdk').set(a+'minSdkVersion','30')
         app.set(a+'label','太太助手')

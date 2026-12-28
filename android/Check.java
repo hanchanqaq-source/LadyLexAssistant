@@ -168,6 +168,33 @@ public final class Check extends Instrumentation {
         try{Vision.discardMenu(lines);}catch(IllegalArgumentException ex){blocked=true;}
         if(!blocked)throw new AssertionError("standard scan must not process account screens");
     }
+    private void checkGuard()throws Exception{
+        JSONArray batch=new JSONArray();
+        if(!Main.encodePages(batch).isEmpty())throw new AssertionError("empty batch");
+        batch.put(new JSONObject().put("kind","team").put("name","line\n'\")alert(1)"));
+        if(!Main.encodePages(batch).startsWith("window.onLadyFleet(JSON.parse("))throw new AssertionError("fleet batch");
+        batch.put(0,new JSONObject().put("kind","stock"));
+        if(!Main.encodePages(batch).startsWith("window.onLadyScan(JSON.parse("))throw new AssertionError("stock batch");
+        int[] polls={0};
+        int status=RunSafety.await(()->++polls[0]<3?2000:3000,()->true,1500,"测试");
+        if(status!=3000||polls[0]!=3)throw new AssertionError("poll");
+        long begin=android.os.SystemClock.elapsedRealtime();
+        try{RunSafety.await(()->2000,()->true,70,"测试");throw new AssertionError("unbounded OCR");}
+        catch(RunSafety.Ended expected){if(!expected.getMessage().contains("超时"))throw expected;}
+        if(android.os.SystemClock.elapsedRealtime()-begin>1500)throw new AssertionError("slow deadline");
+        polls[0]=0;
+        try{RunSafety.await(()->{polls[0]++;return 1000;},()->false,10000,"测试");throw new AssertionError("hang after stop");}
+        catch(RunSafety.Ended expected){if(polls[0]>0)throw new AssertionError("called after stop");}
+        if(RunSafety.waitFor(()->false,30000))throw new AssertionError("wait ignored cancel");
+        if(RunSafety.stalled(12999,1000,12000)||!RunSafety.stalled(13000,1000,12000))
+            throw new AssertionError("deadline boundary");
+        for(int i=0;i<500;i++){
+            RunSafety.Gate gate=new RunSafety.Gate();
+            if(!gate.enter()||gate.enter())throw new AssertionError("double tap");
+            gate.leave();
+            if(!gate.enter())throw new AssertionError("retry");
+        }
+    }
     private void checkDaily()throws Exception{
         JSONObject offline=new JSONObject("{width:1920,height:1080,lines:[]}");
         hit(offline,"主线",545,22);hit(offline,"日常",794,32);hit(offline,"周常",1044,24);
@@ -180,6 +207,11 @@ public final class Check extends Instrumentation {
         JSONObject args=new JSONObject("{count:1,reserve:12,supply:true,repair:true,expedition:true,claim:true,"+
             "exercise:true,skipSubs:true,fleet:1,formation:'梯形阵',target:''}");
         DailyRules settings=new DailyRules(args);
+        try{new DailyRules(new JSONObject(args.toString()).put("resume","旗舰"));throw new AssertionError("mixed recovery");}
+        catch(IllegalArgumentException expected){}
+        JSONObject resume=new JSONObject(args.toString()).put("resume","旗舰").put("count",0)
+                .put("supply",false).put("repair",false).put("claim",false).put("expedition",false);
+        if(!new DailyRules(resume).resume.equals("旗舰"))throw new AssertionError("only finish the current match");
         for(String key:new String[]{"fastBudget","exitGame","gems","develop","mail","extra","target"}){
             try{new DailyRules(new JSONObject(args.toString()).put(key,false));throw new AssertionError(key);}
             catch(IllegalArgumentException expected){}
@@ -229,6 +261,23 @@ public final class Check extends Instrumentation {
             Daily.suitable(Arrays.asList("战列","航母"),true)||
             Daily.suitable(Collections.nCopies(6,"潜艇"),true)||!Daily.suitable(Collections.nCopies(6,"潜艇"),false)||
             Daily.suitable(Collections.nCopies(6,"空位"),false))throw new AssertionError("opponent filter");
+        JSONObject enemy=new JSONObject("{width:1920,height:1080,lines:[]}");
+        hit(enemy,"演习",550,21);hit(enemy,"对手舰队详情",142,242);
+        hit(enemy,"驻防舰队",556,768);hit(enemy,"刷新",1316,768);hit(enemy,"挑战",1582,768);
+        hit(enemy,"挑战",1572,194);hit(enemy,"挑战",1568,859);
+        for(int k=0;k<6;k++)hit(enemy,new String[]{"驱逐(国)","战列(国)","防驱(国)","战列(国)","雷巡(国)","战列(国)"}[k],550+205*k,617);
+        if(!Daily.suitable(Arena.opponent(new DailyPage(enemy)),true))throw new AssertionError("six surface types");
+        for(int k=0;k<6;k++){
+            JSONObject sub=new JSONObject(enemy.toString());
+            sub.getJSONArray("lines").getJSONObject(7+k).put("text","潜艇（国）");
+            if(Daily.suitable(Arena.opponent(new DailyPage(sub)),true)||
+               !Daily.suitable(Arena.opponent(new DailyPage(sub)),false))throw new AssertionError("sub position "+k);
+            sub.getJSONArray("lines").remove(7+k);
+            if(Daily.suitable(Arena.opponent(new DailyPage(sub)),false))throw new AssertionError("unknown enemy "+k);
+        }
+        hit(enemy,"轻巡",551,620);
+        if(Daily.suitable(Arena.opponent(new DailyPage(enemy)),true))throw new AssertionError("ambiguous enemy");
+        checkPracticePages();
         JSONObject voyageReport=new JSONObject("{width:1920,height:1080,lines:[]}");
         hit(voyageReport,"远征完成",844,43);
         hit(voyageReport,"升级剩余经验",686,244);
@@ -387,6 +436,67 @@ public final class Check extends Instrumentation {
         hit(p,"消耗资源",52,988);
         if(i.action("backFromBattle",p)!=null)throw new AssertionError("battle blocked");
     }
+    private void checkPracticePages()throws Exception{
+        JSONObject page=new JSONObject("{width:1920,height:1080,lines:[]}");
+        hit(page,"出征准备",163,27);hit(page,"开始出征",1585,978);hit(page,"自动补给",131,981);
+        hit(page,"综合战力",256,821);hit(page,"综合战力",1480,176);
+        hit(page,"快速补给",515,825);hit(page,"快速修理",753,825);hit(page,"装备预览",1010,822);
+        for(int i=0;i<4;i++)hit(page,(i+1)+"队",178+i*235,145);
+        for(int i=0;i<6;i++){hit(page,"战列(国)",90+i*223,570);hit(page,"LV."+(60+i),99+i*223,608);}
+        DailyPage ready=new DailyPage(page);
+        if(!Arena.prepPage(ready)||Arena.layout(ready)==null)throw new AssertionError("prepared");
+        page.getJSONArray("lines").getJSONObject(13).put("text","ＬＶ．１０３★");
+        if(Arena.layout(new DailyPage(page))==null)throw new AssertionError("level near star");
+        page.getJSONArray("lines").getJSONObject(13).put("text","LV.121");
+        if(Arena.layout(new DailyPage(page))!=null)throw new AssertionError("invalid level");
+        page.getJSONArray("lines").getJSONObject(13).put("text","LV.61");
+        hit(page,"快速修理",784,529);
+        if(Arena.prepPage(new DailyPage(page)))throw new AssertionError("quick dialog");
+        page.getJSONArray("lines").remove(page.getJSONArray("lines").length()-1);
+        hit(page,"大破",633,573);
+        if(Arena.prepPage(new DailyPage(page)))throw new AssertionError("danger");
+        JSONObject start=new JSONObject("{width:1920,height:1080,lines:[]}");
+        hit(start,"开始战斗",1587,967);hit(start,"敌方舰队",885,240);hit(start,"撤退",1329,975);
+        hit(start,"单纵阵",1033,236);
+        if(!Arena.encounter(new DailyPage(start)))throw new AssertionError("confirmed exercise");
+        hit(start,"使用道具",1030,542);
+        if(Arena.encounter(new DailyPage(start)))throw new AssertionError("blocked expense");
+        JSONObject choose=new JSONObject("{width:1920,height:1080,lines:[]}");
+        hit(choose,"选择阵型",1155,44);
+        int y=233;
+        for(String name:new String[]{"单纵阵","复纵阵","轮型阵","梯形阵","单横阵"}){
+            hit(choose,name,1674,y);y+=150;
+        }
+        if(Arena.formation(new DailyPage(choose),"梯形阵")!=683)throw new AssertionError("selected formation");
+        hit(choose,"降低被锁定舰船的回避。",1142,813);
+        if(Arena.formation(new DailyPage(choose),"梯形阵")!=683)throw new AssertionError("description vs lock screen");
+        for(String description:new String[]{"幅降低被锁定舰船的回避。","大幅降低被锁定舰船的回避。","降低被锁定舰船的回避"}){
+            choose.getJSONArray("lines").getJSONObject(6).put("text",description);
+            if(Arena.formation(new DailyPage(choose),"梯形阵")!=683)throw new AssertionError("truncated prefix");
+        }
+        JSONObject danger=new JSONObject(choose.toString());
+        hit(danger,"解除锁定",1142,811);
+        if(Arena.formation(new DailyPage(danger),"梯形阵")!=-1)throw new AssertionError("real locks remain forbidden");
+        hit(choose,"梯形阵",1672,692);
+        if(Arena.formation(new DailyPage(choose),"梯形阵")!=-1)throw new AssertionError("duplicate formation");
+        JSONObject result=new JSONObject("{width:1920,height:1080,lines:[]}");
+        hit(result,"战斗结果",88,31);hit(result,"点击继续",1594,972);hit(result,"MVP",290,355);
+        if(Arena.outcome(new DailyPage(result))!=1)throw new AssertionError("battle receipt");
+        for(String ending:new String[]{"点击继续..","点击继续...","点击继续…","点击继续。"}){
+            result.getJSONArray("lines").getJSONObject(1).put("text",ending);
+            if(Arena.outcome(new DailyPage(result))!=1)throw new AssertionError("pulsing continuation");
+        }
+        result.getJSONArray("lines").getJSONObject(1).put("text","点击继续购买");
+        if(Arena.outcome(new DailyPage(result))!=0)throw new AssertionError("extra text");
+        result.getJSONArray("lines").getJSONObject(1).put("text","点击继续...");
+        hit(result,"消耗",839,386);
+        if(Arena.outcome(new DailyPage(result))!=0)throw new AssertionError("receipt blocked");
+        JSONObject night=new JSONObject("{width:1920,height:1080,lines:[]}");
+        hit(night,"放弃",1201,684);hit(night,"追击",653,686);hit(night,"燃料",230,788);hit(night,"弹药",238,804);
+        if(!Arena.decline(new DailyPage(night)))throw new AssertionError("decline pursuit");
+        hit(night,"确认",1071,501);
+        if(Arena.decline(new DailyPage(night)))throw new AssertionError("no generic confirmation");
+    }
     private void checkSupply(){
         Bitmap page=Bitmap.createBitmap(1920,1080,Bitmap.Config.ARGB_8888);
         try{
@@ -403,7 +513,23 @@ public final class Check extends Instrumentation {
                     canvas.drawRect(x,y-9,x+14,y+8,p);
                 }
             }
-            if(Vision.sortieSupply(page)!=0)throw new AssertionError("healthy supply");
+            if(Vision.sortieSupply(page)!=0||!Vision.practiceHealthy(page)||!Vision.practiceStocked(page))
+                throw new AssertionError("healthy supply");
+            p.setColor(Color.rgb(5,144,224));
+            canvas.drawRect(110,140,310,202,p);
+            if(Vision.activeFleet(page)!=1)throw new AssertionError("active team");
+            canvas.drawRect(348,140,544,202,p);
+            if(Vision.activeFleet(page)!=0)throw new AssertionError("ambiguous team");
+            for(int i=0;i<6;i++){
+                int x=i*223;
+                p.setColor(Color.rgb(119,84,69));
+                canvas.drawRect(266+x,637,289+x,652,p);
+                if(Vision.practiceHealthy(page))throw new AssertionError("partial hp "+i);
+                p.setColor(Color.rgb(65,207,150));canvas.drawRect(266+x,638,289+x,651,p);
+                p.setColor(Color.rgb(119,84,69));canvas.drawRect(277+x,734,298+x,753,p);
+                if(Vision.practiceStocked(page))throw new AssertionError("low fuel "+i);
+                p.setColor(Color.rgb(5,144,224));canvas.drawRect(277+x,734,298+x,753,p);
+            }
             p.setColor(Color.rgb(130,110,63));canvas.drawRect(986,632,1187,656,p);
             if(Vision.sortieSupply(page)!=11)throw new AssertionError("repairing with full supply");
             p.setColor(Color.rgb(65,207,150));canvas.drawRect(992,638,1181,651,p);
@@ -583,7 +709,44 @@ public final class Check extends Instrumentation {
             if(Bath.recover(list,b)!=null)throw new AssertionError("blocking dialog on empty list");
         }finally{b.recycle();}
     }
-    private void checkView(JSONObject frame)throws Exception{
+    private String eval(WebView web,String code)throws Exception{
+        CompletableFuture<String> result=new CompletableFuture<>();
+        runOnMainSync(()->{
+            try{web.evaluateJavascript(code,result::complete);}
+            catch(Throwable error){result.completeExceptionally(error);}
+        });
+        return result.get(6,TimeUnit.SECONDS);
+    }
+    private String stressView(WebView web)throws Exception{
+        String setup="(()=>{const {S,C}=UI;const base=Object.entries(C.shipNames).filter(([k,t])=>/^(驱逐|航母|轻巡|重巡|战巡|战列|轻母|潜艇)$/.test(t));"+
+            "S.port.ships=Array.from({length:1200},(_,i)=>{const [name,type]=base[i%base.length];"+
+            "return {name,type,busy:false,lock:i>=base.length?'copy':'main',level:10+i%100,slots:4,equipped:[]}});"+
+            "for(let i=0;i<24;i++)S.fleets[i/6|0][i%6].ship=S.port.ships[i].name;"+
+            "for(const k of Object.keys(C.gear).slice(0,900))S.port.gear[k]=1;"+
+            "UI.close();UI.go('home','today');return S.port.ships.length})()";
+        if(!"1200".equals(eval(web,setup)))throw new AssertionError("stress setup");
+        String cycle="(()=>{const {S,V}=UI;let worst=0,n=0;"+
+            "for(const [id,tabs] of Object.entries({home:['today','quests','expeditions'],maps:['atlas'],ops:['events','decisive','loot','shop'],fleet:['lineup','yard','training','equipment']}))"+
+            "for(const tab of tabs){const begin=performance.now();UI.go(id,tab);"+
+            "if(!document.querySelector('#main > *')||V.tab!==tab)throw Error('view');"+
+            "document.body.offsetHeight;worst=Math.max(worst,performance.now()-begin);n++}"+
+            "if(n!==12)throw Error('tab count');UI.go('home','today');UI.dailyRound();"+
+            "window.onLadyFleet([{kind:'team',team:1,ships:S.port.ships.slice(0,6).map(({name,level,type},position)=>({name,level,type,position}))}]);"+
+            "if(V.fleetRead?.length!==6||!UI.backTo()||V.fleetRead)throw Error('team');UI.close();"+
+            "window.onLadyScan('潜艇核心10');if(!V.readings?.length)throw Error('scan');UI.close();"+
+            "if(document.querySelector('dialog[open]')||V.readings?.length||V.busy)throw Error('leak');"+
+            "return [document.getElementsByTagName('*').length,Math.ceil(worst)]})()";
+        int base=0,worst=0;
+        for(int i=0;i<8;i++){
+            JSONArray metrics=new JSONArray(eval(web,cycle));
+            if(i==0)base=metrics.getInt(0);
+            if(Math.abs(metrics.getInt(0)-base)>20||base<50)throw new AssertionError("growing document");
+            worst=Math.max(worst,metrics.getInt(1));
+        }
+        if(worst>2300)throw new AssertionError("blocking render "+worst);
+        return "96 tabs, 24 sheets, 1200 ships, nodes="+base+", slowestSyncMs="+worst;
+    }
+    private String checkView(JSONObject frame)throws Exception{
         CompletableFuture<String> result=new CompletableFuture<>();
         final WebView[] browser={null};
         runOnMainSync(()->{
@@ -596,7 +759,7 @@ public final class Check extends Instrumentation {
                         return Main.asset(getTargetContext(),r);
                     }
                     @Override public void onPageFinished(WebView v,String url){
-                        String js="(()=>{try{Object.assign(UI.S,Lex.create());UI.draw();"+
+                        String js="(()=>{try{if(!("+Main.READY+"))return 'incomplete page';Object.assign(UI.S,Lex.create());UI.draw();"+
                             "if(!UI.linked||!document.querySelector('[data-action=profile]'))return 'boot';"+
                             "window.onLadyScan(JSON.parse("+JSONObject.quote(frame.toString())+"));"+
                             "if(document.querySelectorAll('#sheet [data-read]:checked').length!==5)return 'read';"+
@@ -612,6 +775,7 @@ public final class Check extends Instrumentation {
         try{
             String value=result.get(13,TimeUnit.SECONDS);
             if(!"\"170,23,30,40,8 潜艇\"".equals(value))throw new AssertionError("Native WebView pipeline "+value);
+            return stressView(browser[0]);
         }finally{runOnMainSync(()->{if(browser[0]!=null)browser[0].destroy();});}
     }
     @Override public void onCreate(Bundle args){start();}
@@ -634,9 +798,10 @@ public final class Check extends Instrumentation {
                 JSONObject output=v.scan(image);
                 answer.putString("ocr",output.getJSONArray("lines").toString());
                 if(output.getJSONArray("lines").length()<5||!output.toString().contains("潜艇"))throw new AssertionError("missing Chinese OCR");
-                checkView(output);
+                answer.putString("uiStress",checkView(output));
                 checkEntry();
                 checkNumbers(v);
+                checkGuard();
                 checkDaily();
                 checkTour();
                 checkTrophies();
@@ -707,7 +872,7 @@ public final class Check extends Instrumentation {
                 try{v.execute(new Jobs.Job("decisive","决战修理舰船",new JSONObject(String.format(unit,"决战修理舰船"))));}
                 catch(IllegalStateException expected){denied=true;}
                 if(!denied||inputs[0]!=1)throw new AssertionError("unbudgeted repair");
-                answer.putString("checks","Daily tour, bath timers, free gestures, quick switch, WebView OCR, save, lowest core, HP vs fuel and ammo, preflight, 3-4, rotation, synthetic input only, repair budget, PNG decode");
+                answer.putString("checks","Timeout, cancel, 500 double-starts, daily tour, bath timers, free gestures, quick switch, WebView OCR, save, lowest core, HP vs fuel and ammo, preflight, 3-4, rotation, synthetic input only, repair budget, PNG decode");
             }
             try(Vision v=new Vision(getTargetContext(),null)){
                 java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();

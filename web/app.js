@@ -16,6 +16,12 @@
   const needAccess=()=>note('联动版需手动开启「太太助手 · 战舰少女R 联动」。返回后仍须确认本轮。可随时在系统设置里关闭。','ShieldAlert','warm')+
     act('accessSettings','打开系统无障碍设置','Settings','btn secondary');
   action('accessSettings',()=>{if(linked)android.settings()});
+  function lastPractice(){
+    const {fleet,formation}=S.config.exercise;
+    const lead=S.fleets[fleet-1]?.[0]?.ship?.trim();
+    if(!lead||!/(演习阵型未能确认|未确认演习阵型与旗舰|演习结算未完成核对)/.test(S.runs[0]||''))return null;
+    return {fleet,formation,lead};
+  }
   function dailyRound(){
     if(!linked)return;
     const ready=connected(),stock=S.port.items['建造图纸'];
@@ -39,10 +45,30 @@
       </div>
       <p class="muted">${recipe?'油弹钢铝 '+recipe.join(' / ')+'。':''}每天最多建一艘，重试共用上限。${Number.isInteger(stock)?'上次记录 '+stock+' 张，':''}至少留 ${reserve} 张。演习看不清舰种就跳过。不花钻石，不用快修、快建。</p>
       ${check('id="roundMirror"',false,'黑屏时用系统临时共享。系统可能共享整屏，仅游戏前台读图，结束即关闭。','consent')}`:needAccess()}
+      ${ready&&lastPractice()?act('unfinishedExercise','继续上次演习','Swords','btn secondary'):''}
       <div class="row gap wraprow">${act('smartDay','按进度安排','ListChecks','link')}${ready&&android.testCard?act('testCard','读屏自检','ScanLine','link'):''}</div>`,
       act('close','取消','','btn secondary')+(ready?act('checkRound','只检查','ScanLine','btn secondary')+act('runRound','开始日常','Play','btn primary'):''));
   }
   UI.dailyRound=dailyRound;
+  action('unfinishedExercise',()=>{
+    const prior=lastPractice();
+    if(!connected()||!prior)return;
+    modal('继续上次演习',`<p>请确认游戏仍停在本场演习的选阵或结算画面。</p>
+      <p>${prior.fleet} 队 · 旗舰 ${esc(prior.lead)} · ${esc(prior.formation)}</p>
+      <p>只完成当前演习并检查快修库存，不追击、不开新场、不花道具。普通出征不能用这个入口。</p>
+      ${check('id="exerciseConfirm"',false,'游戏仍在本场演习的选阵或结算页','consent')}
+      ${check('id="practiceMirror"',false,'本轮允许系统临时共享，仅游戏前台读图，完成即关闭','consent')}`,
+      act('close','返回','','btn secondary')+act('resumeExercise','完成本场','Play','btn primary'));
+  });
+  action('resumeExercise',()=>{
+    const prior=lastPractice();
+    if(V.busy||!connected()||!prior||$('sheet-title')?.textContent!=='继续上次演习')return;
+    if(!$('exerciseConfirm')?.checked)return toast('请先核对当前画面');
+    const plan={count:0,reserve:1,target:'',exercise:true,skipSubs:true,fleet:prior.fleet,formation:prior.formation,
+      supply:false,repair:false,expedition:false,claim:false,resume:prior.lead};
+    if(android.startLocal(JSON.stringify({type:'daily',confirmed:true,plan,...($('practiceMirror').checked?{mirror:true}:{})})))close();
+    else toast('演习未启动，请核对联动服务');
+  });
   action('waitVoyage',()=>{
     modal('等待远征',`<p>单独等一批远征回港。只收已经到港的队伍并原队续派，收完或超时即结束。不会取消远征或改队。</p>
       ${field('最多等待',select('waitLimit',[[15,'15 分钟'],[30,'30 分钟'],[60,'1 小时'],[120,'2 小时'],[240,'4 小时']],30,'等待远征时长'))}

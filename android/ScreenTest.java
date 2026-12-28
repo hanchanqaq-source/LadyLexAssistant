@@ -26,6 +26,10 @@ final class ScreenTest implements Runnable {
         activity=a;service=svc;worker=executor;done=end;card=new ImageView(a);
     }
     public void run(){
+        try{showCard();}
+        catch(RuntimeException|OutOfMemoryError error){finish("测试卡无法显示，请检查可用内存");}
+    }
+    private void showCard(){
         reference=Bitmap.createBitmap(1280,720,Bitmap.Config.ARGB_8888);
         Canvas c=new Canvas(reference);
         Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -43,10 +47,12 @@ final class ScreenTest implements Runnable {
     private boolean own(){
         if(finished||Main.service!=service||!card.isShown()||!card.hasWindowFocus()||
            activity.isDestroyed()||activity.isFinishing()||card.getWidth()<300)return false;
-        AccessibilityNodeInfo root=service.getRootInActiveWindow();
-        if(root==null)return false;
-        try{return Main.LINKED_APP.contentEquals(String.valueOf(root.getPackageName()));}
-        finally{root.recycle();}
+        try{
+            AccessibilityNodeInfo root=service.getRootInActiveWindow();
+            if(root==null)return false;
+            try{return Main.LINKED_APP.contentEquals(String.valueOf(root.getPackageName()));}
+            finally{root.recycle();}
+        }catch(RuntimeException ex){return false;}
     }
     private void capture(){
         if(!own()){finish("太太不在前台，取消自检");return;}
@@ -62,9 +68,11 @@ final class ScreenTest implements Runnable {
                         Bitmap image;
                         try{image=wrapped.copy(Bitmap.Config.ARGB_8888,false);}
                         finally{wrapped.recycle();}
+                        if(image==null)throw new IllegalStateException();
                         Bitmap source=reference;
-                        worker.execute(()->compare(source,image));
-                    }catch(RuntimeException e){finish("无法读取测试卡");}
+                        try{worker.execute(()->compare(source,image));}
+                        catch(RuntimeException|OutOfMemoryError stopped){image.recycle();throw stopped;}
+                    }catch(RuntimeException|OutOfMemoryError e){finish("无法读取测试卡");}
                 }
             });
         }catch(RuntimeException e){finish("读屏自检未启动");}
@@ -93,6 +101,6 @@ final class ScreenTest implements Runnable {
         if(card.getParent() instanceof ViewGroup)((ViewGroup)card.getParent()).removeView(card);
         done.run();
         android.util.Log.i("LadyLexStatus","test "+message);
-        Main.deliver(null,"读屏自检 · "+message);
+        Main.deliver("","读屏自检 · "+message);
     }
 }

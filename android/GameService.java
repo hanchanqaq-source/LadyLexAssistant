@@ -27,6 +27,7 @@ import org.json.JSONObject;
 public final class GameService extends AccessibilityService implements Main.Link {
     private final Handler ui=new Handler(Looper.getMainLooper());
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
+    private final ExecutorService observer=Executors.newSingleThreadExecutor();
     private volatile Session current;
     private LinearLayout panel;
     private TextView status;
@@ -61,7 +62,10 @@ public final class GameService extends AccessibilityService implements Main.Link
             s.share=ScreenShare.begin(this,permission,()->s.stop("系统已结束临时共享"));
         }
         current=s;
-        worker.execute(s);
+        try{worker.execute(s);}
+        catch(RejectedExecutionException failure){
+            current=null;s.stop("服务尚未就绪，本轮未开始");throw failure;
+        }
     }
     @Override public void cancel(String why){
         Session s=current;
@@ -71,7 +75,7 @@ public final class GameService extends AccessibilityService implements Main.Link
     @Override public void onDestroy(){
         if(Main.service==this)Main.service=null;
         cancel("服务已关闭");removePanel();
-        worker.shutdownNow();super.onDestroy();
+        observer.shutdown();worker.shutdownNow();super.onDestroy();
     }
     @Override public void onAccessibilityEvent(AccessibilityEvent event){
         // Never inspect text, names of other apps or the contents of any accessibility subtree.
@@ -149,11 +153,23 @@ public final class GameService extends AccessibilityService implements Main.Link
                 s.bounds=new Rect(xy[0],xy[1],xy[0]+v.getWidth(),xy[1]+v.getHeight());
             });
             wm.addView(panel,lp);
+            s.progress=now();
             s.panelReady=true;
             ui.post(new Runnable(){
                 @Override public void run(){
                     if(current!=s||!s.running)return;
-                    if(s.window()<0){s.stop("已离开游戏或锁屏，已停止");return;}
+                    if(now()>=s.expires){s.stop("本轮已到安全时限");return;}
+                    if(RunSafety.stalled(now(),s.progress,55000)){
+                        s.stop("识别长时间无进展，本轮已停止");return;
+                    }
+                    // Avoid periodic accessibility binder queries on the main looper.
+                    if(s.checkPending.compareAndSet(false,true)){
+                        try{observer.execute(()->{
+                            try{
+                                if(current==s&&s.running&&s.window()<0)s.stop("已离开游戏或锁屏，已停止");
+                            }finally{s.checkPending.set(false);}
+                        });}catch(RejectedExecutionException e){s.stop("服务已关闭");return;}
+                    }
                     ui.postDelayed(this,400);
                 }
             });
@@ -170,7 +186,8 @@ public final class GameService extends AccessibilityService implements Main.Link
         ScreenShare.Session share;
         Daily daily;
         int voyageMinutes;
-        final AtomicBoolean manual=new AtomicBoolean();
+        final AtomicBoolean manual=new AtomicBoolean(),checkPending=new AtomicBoolean();
+        volatile long progress=now();
         final long expires;
         final int sessionMinutes;
         volatile boolean running=true,started,panelReady,follow,reopen;
@@ -210,6 +227,16 @@ public final class GameService extends AccessibilityService implements Main.Link
             ui.post(()->{if(share!=null)share.finish();if(current==this)removePanel();});
         }
         private volatile Rect bounds;
+        @Override public void liftPanel(boolean aboveLabels){
+            ui.post(()->{
+                if(current!=this||!running||panel==null)return;
+                try{
+                    WindowManager.LayoutParams lp=(WindowManager.LayoutParams)panel.getLayoutParams();
+                    lp.y=aboveLabels?-Math.round(screenH*.17f):0;
+                    wm.updateViewLayout(panel,lp);
+                }catch(RuntimeException ex){stop("无法移动停止按钮，已中断");}
+            });
+        }
         private volatile String caption="准备中";
         @Override public boolean ownLabel(String text,JSONArray box,int w,int h){
             // MediaProjection includes our stop control. Exclude its own words
@@ -222,6 +249,7 @@ public final class GameService extends AccessibilityService implements Main.Link
                 x+box.optInt(2)<=r.right+6&&y>=r.top-4&&y+box.optInt(3)<=r.bottom+6;
         }
         @Override public void stage(String name){
+            progress=now();
             if(portCheck)android.util.Log.i("LadyLexStatus","stage "+name);
             final String value=name.length()>7?name.substring(0,7):name;
             ui.post(()->{if(status!=null&&current==this&&running){caption=value.replace(" ","");status.setText(value);}});
@@ -231,7 +259,7 @@ public final class GameService extends AccessibilityService implements Main.Link
             if(pause>0)SystemClock.sleep(pause);
             int win=window();
             if(!panelReady||win<0)throw new IllegalStateException("离开游戏");
-            lastFrame=now();
+            lastFrame=progress=now();
             if(share!=null){
                 Point size=new Point();wm.getDefaultDisplay().getRealSize(size);
                 Bitmap b=share.take(size,()->window()==win);
@@ -256,8 +284,12 @@ public final class GameService extends AccessibilityService implements Main.Link
                     finally{if(wrapper!=null)wrapper.recycle();}
                 }
             };
-            if(Build.VERSION.SDK_INT>=34)takeScreenshotOfWindow(win,getMainExecutor(),callback);
-            else takeScreenshot(Display.DEFAULT_DISPLAY,getMainExecutor(),callback);
+            Executor capture=command->{
+                try{observer.execute(command);}
+                catch(RejectedExecutionException stopped){command.run();} // close a late buffer after shutdown
+            };
+            if(Build.VERSION.SDK_INT>=34)takeScreenshotOfWindow(win,capture,callback);
+            else takeScreenshot(Display.DEFAULT_DISPLAY,capture,callback);
             try{
                 Bitmap b=future.get(5,TimeUnit.SECONDS);
                 if(window()!=win){b.recycle();throw new IllegalStateException("页面已切换");}
@@ -268,24 +300,23 @@ public final class GameService extends AccessibilityService implements Main.Link
         @Override public boolean move(int x,int y,int a,int b,int ms){
             if(read||!started||!live()||window()<0||now()-lastFrame>6000||++attempts>2400)return false;
             final CompletableFuture<Boolean> done=new CompletableFuture<>();
-            ui.post(()->{
-                try{
-                    if(done.isCancelled()||current!=this||!running||panel==null||window()<0){done.complete(false);return;}
-                    Point size=new Point();wm.getDefaultDisplay().getRealSize(size);
-                    int[] pos=new int[2];panel.getLocationOnScreen(pos);
-                    Rect area=new Rect(pos[0],pos[1],pos[0]+panel.getWidth(),pos[1]+panel.getHeight());
-                    if(screenW!=size.x||screenH!=size.y||area.contains(x,y)||area.contains(a,b)){done.complete(false);return;}
-                    Path path=new Path();path.moveTo(x,y);
-                    if(x!=a||y!=b)path.lineTo(a,b);
-                    GestureDescription gesture=new GestureDescription.Builder()
-                        .addStroke(new GestureDescription.StrokeDescription(path,0,ms<=0?60:Math.max(50,ms))).build();
-                    if(!dispatchGesture(gesture,new GestureResultCallback(){
-                        @Override public void onCompleted(GestureDescription g){done.complete(true);}
-                        @Override public void onCancelled(GestureDescription g){done.complete(false);}
-                    },ui))done.complete(false);
-                }catch(RuntimeException e){done.complete(false);}
-            });
-            try{return done.get(ms+2000L,TimeUnit.MILLISECONDS)&&live();}
+            try{
+                // The layout listener publishes an immutable snapshot. Binder lookups,
+                // high-resolution frame copies and gesture submission stay off the UI thread.
+                Rect area=bounds;
+                Point size=new Point();wm.getDefaultDisplay().getRealSize(size);
+                if(screenW!=size.x||screenH!=size.y||area==null||area.contains(x,y)||area.contains(a,b))return false;
+                Path path=new Path();path.moveTo(x,y);
+                if(x!=a||y!=b)path.lineTo(a,b);
+                GestureDescription gesture=new GestureDescription.Builder()
+                    .addStroke(new GestureDescription.StrokeDescription(path,0,ms<=0?60:Math.max(50,ms))).build();
+                if(window()<0||!running||current!=this||!panelReady||!area.equals(bounds)||now()-lastFrame>6000)return false;
+                if(!dispatchGesture(gesture,new GestureResultCallback(){
+                    @Override public void onCompleted(GestureDescription g){done.complete(true);}
+                    @Override public void onCancelled(GestureDescription g){done.complete(false);}
+                },ui))return false;
+                return done.get(ms+2000L,TimeUnit.MILLISECONDS)&&live();
+            }catch(InterruptedException e){Thread.currentThread().interrupt();return false;}
             catch(Exception e){return false;}
             finally{done.cancel(false);}
         }
@@ -294,7 +325,7 @@ public final class GameService extends AccessibilityService implements Main.Link
             long next=0;
             while(live()){
                 if(pages.length()>=32){stop("已收集 32 页，请先核对");break;}
-                if(!manual.getAndSet(false)&&(!follow||now()<next)){SystemClock.sleep(90);continue;}
+                if(!manual.getAndSet(false)&&(!follow||now()<next)){progress=now();SystemClock.sleep(90);continue;}
                 stage("识别中");
                 Bitmap b=frame();
                 JSONObject page;
@@ -336,6 +367,11 @@ public final class GameService extends AccessibilityService implements Main.Link
                     }
                     else if(tour){
                         Inspection inspector=new Inspection(GameService.this);
+                        if(daily!=null&&daily.finishing()){
+                            daily.finishExercise(v,this,inspector,pages);
+                            if(live()){reopen=true;stop("已回到母港");}
+                            return;
+                        }
                         if(portCheck)inspector.awaitHome(v,this,voyageMinutes>0||daily!=null&&daily.voyageSelected()?new Voyages(GameService.this):null);
                         if(voyageMinutes>0){
                             inspector.bind(v,this);
@@ -389,12 +425,13 @@ public final class GameService extends AccessibilityService implements Main.Link
             }catch(Throwable t){stop("本轮已停止，请核对画面、系统版本和可用内存");}
             finally{
                 if(running)stop("已停止");
+                final String script=Main.encodePages(pages);
                 ui.post(()->{
                     if(share!=null)share.finish();
                     if(current!=this)return;
                     current=null;removePanel();
                     String result=daily!=null?daily.report(reason):read||tour||shelf?reason+" · "+pages.length()+" 页待核对":reason;
-                    Main.deliver(pages,result);
+                    Main.deliver(script,result);
                     Toast.makeText(GameService.this,result,Toast.LENGTH_SHORT).show();
                     if(reopen){
                         try{startActivity(new Intent(GameService.this,Main.class)

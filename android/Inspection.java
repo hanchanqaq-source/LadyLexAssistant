@@ -149,6 +149,10 @@ final class Inspection {
         return false;
     }
     int[] action(String name,JSONObject p)throws Exception{
+        if(name.equals("returnPrep"))return Arena.prepPage(new DailyPage(p))?new int[]{
+            Math.round(61*p.getInt("width")/1920f),Math.round(56*p.getInt("height")/1080f)}:null;
+        if(name.equals("returnArena"))return Daily.opponents(new DailyPage(p))?new int[]{
+            Math.round(61*p.getInt("width")/1920f),Math.round(56*p.getInt("height")/1080f)}:null;
         if(name.equals("returnVoyage"))return Voyages.list(new DailyPage(p))?new int[]{
             Math.round(61*p.getInt("width")/1920f),Math.round(56*p.getInt("height")/1080f)}:null;
         if(name.equals("returnShipCard"))return Outfit.matches(p,null)?new int[]{
@@ -214,7 +218,7 @@ final class Inspection {
         return objective&&found.size()==labels.length;
     }
     private String navigation(JSONObject page)throws Exception{
-        for(String step:new String[]{"backFromQuest","backFromBattle","closeResources","closeMenu","backFromYard","returnFormula","returnDock","returnShipCard","returnVoyage"})
+        for(String step:new String[]{"backFromQuest","backFromBattle","closeResources","closeMenu","backFromYard","returnFormula","returnDock","returnShipCard","returnVoyage","returnArena","returnPrep"})
             if(action(step,page)!=null)return step;
         return null;
     }
@@ -235,6 +239,7 @@ final class Inspection {
             android.graphics.Point bath;
             try{
                 p=v.startup(b);refineYard(v,p,b);Bath.refine(v,p,b);bath=Bath.recover(p,b);
+                if(bath==null)bath=Arena.closeButton(new DailyPage(p),b);
                 if((frames==1||frames==5)&&bath==null)Bath.diagnostics(p,b);
             }finally{b.recycle();}
             if(!d.live())break;
@@ -253,10 +258,10 @@ final class Inspection {
             broken=0;
             String next=navigation(p);
             if(next==null&&bath!=null&&bath.equals(priorBath)){
-                if(++returns>4)throw new IllegalStateException("浴场未能正常返回");
+                if(++returns>4)throw new IllegalStateException("未能从当前页面返回母港");
                 d.stage("返回母港");
                 int x=Math.round(bath.x*p.getInt("width")/1920f),y=Math.round(bath.y*p.getInt("height")/1080f);
-                if(!d.move(x,y,x,y,0))throw new IllegalStateException("浴场已中断");
+                if(!d.move(x,y,x,y,0))throw new IllegalStateException("检查已中断");
                 priorBath=null;previous=null;titles=0;SystemClock.sleep(1700);continue;
             }
             priorBath=next==null?bath:null;

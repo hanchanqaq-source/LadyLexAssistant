@@ -20,6 +20,14 @@ final class Daily {
         this.context=context;this.rules=rules;
         book=new DailyRules.Book(rules,context.getSharedPreferences("daily-limits",Context.MODE_PRIVATE));
     }
+    boolean finishing(){return !rules.resume.isEmpty();}
+    void finishExercise(Vision v,Vision.Device d,Inspection nav,JSONArray pages)throws Exception{
+        if(!finishing())throw new IllegalStateException("没有未完演习");
+        nav.bind(v,d);
+        new Arena(nav,v,d,rules).resume();
+        record("已结算上次演习，未重新挑战");
+        new Bath(context,v,d).inspectStock(pages);
+    }
     boolean voyageSelected(){return rules.expedition;}
     void record(String result){
         android.util.Log.i("LadyLexStatus","daily "+result);
@@ -139,23 +147,7 @@ final class Daily {
             p.only("挑战",1482,720,1767,823)!=null&&!p.has("出征准备|出击|战斗结果");
     }
     private void exercise()throws Exception{
-        device.stage("核对演习");
-        inspection.atHome();inspection.step("sail");
-        DailyPage p=new DailyPage(inspection.sync());
-        if(inspection.action("battle",p.page)==null||p.only("演习",486,2,651,79)==null||
-           inspection.action("battle",inspection.sync())==null)throw new IllegalStateException("未确认演习导航");
-        tap(p.page,590,51,1980);
-        DailyPage list=new DailyPage(inspection.sync());
-        if(!opponents(list))throw new IllegalStateException("未确认演习列表，没有挑战");
-        Inspection.Line button=list.only("挑战",1460,130,1810,260);
-        DailyPage again=new DailyPage(inspection.sync());
-        Inspection.Line next=again.only("挑战",1460,130,1810,260);
-        if(button==null||next==null||!opponents(again)||Math.abs(button.y-next.y)>4)
-            throw new IllegalStateException("演习首位状态待核对");
-        device.stage("核对对手");
-        tap(again.page,(int)next.x+44,(int)next.y+21,1580);
-        if(!details(new DailyPage(inspection.sync())))throw new IllegalStateException("未确认对手页，没有出战");
-        throw new IllegalStateException("正在核对对手舰种，未出战");
+        record(new Arena(inspection,vision,device,rules).run());
     }
     private void build(JSONObject stock)throws Exception{
         int due=goals.builds();
