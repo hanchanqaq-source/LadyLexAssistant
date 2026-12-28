@@ -76,7 +76,13 @@ final class DailyPage {
     String receipt(String title,boolean tool){return receipt(title,tool,false);}
     String receipt(String title,boolean tool,boolean torch){
         if(tool&&torch)return null;
+        boolean single=tool&&only("燃料",622,488,670,529)!=null;
         Inspection.Line item=tool?only("快速修理工具",902,488,1040,533):null;
+        if(single&&item==null){
+            for(Inspection.Line r:rows)
+                if(r.x>=902&&r.x<=1013&&r.y>=488&&r.y<=532&&r.score>=.90&&
+                   r.text.contains("修理")&&"快速修理工具".contains(r.text))item=r;
+        }
         if(!"获得".equals(title)||!safeExcept(item)||has("是否|取消|确定|选择奖励|需要支付|警告|再领|购买|使用|点击领取")||
                 count("确认")!=1||only("确认",880,564,950,612)==null||!has("^任务目标"))return null;
         int i=0;
@@ -84,7 +90,7 @@ final class DailyPage {
             if(!at(tab,300+248*i++,21))return null;
         StringBuilder result=new StringBuilder();
         i=0;
-        String[] columns=tool?new String[]{"钢材","铝材",""}:
+        String[] columns=single?new String[]{"燃料","钢材"}:tool?new String[]{"钢材","铝材",""}:
             torch?new String[]{"燃料","弹药"}:new String[]{"燃料","弹药","钢材","铝材"};
         for(String label:columns){
             int x=646+164*i++;
@@ -98,18 +104,19 @@ final class DailyPage {
             if(amount==null)return null;
             result.append('/').append(amount);
         }
-        if(torch){
+        if(single||torch){
             // One supply reward with a scrolling name and no stack count.
-            // Require the label in the third column, never a construction action.
-            if(!"/100/100".contentEquals(result)||has("建造中|费用|加速|完成建造|建造完成|道具不足"))return null;
+            // The icon, both amounts and the second resource must also match.
+            if(!"/100/100".contentEquals(result)||has("建造中|费用|加速|完成建造|建造完成|道具不足|修理中|完成修理|修理完成"))return null;
+            String verb=single?"修理":"建造";
             int labels=0;
             for(Inspection.Line r:rows){
                 if(r.x<902||r.x>1350||r.y<440||r.y>532)continue;
-                if(r.x>1013||r.y<488||r.score<.90||r.text.length()<3||!r.text.contains("建造")||
-                    !"快速建造工具".contains(r.text))return null;
+                if(r.x>1013||r.y<488||r.score<.90||r.text.length()<3||!r.text.contains(verb)||
+                    !("快速"+verb+"工具").contains(r.text))return null;
                 labels++;
             }
-            return labels==1?"build-tool"+result:null;
+            return labels==1?(single?"repair-tool":"build-tool")+result:null;
         }
         if(tool){
             // The tool name scrolls under the icon. Its letters may fragment.

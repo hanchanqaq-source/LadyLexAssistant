@@ -106,10 +106,24 @@ final class BattleReport {
         }
         return mask;
     }
-    // Both gauges lose a fifth per daytime fight. Each attempted detour uses
-    // another tenth of fuel, even on failure. Never infer movement from this estimate.
-    private static boolean exact(String value,int amount){
-        return value.equals(amount+"%")||value.equals(amount+".0%");
+    // Compare in tenths of a percent. A detour costs whole fuel units even
+    // on failure. No tolerances: for a confirmed 15-unit tank after three
+    // daytime fights and one detour, (15-9-2)/15 is displayed as 26.7%.
+    private static boolean exact(String value,int tenths){
+        return value.equals((tenths/10)+"."+(tenths%10)+"%")||
+            tenths%10==0&&value.equals((tenths/10)+"%");
+    }
+    private static int oilTenths(Passage plan,int battles,int attempts)throws Exception{
+        int ordinary=1000-200*battles-100*attempts;
+        if(plan==null||attempts!=1||!plan.code.matches("2-6|7-5"))return ordinary;
+        for(int i=0;i<plan.roster.length();i++){
+            JSONObject r=plan.roster.getJSONObject(i);
+            if(!"驱逐".equals(r.getString("type"))||!Chart.normalize(r.getString("name")).matches("雷改?"))continue;
+            int capacity=15;
+            int units=capacity-battles*(capacity/5)-attempts*((capacity+9)/10);
+            return (1000*units+capacity/2)/capacity;
+        }
+        return ordinary;
     }
     interface GaugeReader {String read(boolean fuel,int pad)throws Exception;}
     static GaugeReader local(Bitmap image,Vision reader){
@@ -127,9 +141,9 @@ final class BattleReport {
         }
         return true;
     }
-    private static boolean enough(DailyPage p,int battles,int attempts,GaugeReader reader)throws Exception{
-        if(battles<1||battles>4||attempts<0||attempts>3)return false;
-        int rounds=100-20*battles,oil=rounds-10*attempts;
+    private static boolean enough(DailyPage p,Passage plan,int battles,int attempts,GaugeReader reader)throws Exception{
+        if(battles<1||battles>4||attempts<0||attempts>3||plan!=null&&attempts>SeaBattle.detourLimit(plan.code))return false;
+        int rounds=1000-200*battles,oil=oilTenths(plan,battles,attempts);
         if(oil<=0)return false;
         boolean[] seen=new boolean[2],matched=new boolean[2];
         for(Inspection.Line r:p.rows){
@@ -157,6 +171,9 @@ final class BattleReport {
         }
         return out.toString();
     }
+    static boolean permit(DailyPage p,Passage plan,int battles,int attempts,int earlier,int later,GaugeReader reader)throws Exception{
+        return permit(p,plan.code,battles,attempts,earlier,later,reader,plan);
+    }
     static boolean permit(DailyPage p,String map,int battles,int earlier,int later)throws Exception{
         return permit(p,map,battles,0,earlier,later);
     }
@@ -164,8 +181,11 @@ final class BattleReport {
         return permit(p,map,battles,attempts,earlier,later,null);
     }
     static boolean permit(DailyPage p,String map,int battles,int attempts,int earlier,int later,GaugeReader reader)throws Exception{
+        return permit(p,map,battles,attempts,earlier,later,reader,null);
+    }
+    private static boolean permit(DailyPage p,String map,int battles,int attempts,int earlier,int later,GaugeReader reader,Passage plan)throws Exception{
         return earlier==63&&later==63&&SeaBattle.decision(p,map)&&
             !p.has("大破|中破|受损|小破|重伤|严重|危险|撤离|无法作战|休整|损管|警告|修理")&&
-            enough(p,battles,attempts,reader);
+            enough(p,plan,battles,attempts,reader);
     }
 }

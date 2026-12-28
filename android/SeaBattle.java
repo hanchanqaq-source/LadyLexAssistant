@@ -380,7 +380,7 @@ final class SeaBattle {
                 green=result==1&&BattleReport.allBands(b);
                 if(result==1)mask=BattleReport.read(p,b,plan,inspector.reportReader());
                 badge=state.equals("exp")&&p.plain()&&p.rows.size()<=13&&rewardShape(b);
-                permit=!returnOnly&&BattleReport.permit(p,plan.code,count,attempts,firstMask,finalMask,
+                permit=!returnOnly&&BattleReport.permit(p,plan,count,attempts,firstMask,finalMask,
                     BattleReport.local(b,inspector.reportReader()));
             }finally{b.recycle();}
             if(atPort(p)){

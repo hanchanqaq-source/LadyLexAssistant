@@ -109,6 +109,28 @@ public final class Check extends Instrumentation {
         rewards.getJSONObject(4).put("text","150");
         if(new DailyPage(torch).receipt("获得",false,true)!=null)throw new AssertionError("unexpected ammo");
         rewards.getJSONObject(4).put("text","100");
+        JSONObject wrench=new JSONObject(torch.toString());
+        JSONArray singleTools=wrench.getJSONArray("lines");
+        singleTools.getJSONObject(3).put("text","钢材");
+        JSONObject rolling=singleTools.getJSONObject(singleTools.length()-1);
+        for(String label:new String[]{"修理工具","快速修理工具","速修理","快速修理","修理工"}){
+            rolling.put("text",label);
+            DailyPage single=new DailyPage(wrench);
+            if(!"repair-tool/100/100".equals(single.receipt("获得",true))||
+                single.receipt("获得",false,true)!=null||single.receipt("获得")!=null||
+                single.receipt("获得",true,true)!=null||single.receipt("使用",true)!=null)
+                throw new AssertionError("one green repair tool with fuel and steel");
+        }
+        for(String label:new String[]{"修理","工具","购买修理工具","使用快速修理工具","快速建造工具","速修理费用"}){
+            rolling.put("text",label);
+            if(new DailyPage(wrench).receipt("获得",true)!=null)throw new AssertionError("unsafe repair label");
+        }
+        rolling.put("text","修理工具");
+        singleTools.getJSONObject(4).put("text","90");
+        if(new DailyPage(wrench).receipt("获得",true)!=null)throw new AssertionError("wrong amount of steel");
+        singleTools.getJSONObject(4).put("text","100");
+        hit(wrench,"1",1028,468);
+        if(new DailyPage(wrench).receipt("获得",true)!=null)throw new AssertionError("unverified green stack");
         hit(torch,"10",1027,461);
         if(new DailyPage(torch).receipt("获得",false,true)!=null)throw new AssertionError("unexpected stacked tool");
         JSONObject bonus=new JSONObject(receipt.toString());
@@ -587,6 +609,32 @@ public final class Check extends Instrumentation {
         if(!BattleReport.permit(skipped,"2-5",1,1,63,63)||BattleReport.permit(skipped,"2-5",1,0,63,63)||
             BattleReport.permit(skipped,"2-5",1,1,0,63)||BattleReport.permit(onward,"2-5",1,1,63,63))
             throw new AssertionError("detour changes fuel only and cannot grant permission");
+        JSONObject rounded=new JSONObject(question.toString());
+        JSONArray rows26=rounded.getJSONArray("lines");
+        rows26.getJSONObject(0).put("text","2-6|深海前哨北方地区");
+        JSONObject escort26=new JSONObject(plan.toString()).put("code","2-6");
+        escort26.getJSONArray("roster").put(3,new JSONObject("{name:'雷',type:'驱逐',level:90,gear:['九三式水中听音机','三式爆雷投射机']}"));
+        Passage smallTank=new Passage(escort26);
+        for(int n=1;n<=4;n++){
+            rows26.getJSONObject(6).put("text",(100-20*n)+".0%");
+            rows26.getJSONObject(7).put("text",(86-20*n)+".7%");
+            DailyPage partialFuel=new DailyPage(rounded);
+            if(!BattleReport.permit(partialFuel,smallTank,n,1,63,63,null)||
+                BattleReport.permit(partialFuel,"2-6",n,1,63,63)||
+                BattleReport.permit(partialFuel,smallTank,n,0,63,63,null)||
+                BattleReport.permit(partialFuel,smallTank,n,1,63,61,null))
+                throw new AssertionError("whole unit fuel cost on a 15 unit destroyer");
+        }
+        rows26.getJSONObject(6).put("text","40.0%");
+        for(String wrong:new String[]{"26.6%","26.8%","26.7","30.0%","2.67%","6.7%","0%"}){
+            rows26.getJSONObject(7).put("text",wrong);
+            if(BattleReport.permit(new DailyPage(rounded),smallTank,3,1,63,63,null))
+                throw new AssertionError("wrong fuel amount");
+        }
+        rows26.remove(7);
+        if(!BattleReport.permit(new DailyPage(rounded),smallTank,3,1,63,63,(fuel,pad)->"26.7%")||
+            BattleReport.permit(new DailyPage(rounded),smallTank,3,1,63,63,(fuel,pad)->pad==0?"26.7%":"30%"))
+            throw new AssertionError("both local fuel reads must agree");
         JSONObject postTurn=new JSONObject(question.toString());
         postTurn.getJSONArray("lines").getJSONObject(6).put("text","40.0%");
         postTurn.getJSONArray("lines").remove(7);
