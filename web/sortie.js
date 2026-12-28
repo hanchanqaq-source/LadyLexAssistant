@@ -136,7 +136,7 @@ window.Sortie=(function(C,G,L,H){
     if(!Array.isArray(items)||items.length!==4||level<90)return false;
     const kinds=items.map(n=>C.gear[n]?.[0]);
     return type==='重巡'&&kinds.filter(k=>k==='中型主炮（重）').length>=2||
-      type==='轻母'&&kinds.includes('常规战斗机')&&kinds.some(k=>['常规轰炸机','攻击机'].includes(k));
+      ['装母','轻母'].includes(type)&&kinds.includes('常规战斗机')&&kinds.some(k=>['常规轰炸机','攻击机'].includes(k));
   }
   function northGroup(roster){
     if(roster.length!==6||!northTail.every((type,i)=>roster[i+1]?.type===type&&roster[i+1].level>=75))return false;
@@ -147,7 +147,7 @@ window.Sortie=(function(C,G,L,H){
   // positions to obtain a different branch, or turn a preview into a sortie.
   function shortNorth(s,code,now=Date.now()){
     if(code!=='2-6')return null;
-    for(const kind of ['重巡','轻母']){
+    for(const kind of ['装母','重巡','轻母']){
       const plan=changes(s,code,0,now,kind)?.[0];
       if(plan&&northGroup(plan.roster))return plan;
     }
@@ -231,8 +231,8 @@ window.Sortie=(function(C,G,L,H){
     const heldBack=blockedReliefs(s,now);
     const pool=p.ships.filter(v=>allowed(v)&&!excluded.has(L.norm(v.name))&&!heldBack.has(L.norm(v.name)));
     const roles=code==='2-5'?before.map(r=>r.type):['战巡','航母','战列','航母','驱逐','战列'];
-    const takingShort=code==='2-6'&&slot===0&&['重巡','轻母'].includes(replacement);
-    if(code==='2-6'&&slot!==null&&!replacement&&['重巡','轻母'].includes(before[0].type))roles[0]=before[0].type;
+    const takingShort=code==='2-6'&&slot===0&&['装母','重巡','轻母'].includes(replacement);
+    if(code==='2-6'&&slot!==null&&!replacement&&['装母','重巡','轻母'].includes(before[0].type))roles[0]=before[0].type;
     if(slot!==null&&roles.some((type,j)=>type!==before[j].type))return null;
     if(replacement==='战巡'&&(roles[0]!=='重巡'||roles.filter(k=>k==='航母').length<2))return null;
     if(replacement)roles[slot]=replacement;

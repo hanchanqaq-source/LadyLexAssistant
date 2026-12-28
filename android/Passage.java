@@ -44,7 +44,7 @@ final class Passage {
     boolean northShortcut()throws Exception{
         if(!code.equals("2-6")||fleet!=3||roster.length()!=6)return false;
         JSONObject first=roster.getJSONObject(0);
-        if(!first.getString("type").matches("重巡|轻母")||first.getInt("level")<90||
+        if(!first.getString("type").matches("重巡|轻母|装母")||first.getInt("level")<90||
            first.getJSONArray("gear").length()!=4)return false;
         String[] types={"航母","战列","航母","驱逐","战列"};
         for(int n=1;n<6;n++){

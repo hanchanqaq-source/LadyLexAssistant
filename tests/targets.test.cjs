@@ -212,6 +212,12 @@ test('the third fleet can be prepared without taking a ship from the other three
       assert.equal(T.shortNorth(north,'2-6',t),null,key)
       v[key]=save
     }
+    const armored={...v,name:'候选装母',type:'装母',level:104,equipped:['烈风','烈风','天河','天河']}
+    north.port.ships.push(armored)
+    assert.equal(T.shortNorth(north,'2-6',t).roster[0].name,armored.name)
+    armored.equipped=Array(4).fill('天河')
+    assert.equal(T.shortNorth(north,'2-6',t).roster[0].name,v.name)
+    north.port.ships.pop()
     const before=JSON.stringify(north)
     const plan=T.shortNorth(north,'2-6',t)
     assert.equal(plan.roster[0].name,v.name)

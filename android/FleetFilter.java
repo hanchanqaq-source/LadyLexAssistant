@@ -75,7 +75,7 @@ final class FleetFilter {
         return new int[]{1351,919};
     }
     static int[] button(DailyPage p,String type){
-        if(!type.matches("全部|战巡|航母|战列|驱逐|重巡|轻巡|轻母")||!panel(p))return null;
+        if(!type.matches("全部|战巡|航母|战列|驱逐|重巡|轻巡|轻母|装母")||!panel(p))return null;
         Inspection.Line label=p.only(type,945,50,1876,653);
         if(label==null)return null;
         for(int x:XS)for(int y:YS){
@@ -131,7 +131,7 @@ final class FleetFilter {
         throw new IllegalStateException("舰种选项未确认，未提交筛选");
     }
     static void apply(Vision v,Vision.Device d,int w,int h,String from,String target)throws Exception{
-        if(target.equals(from)||!target.matches("战巡|航母|战列|驱逐|重巡|轻巡|轻母"))
+        if(target.equals(from)||!target.matches("战巡|航母|战列|驱逐|重巡|轻巡|轻母|装母"))
             throw new IllegalStateException("舰种不支持筛选");
         d.stage("筛选"+target);
         Regroup.tap(d,w,h,1746,743,1230);

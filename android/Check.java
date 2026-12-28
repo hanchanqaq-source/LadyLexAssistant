@@ -677,7 +677,7 @@ public final class Check extends Instrumentation {
             original.getJSONObject(j).remove("gear");
         }
         rearrange.put("before",original);
-        for(String kind:new String[]{"重巡","轻母"}){
+        for(String kind:new String[]{"重巡","轻母","装母"}){
             JSONObject shortWay=new JSONObject(rearrange.toString());
             JSONArray northParty=shortWay.getJSONArray("roster"),prior=shortWay.getJSONArray("before");
             for(int i=0;i<6;i++){
@@ -789,6 +789,9 @@ public final class Check extends Instrumentation {
             if(FleetFilter.chosen(menu,selection,"战巡"))throw new AssertionError("inconsistent size selection");
             paint.drawColor(Color.BLACK);paint.drawRect(1180,288,1308,336,brush);
             if(!FleetFilter.chosen(menu,selection,"重巡"))throw new AssertionError("heavy cruiser filter match");
+            paint.drawColor(Color.BLACK);paint.drawRect(1354,184,1489,237,brush);
+            if(!FleetFilter.chosen(menu,selection,"装母")||FleetFilter.chosen(menu,selection,"航母")||
+               FleetFilter.chosen(menu,selection,"轻母"))throw new AssertionError("armoured carrier filter is separate");
             paint.drawColor(Color.BLACK);paint.drawRect(992,280,1133,339,brush);
             JSONObject iconSheet=new JSONObject(filterSheet.toString());
             org.json.JSONArray iconLines=iconSheet.getJSONArray("lines");

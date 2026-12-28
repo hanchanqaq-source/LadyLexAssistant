@@ -34,7 +34,7 @@ final class Regroup {
               b.getInt("level")>=85&&b.getJSONArray("gear").length()==4;
             boolean mixed=rotate&&carriers==3&&i>0&&"航母".equals(a.getString("type"))&&"战列".equals(b.getString("type"))&&
               b.getInt("level")>=75&&b.getJSONArray("gear").length()>=3&&b.getJSONArray("gear").toString().contains("穿甲弹");
-            boolean north=shortcut&&(i==0?a.getString("type").matches("战巡|重巡|轻母"):TYPES[i].equals(a.getString("type")));
+            boolean north=shortcut&&(i==0?a.getString("type").matches("战巡|重巡|轻母|装母"):TYPES[i].equals(a.getString("type")));
             if(shortcut&&!north)throw new IllegalArgumentException("短线需先核对第三队，没有更换");
             if(a.length()!=3||!(a.get("level") instanceof Integer)||a.getInt("level")<1||a.getInt("level")>120||
                !a.getString("name").matches("[\\p{L}0-9（）().· /-]{1,35}")||!a.getString("type").matches("[一-龥]{2,4}")||
@@ -266,7 +266,7 @@ final class Regroup {
     static String typeFilter(DailyPage p){
         String label=null;
         for(Inspection.Line r:p.rows){
-            if(r.x<1610||r.x>1872||r.y<693||r.y>802||r.score<.87||!r.text.matches("全部|航母|重巡|驱逐|轻巡|战巡|战列|轻母"))continue;
+            if(r.x<1610||r.x>1872||r.y<693||r.y>802||r.score<.87||!r.text.matches("全部|航母|重巡|驱逐|轻巡|战巡|战列|轻母|装母"))continue;
             if(label!=null)return null;
             label=r.text;
         }
