@@ -102,6 +102,7 @@ const executablePath=process.env.LEX_BROWSER||['C:/Program Files (x86)/Microsoft
     await action('resumeMap');await check('推图选队 '+width)
     await action('inspectCourse');await check('出征前核对 '+width)
     assert.equal(await page.locator('#course-mirror').isChecked(),false)
+    assert.match(await page.locator('body').innerText(),/优先迂回，最多 3 次。无论成功与否，每次消耗全队 10% 燃料/)
     await click('label:has(#course-mirror)')
     await click('[data-verify-course]')
     const preflight=await page.evaluate(()=>launches.pop())
@@ -168,6 +169,15 @@ const executablePath=process.env.LEX_BROWSER||['C:/Program Files (x86)/Microsoft
   await page.evaluate(()=>{
     UI.S.fleets[2][1].ship='测试舰1'
     UI.go('maps','atlas')
+    window.onLadyResult('2-5已结束，尚未通关 · 战斗 4 场 · 检测到受损，回港 · 尝试迂回 2 次')
+    window.onLadyResult('已安排自然入浴，最早约25分钟结束，未使用快修')
+  })
+  assert.match(await page.locator('.campaign-head').first().innerText(),/上次出击.*未通关.*4 场.*迂回尝试 2 次.*受损/)
+  assert.match(await page.locator('.campaign-head').first().innerText(),/浴场最早约.*结束/)
+  assert.equal(await page.evaluate(()=>UI.S.cleared.includes('2-5')),false)
+  await check('结算和自然入浴时间')
+  await page.evaluate(()=>{
+    UI.S.runs=[]
   })
   await page.evaluate(()=>{
     const {S}=UI

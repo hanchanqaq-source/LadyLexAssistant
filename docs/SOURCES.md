@@ -4,6 +4,8 @@
 
 ## 游戏与资料
 
+- 2-5 可迂回节点参考下方《扶桑海域》。每次尝试的燃料消耗和成功后跳过战斗的机制参考本节《新手入门》的出征说明。助手仅在实机显示战术迂回时尝试，最多三次，不假定成功。
+
 - 2-6 和 7-4 的首通建议参考[扶桑海域](https://www.zjsnrwiki.com/wiki/扶桑海域攻略)、[比斯开湾战役](https://www.zjsnrwiki.com/wiki/比斯开湾战役)及 [2-6 开荒阵容](https://shouyou.3dmgame.com/gl/21659.html)。配队优先级是助手的选择。战巡数量的压制条件与初次通关分开计算。
 
 - 部分掉落和船坞会使用不同舰名。单字别名对照舰R百科各舰的图鉴条目，包括[犬／爱宕](https://www.zjsnrwiki.com/wiki/爱宕)、[獒／高雄](https://www.zjsnrwiki.com/wiki/獒)、[柿／敷波](https://www.zjsnrwiki.com/wiki/柿)。[神鹰](https://www.zjsnrwiki.com/wiki/神鹰)的别名与潜艇[鹰](https://www.zjsnrwiki.com/wiki/鹰)重名，有舰种时按舰种筛选，缺少舰种时保留候选。别名一律需要核实，不能从名称推断锁定状态。

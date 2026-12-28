@@ -134,17 +134,17 @@ public final class Check extends Instrumentation {
         if(!SeaBattle.exhausted(new DailyPage(dry),5)||SeaBattle.exhausted(new DailyPage(dry),0)||
             !SeaBattle.may("drop","forced")||!SeaBattle.may("exp","forced")||SeaBattle.may("fight","forced"))
             throw new AssertionError("exhausted return only");
-        if(SeaBattle.may("return","forced")||!SeaBattle.finishReturn("return",6,5,true,"forced")||
-           SeaBattle.finishReturn("return",1,5,true,"forced")||SeaBattle.finishReturn("return",6,5,false,"forced")||
-           SeaBattle.finishReturn("return",6,5,true,"scout")||SeaBattle.finishReturn("return",6,4,true,"forced"))
+        if(SeaBattle.may("return","forced")||!SeaBattle.finishReturn("return",6,true,true,"forced")||
+           SeaBattle.finishReturn("return",1,true,true,"forced")||SeaBattle.finishReturn("return",6,true,false,"forced")||
+           SeaBattle.finishReturn("return",6,true,true,"scout")||SeaBattle.finishReturn("return",6,false,true,"forced"))
             throw new AssertionError("only a resumed forced port page can be reconfirmed");
         JSONObject dark=new JSONObject(dry.toString());
         dark.getJSONArray("lines").remove(0);
-        if(SeaBattle.exhausted(new DailyPage(dark),5)||!SeaBattle.dryMatch(new DailyPage(dark),5,1)||
-           SeaBattle.dryMatch(new DailyPage(dark),5,2)||SeaBattle.dryMatch(new DailyPage(dark),4,7))
+        if(SeaBattle.exhausted(new DailyPage(dark),5)||!SeaBattle.dryMatch(new DailyPage(dark),true,1)||
+           SeaBattle.dryMatch(new DailyPage(dark),true,2)||SeaBattle.dryMatch(new DailyPage(dark),false,7))
             throw new AssertionError("dim warning needs exact local title");
         hit(dry,"前进",614,642);
-        if(SeaBattle.dryMatch(new DailyPage(dry),5,7))throw new AssertionError("ambiguous local evidence");
+        if(SeaBattle.dryMatch(new DailyPage(dry),true,7))throw new AssertionError("ambiguous local evidence");
         if(SeaBattle.exhausted(new DailyPage(dry),5))throw new AssertionError("action on ambiguous return");
         dry.getJSONArray("lines").getJSONObject(3).put("text","购买燃料");
         if(SeaBattle.exhausted(new DailyPage(dry),5))throw new AssertionError("fuel purchase");
@@ -155,6 +155,23 @@ public final class Check extends Instrumentation {
         if(!SeaBattle.encounter(new DailyPage(contact),"2-5")||SeaBattle.encounter(new DailyPage(contact),"2-4"))
             throw new AssertionError("normal sea contact");
         if(SeaBattle.seesSub(new DailyPage(contact),"2-5"))throw new AssertionError("false sub");
+        JSONObject evade=new JSONObject(contact.toString());
+        hit(evade,"战术迂回",827,973);
+        DailyPage canEvade=new DailyPage(evade);
+        if(SeaBattle.detour(canEvade,"2-5",2,0)==null||SeaBattle.detour(canEvade,"2-4",2,0)!=null||
+           SeaBattle.detour(canEvade,"2-5",2,3)!=null||SeaBattle.detour(canEvade,"2-5",4,1)!=null||
+           SeaBattle.detour(new DailyPage(contact),"2-5",2,0)!=null||
+           !SeaBattle.may("detour","scout")||!SeaBattle.may("detour","formation")||
+           SeaBattle.may("detour","report")||SeaBattle.may("detour","choice"))
+            throw new AssertionError("detour guard and mandatory next screen");
+        if(SeaBattle.changedEnemy("ABC__A","A_C_CA")||SeaBattle.changedEnemy("ABC__A","ABC__A")||
+           !SeaBattle.changedEnemy("ABC__A","BBC__A")||SeaBattle.depleted(4,1)||!SeaBattle.depleted(4,2))
+            throw new AssertionError("detour requires different positive evidence");
+        hit(evade,"购买",900,431);
+        if(SeaBattle.detour(new DailyPage(evade),"2-5",2,0)!=null)throw new AssertionError("detour dialog");
+        evade.getJSONArray("lines").remove(evade.getJSONArray("lines").length()-1);
+        hit(evade,"战术迂回",916,988);
+        if(SeaBattle.detour(new DailyPage(evade),"2-5",2,0)!=null)throw new AssertionError("duplicate detour");
         hit(contact,"潜艇",1181,144);
         if(SeaBattle.seesSub(new DailyPage(contact),"2-5"))throw new AssertionError("off-grid sub");
         contact.getJSONArray("lines").getJSONObject(contact.getJSONArray("lines").length()-2).put("text","潜艇");
@@ -259,6 +276,15 @@ public final class Check extends Instrumentation {
         if(!BattleReport.permit(onward,"2-5",1,63,63)||BattleReport.permit(onward,"2-5",2,63,63)||
             BattleReport.permit(onward,"2-5",1,63,31)||BattleReport.permit(onward,"2-5",1,31,63)||
             BattleReport.permit(onward,"2-6",1,63,63))throw new AssertionError("advance guard");
+        JSONObject shorter=new JSONObject(question.toString());
+        shorter.getJSONArray("lines").getJSONObject(7).put("text","70.0%");
+        DailyPage skipped=new DailyPage(shorter);
+        if(!BattleReport.permit(skipped,"2-5",1,1,63,63)||BattleReport.permit(skipped,"2-5",1,0,63,63)||
+            BattleReport.permit(skipped,"2-5",1,1,0,63)||BattleReport.permit(onward,"2-5",1,1,63,63))
+            throw new AssertionError("detour changes fuel only and cannot grant permission");
+        shorter.getJSONArray("lines").getJSONObject(6).put("text","20.0%");
+        shorter.getJSONArray("lines").getJSONObject(7).put("text","0.0%");
+        if(BattleReport.permit(new DailyPage(shorter),"2-5",4,2,63,63))throw new AssertionError("dry ship");
         hit(question,"大破",112,332);
         if(BattleReport.permit(new DailyPage(question),"2-5",1,63,63))throw new AssertionError("no damage advance");
         if(!route.matches(slots)||!route.checkTeam(team).isEmpty())throw new AssertionError("verified ready");
@@ -282,8 +308,22 @@ public final class Check extends Instrumentation {
         hit(choices,"等级↓",1692,575);
         if(!Regroup.grid(new DailyPage(choices))||!"全部".equals(Regroup.typeFilter(new DailyPage(choices))))
             throw new AssertionError("descending level grid");
+        JSONObject order=choices.getJSONArray("lines").getJSONObject(9);
+        order.put("score",.76);
+        if(!Regroup.grid(new DailyPage(choices)))throw new AssertionError("known level arrow next to four anchors");
+        order.put("score",.58);
+        if(Regroup.grid(new DailyPage(choices))||!Regroup.exitGrid(new DailyPage(choices))||
+           !Regroup.grid(new DailyPage(choices),"等级")||Regroup.grid(new DailyPage(choices),"排列"))
+            throw new AssertionError("return is independent from sort, selection requires a crop");
+        order.put("text","等级↑");
+        if(Regroup.grid(new DailyPage(choices)))throw new AssertionError("other sort direction");
+        order.put("text","等级↓").put("score",.98);
+        JSONObject conflict=new JSONObject(choices.toString());
+        hit(conflict,"装甲",1670,574);
+        if(Regroup.grid(new DailyPage(conflict)))throw new AssertionError("other sort label");
         hit(choices,"解除",584,685);
-        if(Regroup.grid(new DailyPage(choices)))throw new AssertionError("ship dialog over grid");
+        if(Regroup.grid(new DailyPage(choices))||Regroup.exitGrid(new DailyPage(choices))||
+           Regroup.grid(new DailyPage(choices),"等级"))throw new AssertionError("ship dialog over grid");
         JSONObject filterSheet=new JSONObject("{width:1920,height:1080,lines:[]}");
         hit(filterSheet,"类型",1396,16);hit(filterSheet,"全部",1024,90);
         hit(filterSheet,"航母",1035,193);hit(filterSheet,"轻母",1216,191);hit(filterSheet,"装母",1385,190);

@@ -18,6 +18,7 @@ final class SeaBattle {
         case "sailing": return screen.equals("scout")||screen.equals("branch");
         case "branch": return screen.equals("scout");
         case "scout": return screen.equals("formation");
+        case "detour": return screen.equals("scout")||screen.equals("formation");
         case "fight": return screen.equals("night")||screen.equals("report");
         case "night": return screen.equals("report");
         case "report": return screen.equals("exp");
@@ -32,12 +33,16 @@ final class SeaBattle {
     private final Vision.Device device;
     private final Inspection inspector;
     private String state="";
-    private int count;
+    private int count,attempts;
+    private String previousEnemy="";
+    static boolean depleted(int battles,int attempts){
+        return battles>=0&&battles<=5&&attempts>=0&&attempts<=3&&battles*20+attempts*10>=100;
+    }
     private boolean returnOnly,resumedReturn;
     // Reopening an unfinished trip grants one check of the same single-purpose
     // port dialog. No replay in this session, even if Android cancels a gesture.
-    static boolean finishReturn(String saved,int why,int fights,boolean resumed,String page){
-        return resumed&&saved.equals("return")&&why==6&&fights==5&&page.equals("forced");
+    static boolean finishReturn(String saved,int why,boolean dry,boolean resumed,String page){
+        return resumed&&saved.equals("return")&&why==6&&dry&&page.equals("forced");
     }
     private int reason;
     private boolean antisub;
@@ -54,7 +59,7 @@ final class SeaBattle {
         }
         return (fights>0?" · 战斗 "+fights+" 场":"")+(detail.isEmpty()?"":" · "+detail);
     }
-    String tripLog(){return tripLog(count,state.equals("return")?reason:0);}
+    String tripLog(){return tripLog(count,state.equals("return")?reason:0)+(attempts>0?" · 尝试迂回 "+attempts+" 次":"");}
     private long started;
     private int[] max=new int[6];
     SeaBattle(SharedPreferences db,Passage p,Vision.Device d,Inspection nav){
@@ -74,7 +79,8 @@ final class SeaBattle {
     private void save(String next)throws Exception{
         if(!memory.edit().putString("code",plan.code).putInt("fleet",plan.fleet).putString("roster",plan.roster.toString())
             .putLong("start",started).putInt("count",count).putString("max",new JSONArray(max).toString())
-            .putBoolean("antisub","scout".equals(next)&&antisub)
+            .putBoolean("antisub",next.matches("scout|detour")&&antisub)
+            .putInt("attempts",attempts).putString("previousEnemy",next.equals("detour")?previousEnemy:"")
             .putInt("returnReason",reason).putString("state",next).commit())throw new IllegalStateException("未能安全保存出征进度，已停");
         state=next;
     }
@@ -84,7 +90,12 @@ final class SeaBattle {
         returnOnly=state.matches("fight|night|report|exp|drop|return");
         if(returnOnly)reason=state.equals("return")?memory.getInt("returnReason",4):4;
         resumedReturn=state.equals("return")&&reason==6;
-        antisub=state.equals("scout")&&memory.getBoolean("antisub",false);
+        antisub=state.matches("scout|detour")&&memory.getBoolean("antisub",false);
+        attempts=memory.getInt("attempts",0);
+        previousEnemy=memory.getString("previousEnemy","");
+        if(attempts<0||attempts>3||attempts>0&&!detourRoute(plan.code)||
+           state.equals("detour")&&(attempts==0||!previousEnemy.matches("[A-Z_]{6}")))
+            throw new IllegalStateException("迂回记录不完整，未重新操作");
         if(!plan.code.equals(memory.getString("code",""))||plan.fleet!=memory.getInt("fleet",0)||
            !plan.roster.toString().equals(memory.getString("roster","")))throw new IllegalStateException("请先核对上次出征的海域及编队");
         started=memory.getLong("start",0);
@@ -126,6 +137,42 @@ final class SeaBattle {
           p.only("开始战斗",1530,896,1860,1056)!=null&&
           !p.has("大破|中破|损管|支付|夜战|严重|受损|危险|重伤|战斗结果|出征准备|演习|是否|使用道具|船坞已满|仓库已满");
     }
+    private static final List<String> KINDS=Arrays.asList("驱逐","轻巡","战巡","重巡","战列","航母","轻母","潜艇","炮潜","补给","雷巡","航战","航巡","装母","重炮");
+    private static boolean detourRoute(String code){return "2-5".equals(code);}
+    private static String enemyTypes(DailyPage p){
+        char[] types="______".toCharArray();
+        for(Inspection.Line r:p.rows){
+            if(r.score<.9||r.y<274||r.y>=797)continue;
+            int col=Math.abs(r.x-74)<55?0:Math.abs(r.x-642)<55?1:-1;
+            int kind=KINDS.indexOf(r.text);
+            if(col<0||kind<0)continue;
+            int i=Math.min(2,(int)((r.y-262)/178))*2+col;
+            if(types[i]!='_')return "";
+            types[i]=(char)('A'+kind);
+        }
+        String mark=new String(types);
+        return mark.replace("_","").length()>=3?mark:"";
+    }
+    static boolean changedEnemy(String prior,String now){
+        if(prior.length()!=6||now.length()!=6)return false;
+        for(int i=0;i<6;i++)
+            if(prior.charAt(i)!='_'&&now.charAt(i)!='_'&&prior.charAt(i)!=now.charAt(i))return true;
+        return false;
+    }
+    static DailyPage.Candidate detour(DailyPage p,String code,int battles,int turns){
+        if(!detourRoute(code)||battles<0||turns<0||turns>=3||depleted(battles,turns+1)||
+           !encounter(p,code)||p.has("次数不足|失败|无法迂回|不可迂回|放弃|消耗品|触发|重试"))return null;
+        Inspection.Line label=null;
+        for(Inspection.Line r:p.rows)if(r.text.matches(".*战术[迂迁]回.*")){
+            if(label!=null||!r.text.matches("战术[迂迁]回")||r.score<.88||r.x<685||r.x>1104||r.y<918||r.y>1020)
+                return null;
+            label=r;
+        }
+        if(label==null)return null;
+        String key=enemyTypes(p);
+        if(key.isEmpty())return null;
+        return new DailyPage.Candidate(key,(int)Math.round(label.x)+53,(int)Math.round(label.y)+21);
+    }
     // The diagonally printed stars include grey outlines. They identify the page, never rarity.
     private static int samples(Bitmap b,int x,int y,int mode){
         int hits=0;
@@ -163,21 +210,21 @@ final class SeaBattle {
         return (stars||shape)&&dialogue&&kind!=null&&(hull!=null||shape)?kind+"/"+(shape?"badge":hull):null;
     }
     static boolean exhausted(DailyPage p,int fights){
-        return dryMatch(p,fights,0);
+        return dryMatch(p,depleted(fights,0),0);
     }
     private static int dryLabels(DailyPage p){
         return (p.only("舰队中有舰船燃料耗尽",859,343,1010,440)!=null?1:0)|
             (p.only("舰队无法继续前进",1107,478,1265,561)!=null?2:0)|
             (p.only("回港",1308,601,1418,685)!=null?4:0);
     }
-    static boolean dryMatch(DailyPage p,int fights,int local){
+    static boolean dryMatch(DailyPage p,boolean dry,int local){
         // The normal chart and fleet title disappear on this single-button page.
-        return fights==5&&p.plain()&&p.rows.size()<=7&&p.count("回港")<=1&&p.count("前进")==0&&
+        return dry&&p.plain()&&p.rows.size()<=7&&p.count("回港")<=1&&p.count("前进")==0&&
             !p.has("补给|继续战斗|损管|道具|是否|使用|撤退|追击|回母港|选择|修理|出击|战斗结果|点击继续")&&
             dryLabels(p)!=0&&(dryLabels(p)|local)==7;
     }
     private boolean forced(DailyPage p,Bitmap b,boolean log)throws Exception{
-        if(count!=5||(!state.matches("exp|drop")&&!resumedReturn)||!p.plain()||p.rows.size()>7)return false;
+        if(!depleted(count,attempts)||(!state.matches("exp|drop")&&!resumedReturn)||!p.plain()||p.rows.size()>7)return false;
         int mask=dryLabels(p),extra=0;
         if(mask!=0&&mask!=7){
             Vision reader=inspector.reportReader();
@@ -186,7 +233,7 @@ final class SeaBattle {
             if((mask&4)==0&&"回港".equals(reader.strip(b,1353,629,1460,691,.94)))extra|=4;
         }
         if(log)android.util.Log.i("LadyLexStatus","sea return labels="+mask+"/"+extra+" lines="+p.rows.size());
-        return dryMatch(p,count,extra);
+        return dryMatch(p,depleted(count,attempts),extra);
     }
     static boolean decision(DailyPage p,String code){
         int title=0,label=0;
@@ -230,12 +277,14 @@ final class SeaBattle {
         try{return travel();}finally{device.liftPanel(false);}
     }
     private String travel()throws Exception{
-        android.util.Log.i("LadyLexStatus","sea state="+state+" battles="+count);
+        android.util.Log.i("LadyLexStatus","sea state="+state+" battles="+count+" detours="+attempts);
         String last="",previousDrop=null;
         long end=SystemClock.elapsedRealtime()+30000;
         int uncertain=0;
         int priorY=0,lastMask=0,firstMask=0,finalMask=0;
         boolean earlierPermit=false,priorSub=false;
+        String lastOpponent="";
+        DailyPage.Candidate priorTurn=null;
         // Authorization to advance belongs only to this uninterrupted fight, never a resumed dialog.
         while(device.live()&&SystemClock.elapsedRealtime()<end){
             DailyPage p;
@@ -268,14 +317,14 @@ final class SeaBattle {
                 throw new IllegalStateException("战斗已超过核验时限，停止出击");
             String formation=antisub?"单横阵":"单纵阵";
             int y=Arena.formation(p,formation);
-            boolean permit=!returnOnly&&BattleReport.permit(p,plan.code,count,firstMask,finalMask);
+            boolean permit=!returnOnly&&BattleReport.permit(p,plan.code,count,attempts,firstMask,finalMask);
             String drop=badge?arrival(p,true):null;
             if(uncertain==1&&state.equals("exp"))android.util.Log.i("LadyLexStatus","sea reward shape="+badge+
                 " group="+p.has("舰|潜艇")+" symbol="+p.has("★")+" lines="+p.rows.size());
             String screen=dry?"forced":drop!=null?"drop":encounter(p,plan.code)?"scout":y>0?"formation":
                 Arena.decline(p)?"night":result==1?"report":result==2?"exp":decision(p,plan.code)?"choice":"";
             if(!screen.isEmpty()){
-                if(!may(state,screen)&&!finishReturn(state,reason,count,resumedReturn,screen))throw new IllegalStateException("同一步骤未确认完成，没有再次点击");
+                if(!may(state,screen)&&!finishReturn(state,reason,depleted(count,attempts),resumedReturn,screen))throw new IllegalStateException("同一步骤未确认完成，没有再次点击");
                 if(result>0&&!ownTitle(p))throw new IllegalStateException("战斗编队不明，停止核对");
                 if(y>0&&!flagship(p,plan.code,plan.roster.getJSONObject(0).getString("name"))){
                     if(++uncertain>5)throw new IllegalStateException("未核对到本海域与旗舰，未选阵");
@@ -288,15 +337,36 @@ final class SeaBattle {
                 if(result==1&&(mask!=lastMask||mask!=63)&&++uncertain<5){
                     lastMask=mask;waitFor(440);continue;
                 }
-                boolean submarine=screen.equals("scout")&&seesSub(p,plan.code);
+                boolean scout=screen.equals("scout");
+                boolean submarine=scout&&seesSub(p,plan.code);
+                DailyPage.Candidate turn=scout?detour(p,plan.code,count,attempts):null;
+                String opponent=scout?enemyTypes(p):"";
+                if(scout&&state.equals("detour")&&!changedEnemy(previousEnemy,opponent)){
+                    if(++uncertain>7)throw new IllegalStateException("迂回后未确认新敌情，未重复点击");
+                    last="";waitFor(760);continue;
+                }
+                if(scout&&detourRoute(plan.code)&&p.has("战术[迁迂]回")&&turn==null&&
+                   attempts<3&&!depleted(count,attempts+1)){
+                    if(++uncertain>5)throw new IllegalStateException("战术迂回按钮未确认，未开始战斗");
+                    last="";waitFor(540);continue;
+                }
                 if(last.equals(screen)&&(y<=0||Math.abs(priorY-y)<=6)&&Objects.equals(drop,previousDrop)&&
-                   (!screen.equals("scout")||priorSub==submarine)){
+                   (!scout||priorSub==submarine&&lastOpponent.equals(opponent)&&(turn==null?priorTurn==null:
+                      priorTurn!=null&&Math.abs(turn.x-priorTurn.x)<9&&Math.abs(turn.y-priorTurn.y)<9))){
                     android.util.Log.i("LadyLexStatus","sea verified="+screen+" battles="+count);
-                    if(screen.equals("scout")){
+                    if(scout){
+                        if(depleted(count,attempts)||returnOnly)throw new IllegalStateException("未取得下一节点出击许可");
                         antisub=submarine&&escort();
-                        device.stage(antisub?"敌方有潜艇":"核对敌方");
-                        guarded(p,"scout",1694,995,1450);
+                        if(turn!=null){
+                            previousEnemy=turn.key;attempts++;
+                            device.stage("战术迂回"+attempts);
+                            guarded(p,"detour",turn.x,turn.y,3450);
+                        }else{
+                            device.stage(antisub?"敌方有潜艇":"核对敌方");
+                            guarded(p,"scout",1694,995,1450);
+                        }
                     }else if(screen.equals("formation")){
+                        if(depleted(count,attempts)||returnOnly)throw new IllegalStateException("油弹不足或战斗中断，未选阵");
                         device.stage("选择"+formation);
                         count++;guarded(p,"fight",1740,y+24,2400);
                     }else if(screen.equals("night")){
@@ -333,13 +403,14 @@ final class SeaBattle {
                     end=SystemClock.elapsedRealtime()+((state.equals("fight")||state.equals("night"))?150000:34000);
                     continue;
                 }
+                priorTurn=turn;lastOpponent=opponent;
                 last=screen;priorY=y;previousDrop=drop;priorSub=submarine;earlierPermit=permit;lastMask=mask;waitFor(420);continue;
             }
             if(uncertain==1||!p.safe())android.util.Log.i("LadyLexStatus","sea pending="+state+" controls="+
                 p.count("开始战斗")+"/"+p.count("撤退")+"/"+p.count("选择阵型")+"/"+p.count("战斗结果")+
                 " result="+p.has("点击继续")+"/"+p.count("MVP")+"/"+p.plain()+"/"+danger(p)+" title="+p.has(Chart.label(plan.code))+" enemy="+p.has("敌方")+" own="+ownTitle(p)+" safe="+p.safe());
             // Let the moving description settle. Still require the full Arena guard before any tap.
-            if(state.equals("scout")&&p.count("选择阵型")==1&&p.has("锁定")&&++uncertain<=5){
+            if(state.matches("scout|detour")&&p.count("选择阵型")==1&&p.has("锁定")&&++uncertain<=5){
                 last="";waitFor(620);continue;
             }
             if(!p.safe()||p.has("确定|确认|是否|弹窗|重连|警告|使用道具|大破进击|损害管制|购买|付费"))break;

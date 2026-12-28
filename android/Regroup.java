@@ -139,10 +139,35 @@ final class Regroup {
         }
         return true;
     }
-    static boolean grid(DailyPage p){
+    static boolean descending(DailyPage p){
+        Inspection.Line label=null;
+        for(Inspection.Line r:p.rows)if(r.x>=1632&&r.x<=1822&&r.y>=539&&r.y<=621){
+            if(label!=null||!r.text.matches("等级↓?"))return false;
+            label=r;
+        }
+        if(label==null)return false;
+        if(label.score>=.87)return true;
+        // The small arrow and label merge. A readable exact arrow at the
+        // expected position is usable only with the complete surrounding menu.
+        return label.score>=.72&&label.text.equals("等级↓")&&Math.abs(label.x-1692)<28&&Math.abs(label.y-575)<22&&
+            p.at("排列顺序",1678,526)&&p.at("类型",1712,669)&&p.at("快速编队",1672,313)&&
+            p.at("详情关",1674,426)&&typeFilter(p)!=null;
+    }
+    static boolean grid(DailyPage p){return grid(p,null);}
+    static boolean grid(DailyPage p,String verified){
+        if(!exitGrid(p))return false;
+        if(descending(p))return true;
+        if(!"等级".equals(verified)||!p.at("排列顺序",1678,526)||!p.at("类型",1712,669)||typeFilter(p)==null)return false;
+        int labels=0;
+        for(Inspection.Line r:p.rows)if(r.x>=1632&&r.x<=1822&&r.y>=546&&r.y<=621){
+            if(++labels>1||!r.text.matches("等级↓?"))return false;
+        }
+        return labels==1;
+    }
+    static boolean exitGrid(DailyPage p){
         return p.plain()&&p.has("^选择舰船")&&p.count("船坞容量")==1&&p.count("排列顺序")==1&&
             p.count("快速编队")==1&&p.has("^显示切换$")&&p.has("^全部舰船$")&&
-            (p.only("等级",1632,539,1822,621)!=null||p.only("等级↓",1632,539,1822,621)!=null)&&
+            p.at("排列顺序",1678,526)&&p.at("快速编队",1670,311)&&p.at("类型",1712,669)&&
             p.has("^详情关$")&&p.has("^类型$")&&!p.has("替换|已选择|出售|强化素材|操作失败|是否|购买|更换中|移除|解除");
     }
     static String typeFilter(DailyPage p){
@@ -226,16 +251,21 @@ final class Regroup {
             try{
                 if(frame.getWidth()!=w||frame.getHeight()!=h)throw new IllegalStateException("画面大小变化，未换舰");
                 DailyPage p=new DailyPage(v.scan(frame));
-                if(!grid(p)){
+                String sort=exitGrid(p)&&!descending(p)?v.strip(frame,1695,573,1769,617,.90):null;
+                boolean list=grid(p,sort);
+                if(!list){
                     int checks=(p.plain()?1:0)|(p.has("^选择舰船")?2:0)|(p.count("船坞容量")==1?4:0)|
                       (p.count("排列顺序")==1?8:0)|(p.count("快速编队")==1?16:0)|(p.has("^显示切换$")?32:0)|
                       (p.has("^全部舰船$")?64:0)|(p.has("^等级[↓]?$")?128:0)|(p.has("^详情关$")?256:0)|(p.has("^类型$")?512:0);
-                    android.util.Log.i("LadyLexStatus","formation panel="+checks);
+                    int order=0;
+                    for(Inspection.Line row:p.rows)if(row.text.matches("等级↓?"))order=(int)Math.round(row.score*100);
+                    android.util.Log.i("LadyLexStatus","formation panel="+checks+" order="+order+" valid="+descending(p)+" crop="+"等级".equals(sort)+
+                        " overlay="+p.has("替换|已选择|出售|强化素材|操作失败|是否|购买|更换中|移除|解除"));
                 }
-                filter=grid(p)?typeFilter(p):null;
+                filter=list?typeFilter(p):null;
                 if(narrowed&&!wanted.equals(filter))filter=null;
                 n=filter==null?-2:locate(p,frame,ship);
-                android.util.Log.i("LadyLexStatus","formation relief grid="+grid(p)+" filter="+(filter!=null)+
+                android.util.Log.i("LadyLexStatus","formation relief grid="+list+" filter="+(filter!=null)+
                     " cards="+(p.page.has("cards")?p.page.getJSONArray("cards").length():0)+" candidate="+n);
             }finally{frame.recycle();}
             if(n>=0&&prior==n&&filter.equals(previous)){

@@ -12,6 +12,38 @@ window.Sortie=(function(C,G,L,H){
     }
     return {code,done:done.size,all:order.length,percent:p.boss[code]??null,source};
   }
+  // The log uses Beijing wall time. These labels never authorize an action
+  // or change a ship's availability, progress or actual repair state.
+  function recent(s,now=Date.now()){
+    const stamp=L.clock(now),info={trip:'',bath:''};
+    let sawBath=false;
+    for(const line of s.runs||[]){
+      const match=/^(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d) · (.+)$/.exec(line);
+      if(!match)continue;
+      const at=Date.parse(match[1]+'T'+match[2]+'Z');
+      if(!Number.isFinite(at)||at>stamp.t||stamp.t-at>86400000)continue;
+      const record=match[3];
+      if(!info.trip){
+        const result=/^(\d{1,2}-\d)(已核实通关，回到母港|已结束，尚未通关) · 战斗 ([1-6]) 场(?: · (检测到受损|油弹未核实|耐久未核实|战报未完整确认|燃料耗尽|中断后保守)(?:，已?回港|回港))?(?: · 尝试迂回 ([1-3]) 次)?$/.exec(record);
+        if(result&&L.mapBy(result[1])){
+          const [,code,outcome,count,why,attempts]=result;
+          info.trip=[code,outcome.startsWith('已核实')?'已通关':'未通关',count+' 场',
+            attempts?'迂回尝试 '+attempts+' 次':'',why==='中断后保守'?'中断后回港':why].filter(Boolean).join(' · ');
+        }
+      }
+      if(!sawBath&&record.startsWith('已安排自然入浴')){
+        sawBath=true;
+        const duration=/^已安排自然入浴，最早约([1-9]\d{0,3})分钟结束，未使用快修$/.exec(record);
+        if(!duration||+duration[1]>2880)continue;
+        const end=at+Number(duration[1])*60000;
+        const day=Math.floor(end/86400000)-Math.floor(stamp.t/86400000);
+        if(end>stamp.t)info.bath='浴场最早约'+(['','明天 ','后天 '][day]||'')+new Date(end).toISOString().slice(11,16)+' 结束';
+        else if(stamp.t-end<3600000)info.bath='预计已到出浴时间，请核对舰况';
+      }
+      if(info.trip&&sawBath)break;
+    }
+    return info;
+  }
   function route(s,mode,selection){
     const cleared=new Set(s.cleared),start=front(s).code;
     if(!['main','gaps','single'].includes(mode))throw Error('请选择推图方式');
@@ -188,5 +220,5 @@ window.Sortie=(function(C,G,L,H){
     if(s.port.sessionMinutes!==45)plan.sessionMinutes=s.port.sessionMinutes;
     return plan;
   }
-  return {eligible,front,route,crews,assemble,cover,reliefs,repairChoice,rank,today,readiness,windowEnd,rotation};
+  return {eligible,front,recent,route,crews,assemble,cover,reliefs,repairChoice,rank,today,readiness,windowEnd,rotation};
 })(window.CATALOG,window.GUIDE,window.Lex,window.Harbor);

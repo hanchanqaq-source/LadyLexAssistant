@@ -164,7 +164,7 @@ final class Inspection {
             return button==null?null:new int[]{Math.round(button[0]*p.getInt("width")/1920f),
                 Math.round(button[1]*p.getInt("height")/1080f)};
         }
-        if(name.equals("returnFleetGrid"))return Regroup.grid(new DailyPage(p))?new int[]{
+        if(name.equals("returnFleetGrid"))return Regroup.exitGrid(new DailyPage(p))?new int[]{
             Math.round(61*p.getInt("width")/1920f),Math.round(56*p.getInt("height")/1080f)}:null;
         if(name.equals("returnShipCard"))return Outfit.matches(p,null)?new int[]{
             Math.round(67*p.getInt("width")/1920f),Math.round(68*p.getInt("height")/1080f)}:null;
@@ -276,7 +276,17 @@ final class Inspection {
                 priorBath=null;previous=null;titles=0;SystemClock.sleep(1700);continue;
             }
             priorBath=next==null?bath:null;
-            if(next==null&&(frames==1||frames==5))Outfit.diagnostics(p);
+            if(next==null&&(frames==1||frames==5)){
+                Outfit.diagnostics(p);
+                DailyPage view=new DailyPage(p);
+                if(view.has("选择舰船|快速编队|排列顺序")){
+                    android.util.Log.i("LadyLexStatus","formation return header="+view.has("^选择舰船")+
+                        " menu="+view.at("排列顺序",1678,526)+"/"+view.at("快速编队",1670,311)+"/"+view.at("类型",1712,669)+
+                        " detail="+view.has("^详情关$")+" all="+view.has("^全部舰船$")+" display="+view.has("^显示切换$")+
+                        " cap="+view.count("船坞容量")+" plain="+view.plain()+" order="+Regroup.descending(view)+
+                        " dialog="+view.has("替换|已选择|出售|强化素材|操作失败|是否|购买|更换中|移除|解除"));
+                }
+            }
             boolean hasYard=false;
             JSONArray content=p.getJSONArray("lines");
             for(int i=0;i<content.length();i++)

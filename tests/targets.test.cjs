@@ -4,6 +4,23 @@ global.window=global
 for(const moduleName of ['catalog','guide','harbor','model','reader','day','fitting','sortie'])require('../web/'+moduleName+'.js')
 const H=Harbor,L=Lex,D=DayPlan,T=Sortie,C=CATALOG
 const t=Date.parse('2026-12-27T17:00:00+08:00')
+test('last trip and estimated bath finish are local hints only, with rollover and stale result protection',()=>{
+  const trip='2026-12-27 23:30:00 · 2-5已结束，尚未通关 · 战斗 5 场 · 燃料耗尽，已回港 · 尝试迂回 1 次'
+  const bath='2026-12-27 23:50:00 · 已安排自然入浴，最早约25分钟结束，未使用快修'
+  const now=Date.parse('2026-12-27T23:53:00+08:00')
+  const s={runs:[bath,trip],cleared:[],port:H.create()}
+  const before=JSON.stringify(s)
+  assert.deepEqual(T.recent(s,now),{trip:'2-5 · 未通关 · 5 场 · 迂回尝试 1 次 · 燃料耗尽',bath:'浴场最早约明天 00:15 结束'})
+  assert.equal(T.recent(s,now+30*60000).bath,'预计已到出浴时间，请核对舰况')
+  assert.equal(JSON.stringify(s),before)
+  assert.deepEqual(T.recent(s,now+25*3600000),{trip:'',bath:''})
+  s.runs.unshift('2026-12-27 23:51:00 · 没有待入浴舰船，未使用快修')
+  assert.equal(T.recent(s,now).bath,'浴场最早约明天 00:15 结束')
+  s.runs.unshift('2026-12-27 23:52:00 · 2-5已核实通关，回到母港 · 战斗 3 场 · 尝试迂回 2 次')
+  assert.equal(T.recent(s,now).trip,'2-5 · 已通关 · 3 场 · 迂回尝试 2 次')
+  s.runs=[trip+'<b>',bath.replace('25分钟','99999分钟'),bath.replace('12-27','12-29')]
+  assert.deepEqual(T.recent(s,now),{trip:'',bath:''})
+})
 test('sortie selects equipped locked members, keeps unknown readings separate and rejects stale or blocked teams',()=>{
   const s={port:H.create(),cleared:[],fleets:Array.from({length:4},()=>Array.from({length:6},()=>({ship:''})))}
   for(let j=0;j<6;j++){

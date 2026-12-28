@@ -38,7 +38,10 @@
   });
   UI.mapStatus=()=>{
     const p=T.front(S),first=T.route(S,'gaps').first;
-    return seaBanner()+`<div class="campaign-head"><span class="fill"><b>${p.code?(p.source==='当前海域'?'上次停留 · ':'下一海域 · ')+esc(frontLabel(p)):'我的推图进度'}</b><small>已通关 ${p.done} / ${p.all} · 已压制 ${S.port.suppressed.length}${first?' · 最早未通关 '+esc(first):''}</small></span><div class="row gap wraprow">${UI.connected()&&!ongoing()?act('seaRest','回港修理','Wrench','btn secondary'):''}${act('mapProgress','海域总览','Map','btn secondary')}${p.code?act('resumeMap','接着推图','ChevronRight','btn primary'):act('profile','识别进度','ScanLine','btn primary')}</div></div>`;
+    const last=T.recent(S);
+    const result=UI.linked&&!ongoing()?(last.trip?'<small>上次出击 · '+esc(last.trip)+'</small>':'')+
+      (last.bath?'<small>'+esc(last.bath)+'</small>':''):'';
+    return seaBanner()+`<div class="campaign-head"><span class="fill"><b>${p.code?(p.source==='当前海域'?'上次停留 · ':'下一海域 · ')+esc(frontLabel(p)):'我的推图进度'}</b><small>已通关 ${p.done} / ${p.all} · 已压制 ${S.port.suppressed.length}${first?' · 最早未通关 '+esc(first):''}</small>${result}</span><div class="row gap wraprow">${UI.connected()&&!ongoing()?act('seaRest','回港修理','Wrench','btn secondary'):''}${act('mapProgress','海域总览','Map','btn secondary')}${p.code?act('resumeMap','接着推图','ChevronRight','btn primary'):act('profile','识别进度','ScanLine','btn primary')}</div></div>`;
   };
   function overview(){
     const p=T.front(S);
@@ -116,7 +119,7 @@
     const pick=choices.length>1?field('出征队伍',select('course-team',choices.map(v=>[v.team,v.team+' 队']),c.team,'出征队伍')):'';
     modal('出击前检查',pick+`<h3>${esc(code+' '+L.mapBy(code).name)} · 第 ${c.team} 队</h3>
       <div class="yard-order">${c.roster.map(v=>tag(v.name+' Lv.'+v.level,'blue')).join('')}</div>
-      <p>档案 ${c.expected} 件装备，本次已核实 ${c.seen} 件名称。只检查会核对舰名、耐久、装备格和油弹，不开战。检查并出击会核实实装，按需用普通资源补给，限本关一次。不换装、不用快修。</p>`+
+      <p>档案 ${c.expected} 件装备，本次已核实 ${c.seen} 件名称。只检查会核对舰名、耐久、装备格和油弹，不开战。检查并出击会核实实装，按需用普通资源补给，限本关一次。不换装、不用快修。${code==='2-5'?'本关遇到可迂回点时优先迂回，最多 3 次。无论成功与否，每次消耗全队 10% 燃料。':''}</p>`+
       check('id="course-mirror"',false,'黑屏时用系统临时共享。离开游戏即停。','consent'),
       act('backSheet','返回','','btn secondary')+btn('data-verify-course="'+c.team+'"','只检查','ScanLine','btn secondary')+
       btn('data-verify-course="'+c.team+'" data-start-course="yes"','检查并出击','Ship','btn primary'));

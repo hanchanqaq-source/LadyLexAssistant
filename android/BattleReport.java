@@ -101,24 +101,31 @@ final class BattleReport {
         }
         return mask;
     }
-    // Both ordinary gauges drop by a fifth per daytime fight on this route.
-    // Reject extra costs, stale dialogs and discrepancies instead of assuming a reserve.
-    static boolean enough(DailyPage p,int battles){
-        if(battles<1||battles>4)return false;
-        int supplies=100-20*battles;
+    // Both gauges lose a fifth per daytime fight. Each attempted detour uses
+    // another tenth of fuel, even on failure. Never infer movement from this estimate.
+    private static boolean exact(String value,int amount){
+        return value.equals(amount+"%")||value.equals(amount+".0%");
+    }
+    static boolean enough(DailyPage p,int battles,int attempts){
+        if(battles<1||battles>4||attempts<0||attempts>3)return false;
+        int rounds=100-20*battles,oil=rounds-10*attempts;
+        if(oil<=0)return false;
         boolean ammo=false,fuel=false;
         for(Inspection.Line r:p.rows){
             String t=Chart.normalize(r.text);
             if(!t.contains("%"))continue;
-            if(r.score<.88||r.x<1090||r.x>1295||!t.matches(supplies+"(?:\\.0)?%"))return false;
-            if(Math.abs(520-r.y)<24&&!ammo)ammo=true;
-            else if(Math.abs(583-r.y)<24&&!fuel)fuel=true;
+            if(r.score<.88||r.x<1090||r.x>1295)return false;
+            if(Math.abs(520-r.y)<24&&!ammo&&exact(t,rounds))ammo=true;
+            else if(Math.abs(583-r.y)<24&&!fuel&&exact(t,oil))fuel=true;
             else return false;
         }
         return ammo&&fuel;
     }
     static boolean permit(DailyPage p,String map,int battles,int earlier,int later){
-        return earlier==63&&later==63&&SeaBattle.decision(p,map)&&enough(p,battles)&&
+        return permit(p,map,battles,0,earlier,later);
+    }
+    static boolean permit(DailyPage p,String map,int battles,int attempts,int earlier,int later){
+        return earlier==63&&later==63&&SeaBattle.decision(p,map)&&enough(p,battles,attempts)&&
             !p.has("大破|中破|受损|小破|重伤|严重|危险|撤离|无法作战|休整|损管|警告|修理");
     }
 }
