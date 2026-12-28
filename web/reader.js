@@ -222,7 +222,16 @@ window.PortReader=(function(C,G,L,H){
   function readQuestCards(rows,k,emit,resourceHunts){
     for(const {label,title,goal,slot,enemy} of questLabels(rows,k)){
       let key=slot;
-      const objectives=rows.filter(r=>Math.abs(r.x-label.x)<45*k&&r.y>label.y+22*k&&r.y<label.y+92*k&&questText(r.text.replace(/^任务目标:?/,''))===questText(goal));
+      const objectives=[];
+      for(const r of rows){
+        if(Math.abs(r.x-label.x)>=45*k||r.y<=label.y+22*k||r.y>=label.y+92*k)continue;
+        const text=questText(r.text.replace(/^任务目标:?/,''));
+        if(text===questText(goal))objectives.push(r);
+        else if(key==='d_first'&&text==='舰队出征,获得'){
+          const tail=rows.filter(t=>t.x>490*k&&t.x<560*k&&Math.abs(t.y-r.y)<10*k&&t.text==='一次胜利');
+          if(tail.length===1&&tail[0].score>=.90)objectives.push({score:Math.min(r.score,tail[0].score)});
+        }
+      }
       const bars=rows.filter(r=>r.x>870*k&&r.x<1110*k&&Math.abs(r.y-label.y)<34*k&&/^任务完成度:?(?:\d{1,3}%)?$/.test(r.text));
       const rewards=rows.filter(r=>r.text==='领取奖励'&&r.x>945*k&&r.x<1150*k&&Math.abs(r.y-label.y-106*k)<26*k);
       if(objectives.length!==1||bars.length+rewards.length!==1)continue;

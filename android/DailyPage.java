@@ -70,13 +70,32 @@ final class DailyPage {
         }
         return null;
     }
-    boolean receipt(){
-        if(!safe()||has("是否|取消|确定|选择奖励|需要支付|警告|再领|购买")||count("确认")!=1||
-                only("确认",844,523,1040,705)==null)return false;
-        for(String s:new String[]{"燃料","弹药","钢材","铝材"})if(count(s)<1)return false;
-        int titles=0;
-        for(Inspection.Line r:rows)
-            if(r.text.startsWith("获得")&&r.x>520&&r.x<790&&r.y>245&&r.y<310&&r.score>.88)titles++;
-        return titles==1;
+    // The blue header has three decorative arrows. Read only the two
+    // characters and require a task list, four resource columns and one OK.
+    String receipt(String title){
+        if(!"获得".equals(title)||!safe()||has("是否|取消|确定|选择奖励|需要支付|警告|再领|购买|继续使用|点击领取")||
+                count("确认")!=1||only("确认",880,564,950,612)==null||!has("^任务目标"))return null;
+        int i=0;
+        for(String tab:new String[]{"全部","主线","日常","周常","限时"})
+            if(!at(tab,300+248*i++,21))return null;
+        StringBuilder result=new StringBuilder();
+        i=0;
+        for(String label:new String[]{"燃料","弹药","钢材","铝材"}){
+            int x=646+164*i++;
+            if(only(label,x-24,488,x+24,529)==null)return null;
+            String amount=null;
+            for(Inspection.Line r:rows){
+                if(r.x<x-5||r.x>x+88||r.y<440||r.y>486)continue;
+                if(amount!=null||r.score<.90||!r.text.matches("[1-9][0-9]{0,5}"))return null;
+                amount=r.text;
+            }
+            if(amount==null)return null;
+            result.append('/').append(amount);
+        }
+        return result.toString();
+    }
+    String taskReward(Vision v,android.graphics.Bitmap b)throws Exception{
+        if(only("确认",880,564,950,612)==null||!at("日常",795,21)||!at("周常",1044,21))return null;
+        return receipt(v.strip(b,576,271,662,325,.92));
     }
 }

@@ -22,6 +22,43 @@ public final class Check extends Instrumentation {
         p.getJSONArray("lines").put(new JSONObject().put("text",t).put("score",.98)
             .put("box",new org.json.JSONArray(new int[]{x,y,68,32})));
     }
+    private void checkTaskReceipt()throws Exception{
+        JSONObject receipt=new JSONObject("{width:1920,height:1080,lines:[]}");
+        hit(receipt,"获得>>",578,273);
+        receipt.getJSONArray("lines").getJSONObject(0).put("score",.79);
+        int j=0;
+        for(String label:new String[]{"燃料","弹药","钢材","铝材"}){
+            hit(receipt,label,646+164*j,507);hit(receipt,"15",700+164*j,468);j++;
+        }
+        hit(receipt,"确认",912,590);
+        DailyPage pay=new DailyPage(receipt);
+        if(pay.receipt("获得")!=null)throw new AssertionError("non-task reward");
+        j=0;
+        for(String tab:new String[]{"全部","主线","日常","周常","限时"})hit(receipt,tab,300+248*j++,20);
+        hit(receipt,"任务目标:完成3次远征",492,222);
+        pay=new DailyPage(receipt);
+        if(pay.receipt(null)!=null||pay.receipt("获得钻石")!=null||pay.receipt("获得")==null)
+            throw new AssertionError("isolate title from arrows");
+        JSONObject changed=new JSONObject(receipt.toString());
+        changed.getJSONArray("lines").getJSONObject(2).put("text","17");
+        if(pay.receipt("获得").equals(new DailyPage(changed).receipt("获得")))throw new AssertionError("reward changed");
+        changed.getJSONArray("lines").getJSONObject(2).put("score",.60);
+        if(new DailyPage(changed).receipt("获得")!=null)throw new AssertionError("unconfirmed amount");
+        for(String danger:new String[]{"确认","取消","购买","是否","需要消耗","确定","领取需要钻石","邮件","重连","选择奖励"}){
+            JSONObject blocked=new JSONObject(receipt.toString());
+            hit(blocked,danger,1200,597);
+            if(new DailyPage(blocked).receipt("获得")!=null)throw new AssertionError("unsafe receipt "+danger);
+        }
+        JSONObject split=new JSONObject("{width:1920,height:1080,lines:[]}");
+        hit(split,"击退敌军舰队",496,690);hit(split,"任务目标:舰队出征，获得",498,772);
+        hit(split,"任务完成度：",1478,704);hit(split,"0％",1652,700);
+        DailyRules.Goals part=new DailyRules.Goals();part.add(split);
+        if(!part.unseen("first"))throw new AssertionError("partial target");
+        hit(split,"一次胜利",784,772);part.add(split);
+        if(part.due("first")!=1)throw new AssertionError("split title");
+        hit(split,"一次胜利",804,778);part=new DailyRules.Goals();part.add(split);
+        if(!part.unseen("first"))throw new AssertionError("conflicting title");
+    }
     private void checkChart()throws Exception{
         JSONObject detail=new JSONObject("{width:1920,height:1080,lines:[]}");
         for(int j=0;j<6;j++){
@@ -698,6 +735,23 @@ public final class Check extends Instrumentation {
         changed.getJSONArray("lines").getJSONObject(3).put("text","100%");
         goals.add(changed);
         if(goals.builds()!=0)throw new AssertionError("ambiguous progress");
+        JSONObject firstTrip=new JSONObject("{width:1920,height:1080,lines:[]}");
+        hit(firstTrip,"击退敌军舰队",494,148);hit(firstTrip,"任务目标:舰队出征，获得一次胜利",496,230);
+        hit(firstTrip,"任务完成度:",1478,164);hit(firstTrip,"0%",1648,158);
+        DailyRules.Goals cold=new DailyRules.Goals();
+        if(!cold.skipReason("repair").contains("未读到")||cold.checkAfterClaim(true,true))throw new AssertionError("unknown prerequisite");
+        cold.add(firstTrip);
+        if(!cold.skipReason("supply").contains("出征首胜")||cold.checkAfterClaim(true,true))throw new AssertionError("need first sortie");
+        firstTrip.getJSONArray("lines").remove(3);firstTrip.getJSONArray("lines").remove(2);
+        hit(firstTrip,"领取奖励",1530,304);
+        DailyRules.Goals readyFirst=new DailyRules.Goals();
+        readyFirst.add(firstTrip);
+        if(!readyFirst.checkAfterClaim(true,false)||!readyFirst.checkAfterClaim(false,true)||readyFirst.checkAfterClaim(false,false))
+            throw new AssertionError("new objectives only after claiming first victory");
+        readyFirst.add(q);
+        if(readyFirst.checkAfterClaim(false,true))throw new AssertionError("repair already visible");
+        cold.add(firstTrip);
+        if(cold.checkAfterClaim(true,true)||cold.due("first")!=0)throw new AssertionError("first victory conflict");
         DailyRules.Goals[] practice=new DailyRules.Goals[4];
         for(int i=0;i<4;i++){
             JSONObject win=new JSONObject("{width:1920,height:1080,lines:[]}");
@@ -716,8 +770,13 @@ public final class Check extends Instrumentation {
         hit(firstWin,"任务完成度:",1478,164);hit(firstWin,"0%",1648,158);
         goals.add(firstWin);
         if(goals.practice()!=1||goals.anotherWin(practice[2]))throw new AssertionError("first win only");
+        if(!goals.nextPractice(practice[0],true,true)||!goals.nextPractice(practice[1],true,true)||
+            goals.nextPractice(practice[0],true,false)||goals.nextPractice(practice[0],false,true)||
+            goals.nextPractice(practice[3],true,true)||goals.nextPractice(goals,true,true)||
+            practice[0].nextPractice(practice[1],true,true)||cold.nextPractice(practice[0],true,true))
+            throw new AssertionError("exercise follow-up needs both opt-ins, confirmed claim and newly visible target");
         firstWin.getJSONArray("lines").getJSONObject(3).put("text","100%");goals.add(firstWin);
-        if(goals.practice()!=0)throw new AssertionError("conflicting practice reads");
+        if(goals.practice()!=0||goals.nextPractice(practice[0],true,true))throw new AssertionError("conflicting practice reads");
         JSONObject prize=new JSONObject("{width:1920,height:1080,lines:[]}");
         hit(prize,"大获全胜",488,141);
         hit(prize,"任务目标:获得20次胜利",496,230);
@@ -733,13 +792,7 @@ public final class Check extends Instrumentation {
             hit(unsure,danger,1581,308);
             if(new DailyPage(unsure).prize()!=null)throw new AssertionError("claim overlap "+danger);
         }
-        JSONObject receipt=new JSONObject("{width:1920,height:1080,lines:[]}");
-        hit(receipt,"获得奖励",600,271);
-        for(String label:new String[]{"燃料","弹药","钢材","铝材"})hit(receipt,label,670,400);
-        hit(receipt,"确认",912,596);
-        if(!new DailyPage(receipt).receipt())throw new AssertionError("reward acknowledgment");
-        hit(receipt,"取消",1200,597);
-        if(new DailyPage(receipt).receipt())throw new AssertionError("no ambiguous dialog");
+        checkTaskReceipt();
         if(!Daily.suitable(Arrays.asList("战列","雷巡","航母","驱逐","轻巡","重巡"),true)||
             Daily.suitable(Arrays.asList("战列","潜艇","航母","驱逐","轻巡","重巡"),true)||
             Daily.suitable(Arrays.asList("战列","空位","空位","空位","空位","待核对"),false)||
@@ -976,6 +1029,15 @@ public final class Check extends Instrumentation {
                 "护卫舰将锁定正面的舰","锁定正面的舰船，大幅降低被锁定舰船的回避","，大幅降低被锁定舰船的回避。"}){
             choose.getJSONArray("lines").getJSONObject(6).put("text",description);
             if(Arena.formation(new DailyPage(choose),"梯形阵")!=683)throw new AssertionError("truncated prefix");
+        }
+        JSONObject direct=new JSONObject(choose.toString());
+        direct.getJSONArray("lines").getJSONObject(0).put("box",new JSONArray(new int[]{1720,77,164,38}));
+        if(Arena.direct(new DailyPage(direct),"梯形阵"))throw new AssertionError("direct formation without legends");
+        hit(direct,"适合炮击战的阵型",1235,204);hit(direct,"反潜用阵型",1118,929);
+        if(!Arena.direct(new DailyPage(direct),"梯形阵"))throw new AssertionError("formation without encounter");
+        for(String label:new String[]{"2-5|测试海域","使用道具","修理","大破","中破","迂回","战役","是否","撤退","损管","开始战斗","确认"}){
+            JSONObject foreign=new JSONObject(direct.toString());hit(foreign,label,901,53);
+            if(Arena.direct(new DailyPage(foreign),"梯形阵"))throw new AssertionError("foreign formation "+label);
         }
         JSONObject badSlot=new JSONObject(choose.toString());
         badSlot.getJSONArray("lines").getJSONObject(6).put("box",new JSONArray(new int[]{433,87,220,32}));

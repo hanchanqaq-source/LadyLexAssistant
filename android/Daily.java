@@ -12,6 +12,8 @@ final class Daily {
     private final DailyRules rules;
     private final DailyRules.Book book;
     private final List<String> log=new ArrayList<>();
+    private final Set<String> claimed=new HashSet<>();
+    private boolean firstSortie,firstExercise;
     private Vision vision;
     private Vision.Device device;
     private Inspection inspection;
@@ -30,6 +32,7 @@ final class Daily {
         new Bath(context,v,d).inspectStock(pages);
     }
     boolean voyageSelected(){return rules.expedition;}
+    boolean claimSelected(){return rules.claim;}
     void record(String result){
         android.util.Log.i("LadyLexStatus","daily "+result);
         log.add(result);
@@ -44,29 +47,55 @@ final class Daily {
         android.util.Log.i("LadyLexStatus","daily due build="+goals.builds()+" repair="+goals.due("repair")+
             " expedition="+goals.expeditions()+" supply="+goals.due("supply")+" arena="+goals.practice());
         if(rules.count>0)build(initial.getJSONObject(0));
-        if(rules.supply){
-            if(goals.due("supply")<=0)record("补给无明确未完成目标");
-            else if(Main.dailyDate()!=day)record("任务已换日，未补给");
-            else record(Passage.refuelDaily(rules.supplyFleet,day,vision,device,inspection));
-        }
-        if(rules.repair){
-            if(goals.due("repair")>0){record(new Bath(context,vision,device).run()?"已安排自然入浴":"没有受损舰船，跳过入浴");}
-            else record("修理无未完成目标");
-        }
+        maintenance(goals,rules.supply,rules.repair);
         if(rules.expedition){
             if(goals.expeditions())record(new Voyages(context).run(inspection,device,0).message());
             else record("远征无未完成目标");
         }
         if(rules.exercise){
-            if(goals.practice()>0)exercise();
+            if(goals.practice()>0)exercise(goals);
             else record("无未完成的演习胜利目标");
         }
-        if(rules.claim)claim();
+        if(rules.claim&&Main.dailyDate()==day)claim();
         inspection.atHome();
         device.stage("回看任务");
         inspection.tasks(vision,device,pages);
+        if((firstSortie||firstExercise)&&Main.dailyDate()==day){
+            boolean opened=firstSortie&&goals.checkAfterClaim(rules.supply,rules.repair);
+            DailyRules.Goals after=new DailyRules.Goals();
+            for(int i=0;i<pages.length();i++)after.add(pages.getJSONObject(i));
+            boolean supply=opened&&rules.supply&&goals.unseen("supply")&&after.due("supply")>0;
+            boolean repair=opened&&rules.repair&&goals.unseen("repair")&&after.due("repair")>0;
+            boolean practice=goals.nextPractice(after,rules.exercise,firstExercise);
+            if(supply||repair||practice){
+                record("首胜领奖后发现新任务");
+                maintenance(after,supply,repair);
+                if(practice){
+                    device.stage("演习还差"+after.practice()+"胜");
+                    exercise(after);
+                }
+                if(rules.claim&&Main.dailyDate()==day)claim();
+                inspection.atHome();
+                // Return just the final snapshot. Avoid treating the two states as conflicting.
+                while(pages.length()>0)pages.remove(pages.length()-1);
+                device.stage("复核新任务");
+                inspection.tasks(vision,device,pages);
+            }
+        }
         inspection.yard(pages);
         new Bath(context,vision,device).inspectStock(pages);
+    }
+    private void maintenance(DailyRules.Goals current,boolean supply,boolean repair)throws Exception{
+        if(supply){
+            if(current.due("supply")<=0)record(current.skipReason("supply"));
+            else if(Main.dailyDate()!=day)record("任务已换日，未补给");
+            else record(Passage.refuelDaily(rules.supplyFleet,day,vision,device,inspection));
+        }
+        if(repair){
+            if(current.due("repair")<=0)record(current.skipReason("repair"));
+            else if(Main.dailyDate()!=day)record("任务已换日，未修理");
+            else record(new Bath(context,vision,device).run()?"已安排自然入浴":"没有受损舰船，跳过入浴");
+        }
     }
     static List<Inspection.Line> lines(JSONObject p)throws Exception{
         int w=p.getInt("width"),h=p.getInt("height");
@@ -96,9 +125,9 @@ final class Daily {
         return new DailyPage(page);
     }
     private void claim()throws Exception{
+        int previous=claimed.size();
         device.stage("任务奖励");
         inspection.atHome();inspection.step("quests");
-        Set<String> claimed=new HashSet<>();
         for(String tab:new String[]{"day","week","events"}){
             inspection.step(tab);
             Set<List<String>> visited=new HashSet<>();
@@ -110,12 +139,18 @@ final class Daily {
                     DailyPage again=questPage();
                     if(!r.same(again.prize())||!claimed.add(r.key)||claimed.size()>24)
                         throw new IllegalStateException("任务奖励未能核实，没有继续领取");
+                    if(Main.dailyDate()!=day)throw new IllegalStateException("任务已换日，未继续领奖");
                     tap(again.page,r.x,r.y,1520);
-                    DailyPage result=new DailyPage(inspection.fresh());
-                    if(!result.receipt()||!new DailyPage(inspection.fresh()).receipt())
+                    String receipt=inspection.taskReward();
+                    if(receipt==null||!receipt.equals(inspection.taskReward()))
                         throw new IllegalStateException("已点任务领奖，未确认回执，停止重复操作");
-                    tap(result.page,959,621,1610);
+                    tap(again.page,959,621,1610);
                     if(r.same(questPage().prize()))throw new IllegalStateException("奖励按钮未变化，停止重复操作");
+                    if(tab.equals("day")){
+                        if(r.key.startsWith("击退敌军舰队\n"))firstSortie=true;
+                        String key=java.text.Normalizer.normalize(r.key,java.text.Normalizer.Form.NFKC);
+                        if(key.matches("常规\\[演习\\]\n任务目标:?获得1次舰队演习胜利"))firstExercise=true;
+                    }
                     continue;
                 }
                 if(page.count("领取奖励")>0)throw new IllegalStateException("有待领取任务，按钮或任务名称不清");
@@ -128,7 +163,8 @@ final class Daily {
             }
         }
         inspection.step("backFromQuest");inspection.atHome();
-        record(claimed.isEmpty()?"未见可领任务奖励":"已领任务奖励"+claimed.size()+"项");
+        int count=claimed.size()-previous;
+        record(count==0?"未见可领任务奖励":"已领任务奖励"+count+"项");
     }
     static boolean suitable(List<String> slots,boolean skipSubs){
         if(slots==null||slots.size()!=6)return false;
@@ -151,8 +187,7 @@ final class Daily {
         return p.plain()&&p.has("演习")&&p.count("对手舰队详情")==1&&p.has("驻防舰队")&&
             p.only("挑战",1482,720,1767,823)!=null&&!p.has("出征准备|出击|战斗结果");
     }
-    private void exercise()throws Exception{
-        DailyRules.Goals last=goals;
+    private void exercise(DailyRules.Goals last)throws Exception{
         final int limit=last.practice();
         for(int n=0;n<limit;n++){
             if(Main.dailyDate()!=day){record("任务已换日，结束演习");return;}

@@ -32,6 +32,14 @@
   function bonuses(r){
     return tag('每艘经验 '+r.xp,'green')+r.values.map((v,i)=>v?tag(H.materials[i]+' '+v,'blue'):'').join('')+(r.bonus?tag(r.item+' 0～'+r.bonus,'gold'):'');
   }
+  function experience(){
+    const rows=H.recentExperience(S.runs);
+    if(!rows.length)return '';
+    return panel(title('最近带练经验',tag('近 7 天','green')),rows.map(r=>{
+      const at=new Date(L.clock(r.at).t).toISOString().slice(5,16).replace('T',' ');
+      return '<article class="assignment"><b>'+esc(r.id)+' · 每艘 +'+r.xp+'</b><p class="muted">普通成功 '+r.base+' · '+at+'</p></article>';
+    }).join('')+'<small>取每条路线最近一次已核实的续派记录。大成功可能额外加成，推荐仍按普通成功计算。</small>');
+  }
   function received(p){
     const total=H.returnStats(p);
     if(!total.count)return '';
@@ -102,7 +110,7 @@
       <p class="muted">${H.materials.map((m,i)=>m.slice(0,1)+' '+(p.stocks[i]??'—')).join(' · ')}</p>`)}
       ${panel(title('推荐组合',tag(best.length+' / '+p.teams+' 队')),best.map(r=>chosen(p,r)).join('')+(best.length?act('adoptRoutes','保存推荐组合','Check','btn primary full'):empty('放宽条件后再试'))+
         (best.length?act('supportTeams','一键推荐舰船','Ship','btn secondary full'):'')+
-        (saved?'<p class="muted">已安排 '+esc(saved)+'</p>':'')+note('首次请在游戏里派出对应队伍。「收发远征」只按原路线续派，不会直接换线。'))}${received(p)}</aside>
+        (saved?'<p class="muted">已安排 '+esc(saved)+'</p>':'')+note('首次请在游戏里派出对应队伍。「收发远征」只按原路线续派，不会直接换线。'))}${experience()}${received(p)}</aside>
       <div>${panel(title('可选路线',tag(rows.length+' / '+C.expeditions.length),hint),`<div class="cardgrid routes">${cards||empty('暂无匹配的远征，请调整队伍、时长或目标。')}</div>`)}</div></div>`;
   };
   on('change','#route-resource',el=>{S.port.resource=el.value;S.port.assigned=[];refresh()});

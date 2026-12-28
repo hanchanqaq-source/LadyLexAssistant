@@ -19,7 +19,7 @@
   function lastPractice(){
     const {fleet,formation}=S.config.exercise;
     const lead=S.fleets[fleet-1]?.[0]?.ship?.trim();
-    if(!lead||!/(演习阵型未能确认|未确认演习阵型与旗舰|演习结算未完成核对)/.test(S.runs[0]||''))return null;
+    if(!lead||!/(未能核对演习开战页|演习阵型未能确认|未确认演习阵型与旗舰|演习结算未完成核对)/.test(S.runs[0]||''))return null;
     return {fleet,formation,lead};
   }
   function dailyRound(){

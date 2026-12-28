@@ -403,7 +403,8 @@ public final class GameService extends AccessibilityService implements Main.Link
                             if(live()){reopen=true;stop("已回到母港");}
                             return;
                         }
-                        if(portCheck)inspector.awaitHome(v,this,voyageMinutes>0||daily!=null&&daily.voyageSelected()?new Voyages(GameService.this):null);
+                        if(portCheck)inspector.awaitHome(v,this,voyageMinutes>0||daily!=null&&daily.voyageSelected()?new Voyages(GameService.this):null,
+                            daily!=null&&daily.claimSelected());
                         if(voyageMinutes>0){
                             inspector.bind(v,this);
                             Voyages.Result r=new Voyages(GameService.this).run(inspector,this,voyageMinutes);

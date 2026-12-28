@@ -7,6 +7,21 @@ require('../web/harbor.js')
 require('../web/model.js')
 const H=Harbor,L=Lex
 const time=Date.parse('2026-12-27T17:00:00+08:00')
+test('recent experience uses only complete dated voyage receipts and never adds repeated scans',()=>{
+ const entry=(s,ms=0)=>new Date(time+8*3600000-ms).toISOString().slice(0,19).replace('T',' ')+' · '+s
+ const result='已收并续派 2 队（1-4 经验 +60、2-3 经验 +135）'
+ const later='日常 · 已停止｜已检查5页，已收并续派 2 队（1-4 经验 +90、1-3），已结算演习 1 场'
+ assert.deepEqual(H.recentExperience([entry(result,10000),entry(later),entry(result,10000)],time),[
+   {id:'1-4',at:time,xp:90,base:60},{id:'2-3',at:time-10000,xp:135,base:90}
+ ])
+ for(const t of [result.slice(0,-1),result.replace('2 队','4 队'),result.replace('2-3','1-4'),result.replace('1-4','10-4'),
+    result.replace('135','0'),result.replace('60','999999'),result.replace('60','60 <script>'),'未核对'+result,'日常 · 已停止｜未核对'+result]){
+   assert.deepEqual(H.recentExperience([entry(t)],time),[])
+ }
+ for(const date of [entry(result,8*86400000),entry(result,-1000),entry(result).replace(/^\d{4}-\d\d-\d\d/,'2026-02-31')])
+   assert.deepEqual(H.recentExperience([date],time),[])
+ assert.deepEqual(H.recentExperience([],time),[])
+})
 test('spare seats after required ships, no duplicate mains or copies and no changes to fleets',()=>{
  const s=L.create(),p=s.port
  p.ships=Array.from({length:20},(_,n)=>({name:'ship'+n,level:n+1,type:n===1?'轻巡':'驱逐',busy:n===2,lock:n===3?'copy':'main'}))

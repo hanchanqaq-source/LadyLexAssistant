@@ -57,6 +57,22 @@ const executablePath=process.env.LEX_BROWSER||['C:/Program Files (x86)/Microsoft
       }
     }
   }
+  await page.evaluate(()=>{
+    UI.S.fleets[0][0].ship='测试旗舰'
+    UI.S.config.exercise.fleet=1
+    window.onLadyResult('日常 · 未能核对演习开战页，未继续｜已检查5页')
+  })
+  await action('dailyRound')
+  await action('unfinishedExercise')
+  await action('resumeExercise')
+  assert.equal(await page.evaluate(()=>launches.length),0)
+  await click('label:has(#exerciseConfirm)')
+  await action('resumeExercise')
+  const resume=await page.evaluate(()=>launches.pop())
+  assert.equal(resume.plan.resume,'测试旗舰')
+  assert.equal(resume.plan.count,0)
+  for(const key of ['repair','claim','expedition','supply'])assert.equal(resume.plan[key],false)
+  await page.evaluate(()=>{UI.close();UI.S.fleets[0][0].ship='';UI.S.runs=[]})
   await page.evaluate(()=>{UI.S.port.items['建造图纸']=12;UI.S.port.stocks=[500,800,1200,2000];UI.S.selected=['exercise'];UI.refresh()})
   await action('dailyRound')
   assert.equal(await page.locator('#roundBuild').isChecked(),false)

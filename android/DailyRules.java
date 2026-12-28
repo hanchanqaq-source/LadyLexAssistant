@@ -47,6 +47,7 @@ final class DailyRules {
     }
     static final class Goals {
         private static final String[][] KEYS={
+            {"first","击退敌军舰队","舰队出征,获得一次胜利","1"},
             {"repair","舰队休整","进行5次修理","5"},
             {"supply","舰队补给","进行10次补给","10"},
             {"daily","[建造]新船只","进行1次船只建造","1"},
@@ -61,6 +62,17 @@ final class DailyRules {
         };
         private final Map<String,Integer> missing=new HashMap<>();
         int due(String key){return Math.max(0,missing.getOrDefault(key,0));}
+        boolean unseen(String key){return !missing.containsKey(key);}
+        boolean checkAfterClaim(boolean supply,boolean repair){
+            return missing.getOrDefault("first",-1)==0&&(supply&&unseen("supply")||repair&&unseen("repair"));
+        }
+        String skipReason(String key){
+            String name=key.equals("repair")?"修理":"补给";
+            if(!unseen(key))return name+(missing.get(key)==0?"任务已完成":"进度不清，跳过");
+            if(due("first")==1)return name+"等出征首胜后开放";
+            if(missing.getOrDefault("first",-1)==0)return name+"待首胜领奖后核对";
+            return "未读到"+name+"任务";
+        }
         int builds(){
             if(missing.containsKey("daily"))return due("daily");
             return Math.max(due("week"),due("event"));
@@ -69,6 +81,10 @@ final class DailyRules {
         int practice(){
             if(missing.getOrDefault("arena",0)<0||missing.getOrDefault("arena3",0)<0)return 0;
             return due("arena")>0?1:due("arena3");
+        }
+        boolean nextPractice(Goals later,boolean exerciseSelected,boolean firstReward){
+            return exerciseSelected&&firstReward&&missing.getOrDefault("arena",-1)>=0&&
+                unseen("arena3")&&later.unseen("arena")&&later.due("arena3")>0;
         }
         boolean anotherWin(Goals later){
             int before=practice();
@@ -116,6 +132,13 @@ final class DailyRules {
             for(Inspection.Line goal:rows){
                 if(goal.x<=420||goal.x>=645||goal.y<126||goal.y>927)continue;
                 String text=norm(goal).replaceFirst("^任务目标:?","");
+                if(text.equals("舰队出征,获得")){
+                    int ends=0;
+                    for(Inspection.Line r:rows)
+                        if(Math.abs(r.y-goal.y)<16&&r.x>735&&r.x<840&&r.score>=.90&&norm(r).equals("一次胜利"))ends++;
+                    if(ends!=1)continue;
+                    text+="一次胜利";
+                }
                 for(String[] spec:KEYS){
                     if(!text.equals(spec[2]))continue;
                     int value=read(rows,goal,spec);

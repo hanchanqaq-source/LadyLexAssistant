@@ -203,6 +203,12 @@ final class Arena {
         }
         return found>=4?y:-1;
     }
+    // An exercise can arrive directly at formation selection. A campaign
+    // header or a supply / retreat prompt must never be treated as this path.
+    static boolean direct(DailyPage p,String selected){
+        return p.at("选择阵型",1710,74)&&p.has("适合炮击战")&&p.has("反潜用阵型")&&
+            !p.has("([0-9]+[-－][0-9]+)|战役|迂回|地图|出征准备|撤退|使用道具|修理|损管")&&formation(p,selected)>0;
+    }
     static int outcome(DailyPage p){
         if(!p.plain()||p.count("战斗结果")!=1||p.has("挑战|夜战|是否|追击|出征准备|继续战斗|撤回"))return 0;
         if(p.count("升级剩余经验")>=4)return 2;
@@ -276,13 +282,13 @@ final class Arena {
                 int y=formation(p,rules.formation);
                 flags=(y>0?1:0)|(p.only(rules.resume,105,516,393,601)!=null?2:0)|
                       (p.at("选择阵型",1710,74)?4:0)|(p.has("适合炮击战")?8:0)|(p.has("反潜用阵型")?16:0);
-                if(flags==31&&prior>0&&Math.abs(y-prior)<6){
+                if(flags==31&&direct(p,rules.formation)&&prior>0&&Math.abs(y-prior)<6){
                     device.stage("选择"+rules.formation);
                     tap(p,1740,y+24,2160);
                     device.liftPanel(false);
                     finish();return;
                 }
-                prior=flags==31?y:-1;
+                prior=flags==31&&direct(p,rules.formation)?y:-1;
                 pause(460);
             }
             android.util.Log.i("LadyLexStatus","arena resume="+flags);
@@ -297,6 +303,10 @@ final class Arena {
             DailyPage p=fresh();
             boolean match=encounter(p);
             if(match&&prior){tap(p,1694,995,1360);choose();return;}
+            if(direct(p,rules.formation)){
+                device.stage("演习已到选阵");
+                choose();return;
+            }
             if(!p.safe()||p.has("确定|确认|大破|中破|损管|是否|战役|迂回|使用道具"))break;
             prior=match;pause(380);
         }
@@ -309,6 +319,7 @@ final class Arena {
         while(SystemClock.elapsedRealtime()<end&&device.live()){
             DailyPage p=fresh();
             int y=formation(p,rules.formation);
+            if(y>0&&!direct(p,rules.formation))y=-1;
             if(prior>0&&y>0&&Math.abs(y-prior)<=6){tap(p,1740,y+24,2300);finish();return;}
             if(y<0&&(!p.safe()||p.has("确定|确认|大破|损管|是否|使用道具")))break;
             prior=y;pause(360);

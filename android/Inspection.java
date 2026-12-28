@@ -195,6 +195,7 @@ final class Inspection {
             if(yardType(kind)!=null)keep=y<70&&t.matches("建造|解装|开发|废弃")||slot(r)>=0||t.equals("开始"+yardType(kind));
             if(kind.equals("quests"))keep=y>96&&y<934&&(
                 x>420&&x<645&&!t.matches("[0-9]+")&&!t.equals("奖励")||
+                x>735&&x<840&&t.equals("一次胜利")||
                 x>1390&&x<1822&&(right.matcher(t).matches()||t.equals("领取奖励"))||
                 x>120&&x<295&&t.equals("奖励")||x>303&&x<1325&&t.matches(".*[0-9].*"));
             if(kind.equals("battle"))keep=y<210&&(t.matches("出征|演习|远征|战役|决战|重置")||
@@ -235,8 +236,10 @@ final class Inspection {
     }
     // An explicit request may enter the existing character on the selected
     // server. No authentication, server switching, acknowledgements or retries.
-    void awaitHome(Vision v,Vision.Device d)throws Exception{awaitHome(v,d,null);}
-    void awaitHome(Vision v,Vision.Device d,Voyages trips)throws Exception{
+    void awaitHome(Vision v,Vision.Device d)throws Exception{awaitHome(v,d,null,false);}
+    void awaitHome(Vision v,Vision.Device d,Voyages trips,boolean taskClaim)throws Exception{
+        String lastReceipt=null;
+        boolean acknowledged=false;
         long until=SystemClock.elapsedRealtime()+65000;
         int titles=0,blanks=0,frames=0,maxLines=0;
         boolean entered=false,recovered=false;
@@ -248,13 +251,27 @@ final class Inspection {
             Bitmap b=d.frame();
             JSONObject p;
             android.graphics.Point bath;
+            String receipt;
             try{
                 p=v.startup(b);FleetFilter.refine(v,b,p);refineYard(v,p,b);Bath.refine(v,p,b);bath=Bath.recover(p,b);
                 if(bath==null)bath=Arena.closeButton(new DailyPage(p),b);
+                receipt=taskClaim?new DailyPage(p).taskReward(v,b):null;
                 if((frames==1||frames==5)&&bath==null)Bath.diagnostics(p,b);
             }finally{b.recycle();}
             if(!d.live())break;
             if(action("resources",p)!=null)return;
+            if(receipt!=null){
+                if(acknowledged)throw new IllegalStateException("任务回执仍在，未重复确认");
+                previous=null;priorBath=null;titles=0;
+                if(receipt.equals(lastReceipt)){
+                    int x=Math.round(959*p.getInt("width")/1920f),y=Math.round(621*p.getInt("height")/1080f);
+                    d.stage("核对上次领奖");
+                    if(!d.move(x,y,x,y,0))throw new IllegalStateException("任务回执已中断");
+                    acknowledged=true;SystemClock.sleep(1610);
+                }else SystemClock.sleep(450);
+                lastReceipt=receipt;continue;
+            }
+            lastReceipt=null;
             if(trips!=null&&trips.resumeAtStart(p,v,this,d)){previous=null;titles=0;continue;}
             if(brokenList(p)){
                 if(recovered)throw new IllegalStateException("任务页仍然断线，未重复提交");
@@ -365,6 +382,14 @@ final class Inspection {
         if(!device.live())throw new IllegalStateException("游戏已离开前台");
         Bitmap b=device.frame();
         try{return readFrame(b);}finally{b.recycle();}
+    }
+    String taskReward()throws Exception{
+        if(!device.live())throw new IllegalStateException("游戏已离开前台");
+        Bitmap b=device.frame();
+        try{
+            DailyPage page=new DailyPage(readFrame(b));
+            return page.taskReward(vision,b);
+        }finally{b.recycle();}
     }
     Vision reportReader(){return vision;}
     JSONObject readFrame(Bitmap b)throws Exception{

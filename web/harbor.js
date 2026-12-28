@@ -156,6 +156,26 @@ window.Harbor=(function(C,G){
     }
     return out;
   }
+  // Informational only. Older, incomplete or imported log lines cannot change
+  // the expedition order, availability, or the manually recorded item ledger.
+  function recentExperience(runs,now=Date.now()){
+    const latest=new Map();
+    for(const line of runs){
+      const match=/^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) · (?:日常 · [^｜]*｜(?:[^，（）]+，)*)?已收并续派 ([1-4]) 队（([^（）]+)）(?:，.*)?$/.exec(line);
+      if(!match)continue;
+      const at=Date.parse(match[1].replace(' ','T')+'+08:00');
+      if(!Number.isFinite(at)||at>now||now-at>7*86400000||
+         new Date(at+28800000).toISOString().slice(0,19).replace('T',' ')!==match[1])continue;
+      const batch=match[3].split('、').map(v=>/^((?:10|[1-9])-[1-4])(?: 经验 \+([1-9]\d{0,4}))?$/.exec(v));
+      if(batch.length!==+match[2]||batch.some(r=>!r||!C.expeditionXP[r[1]])||
+         new Set(batch.map(r=>r[1])).size!==batch.length)continue;
+      for(const [,id,xp] of batch){
+        if(!xp||latest.has(id)&&latest.get(id).at>=at)continue;
+        latest.set(id,{id,at,xp:+xp,base:C.expeditionXP[id]});
+      }
+    }
+    return [...latest.values()].sort((a,b)=>b.at-a.at).slice(0,4);
+  }
   function support(s,list,now=Date.now()){
     const p=s.port,norm=window.Lex.norm;
     const taken=new Set([...s.fleets.flat().map(x=>x.ship),...s.training].map(norm));
@@ -318,5 +338,5 @@ window.Harbor=(function(C,G){
     warnings.push('这是按舰种、等级与库存排的草案。请查看路线图，核对带路、舰速、索敌、装备适配与实际空槽。');
     return {ships,warnings};
   }
-  return {cores,materials,resources,classes,activities,dailyNames,areas,create,read,stateOf,mark,coreRank,parseComp,canRun,weights,routes,assign,support,returnStats,baths,availability,progress,lineup};
+  return {cores,materials,resources,classes,activities,dailyNames,areas,create,read,stateOf,mark,coreRank,parseComp,canRun,weights,routes,assign,support,returnStats,recentExperience,baths,availability,progress,lineup};
 })(window.CATALOG,window.GUIDE);

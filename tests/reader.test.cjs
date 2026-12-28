@@ -298,6 +298,14 @@ test('completed quest has an individual reward button in place of a percentage, 
  assert.deepEqual(tasks([]),[['d_great',1]])
  assert.deepEqual(tasks([['领取奖励',1054,384]]),[])
 })
+test('sortie first victory joins only an exact neighbouring objective ending',()=>{
+ const parts=[['击退敌军舰队',330,459],['任务目标:舰队出征，获得',332,514,182],['任务完成度：',985,469],['0％',1101,466,58]]
+ const tasks=(...end)=>R.read(frame(...parts,...end)).filter(r=>r.kind==='task').map(r=>[r.key,r.data])
+ const ok=['一次胜利',523,514]
+ assert.deepEqual(tasks(ok),[['d_first',0]])
+ for(const bad of [[],[ok,ok],[['一次胜利',523,489]],[['一次胜利',650,514]],[['一次胜利',523,514,93,.72]],[['三次胜利',523,514]]])
+   assert.deepEqual(tasks(...bad),[])
+})
 test('sortie chains record only the progress reported for each individual card',()=>{
  const pg=frame(['击破敌军主力',330,95],['任务目标:舰队出征，击破任意关卡最终节点敌军舰队',330,151,465],['领取奖励',1055,201],
    ['击退敌军舰队10次',330,274],['任务目标:舰队出征,获得10次战斗胜利',330,334,420],['任务完成度:',985,289],['10%',1090,287,56],
