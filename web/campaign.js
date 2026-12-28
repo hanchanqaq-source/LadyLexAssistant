@@ -161,7 +161,7 @@
     }).join('');
     const hold=T.unavailable(S);
     modal('第三队单舰轮换',note('只列出其他舰队没有在用、档案装备齐全的同舰种主力。先选休息的舰船，再核对名单。')+
-      (hold.length?note('本次暂缓推荐 '+esc(hold.join('、'))+'。换下时受损或发现忙碌的舰船会暂缓 15 分钟。到时仍要核对舰况。'):'')+
+      (hold.length?note('本次暂缓推荐 '+esc(hold.join('、'))+'。受损或忙碌的舰船暂缓 15 分钟，最早约 '+T.nextReview(S)+' 分钟后可重新列为候选，换入前还要核对舰况。'):'')+
       (offers||note('暂时没有符合要求的替补，请先识别四队和装备。')),act('backSheet','返回','','btn secondary'),true);
   });
   function selectedRelief(n,name){

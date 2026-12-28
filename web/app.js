@@ -448,6 +448,7 @@
       const updated=L.restore(val('backup-input'));
       if(V.busy)return toast('请先停止执行');
       localStorage.setItem('lady.lex.v1',L.backup(updated));
+      if(linked)window.Sortie.clearHolds(S,localStorage);
       Object.assign(S,updated);V.readonly=false;V.code=S.config.map.code;go('home','today');toast('已恢复进度');
     }catch{toast('无法读取备份，请检查格式、版本和本机存储')}
   });

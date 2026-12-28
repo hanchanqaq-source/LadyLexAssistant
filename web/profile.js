@@ -7,6 +7,7 @@
   const labels={empty:'',partial:'blue',ready:'green',stale:'gold'};
   const sections=UI.sections={};
   UI.linked=android?.mode?.()==='linked';
+  if(UI.linked&&!V.readonly)try{window.Sortie.connectHolds(S,localStorage)}catch{}
   UI.connected=()=>!!(UI.linked&&android.connected?.());
   UI.hasLinked=()=>!!(android&&!UI.linked&&android.hasLinked?.());
   UI.linkButton=()=>UI.hasLinked()?act('openLinked','打开联动版','Smartphone','btn secondary'):act('linkHelp','如何联动','CircleHelp','btn secondary');

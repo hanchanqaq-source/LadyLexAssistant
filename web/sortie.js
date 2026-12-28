@@ -169,13 +169,62 @@ window.Sortie=(function(C,G,L,H){
     if(code!=='2-5')return null;
     return changes(s,code,0,now,'战巡')?.[0]||null;
   }
-  // Native replacement checks can veto stale dockyard entries. Keep this
-  // temporary evidence out of backups, history replay and the user's locks.
-  const held=new WeakMap();
+  // Temporary exclusions are local to this installation. They never authorize
+  // a swap and are not loaded from the task log or an imported port backup.
+  const held=new WeakMap(),stores=new WeakMap(),holdKey='lady.relief.v1',holdMs=15*60000;
+  const holdReasons=new Set(['修理中','入浴中','远征中','出征中','换下时耐久未满']);
+  function writeHolds(s,list){
+    held.set(s,list);
+    const store=stores.get(s);
+    if(!store)return;
+    try{
+      if(list.size)store.setItem(holdKey,JSON.stringify([...list.values()].sort((a,b)=>a.at-b.at).slice(-64)));
+      else store.removeItem(holdKey);
+    }catch{} // The in-memory exclusions still apply if local storage is unavailable.
+  }
+  function clearHolds(s,store){
+    if(store)stores.set(s,store);
+    writeHolds(s,new Map());
+  }
   function blockedReliefs(s,now){
-    const list=held.get(s.port)||new Map();
-    for(const [name,r] of list)if(now<r.at||now-r.at>=15*60000)list.delete(name);
+    const list=held.get(s)||new Map();
+    if(!list.size)return list;
+    const unique=new Map(),before=list.size;
+    for(const v of s.port.ships)if(v.lock==='main'){
+      const id=L.norm(v.name);
+      if(list.has(id))unique.set(id,unique.has(id)?null:v);
+    }
+    for(const [id,r] of list){
+      const v=unique.get(id);
+      if(!v||r.name!==v.name||r.type!==window.Fitting.typeOf(v)||r.level!==v.level||
+         now<r.at||now-r.at>=holdMs)list.delete(id);
+    }
+    if(list.size!==before)writeHolds(s,list);
     return list;
+  }
+  function connectHolds(s,store,now=Date.now()){
+    if(!store)return;
+    stores.set(s,store);
+    let raw;
+    try{raw=store.getItem(holdKey)}catch{return}
+    if(!raw)return;
+    const list=new Map();
+    try{
+      const data=typeof raw==='string'&&raw.length<24000?JSON.parse(raw):null;
+      if(Array.isArray(data)&&data.length<=64)for(const row of data){
+        if(!row||typeof row.name!=='string'||!row.name||row.name.length>35||
+           !holdReasons.has(row.reason)||!Number.isSafeInteger(row.at)||row.at<=0)continue;
+        const {name,type,level,reason,at}=row;
+        list.set(L.norm(name),{name,type,level,reason,at});
+      }
+    }catch{}
+    held.set(s,list);
+    if(!list.size)clearHolds(s);
+    else blockedReliefs(s,now);
+  }
+  function nextReview(s,now=Date.now()){
+    const rows=[...blockedReliefs(s,now).values()];
+    return rows.length?Math.ceil((Math.min(...rows.map(r=>r.at))+holdMs-now)/60000):0;
   }
   function observeBusy(s,text,now=Date.now()){
     if(typeof text!=='string'||!Number.isSafeInteger(now)||now<=0)return false;
@@ -185,8 +234,8 @@ window.Sortie=(function(C,G,L,H){
     const matches=s.port.ships.filter(v=>v.lock==='main'&&L.norm(v.name)===key);
     if(matches.length!==1||matches[0].name!==m[1])return false;
     const list=blockedReliefs(s,now);
-    list.set(key,{name:m[1],reason:m[2],at:now});
-    held.set(s.port,list);
+    list.set(key,{name:m[1],type:window.Fitting.typeOf(matches[0]),level:matches[0].level,reason:m[2],at:now});
+    writeHolds(s,list);
     return true;
   }
   function observeRelieved(s,batch,now=Date.now()){
@@ -205,11 +254,11 @@ window.Sortie=(function(C,G,L,H){
          batch.ships.some(v=>L.norm(v?.name||'')===L.norm(ship.name)))return [];
       const key=L.norm(ship.name);
       if(pending.has(key)||s.port.ships.filter(v=>v.lock==='main'&&L.norm(v.name)===key).length!==1)return [];
-      pending.set(key,{at:now,name:ship.name,reason:'换下时耐久未满'});
+      pending.set(key,{at:now,name:ship.name,type:prior.type,level:ship.level,reason:'换下时耐久未满'});
     }
     const blocked=blockedReliefs(s,now);
     for(const [key,r] of pending)blocked.set(key,r);
-    held.set(s.port,blocked);
+    writeHolds(s,blocked);
     return Array.from(pending.values(),v=>v.name);
   }
   function unavailable(s,now=Date.now()){
@@ -342,5 +391,5 @@ window.Sortie=(function(C,G,L,H){
     if(s.port.sessionMinutes!==45)plan.sessionMinutes=s.port.sessionMinutes;
     return plan;
   }
-  return {eligible,front,recent,afterClear,route,crews,assemble,surface,lead,shortNorth,northGroup,cover,reliefs,observeBusy,observeRelieved,unavailable,repairChoice,rank,today,readiness,windowEnd,rotation};
+  return {eligible,front,recent,afterClear,route,crews,assemble,surface,lead,shortNorth,northGroup,cover,reliefs,observeBusy,observeRelieved,unavailable,connectHolds,clearHolds,nextReview,repairChoice,rank,today,readiness,windowEnd,rotation};
 })(window.CATALOG,window.GUIDE,window.Lex,window.Harbor);

@@ -152,6 +152,49 @@ test('the third fleet can be prepared without taking a ship from the other three
   assert.equal(T.unavailable(JSON.parse(snapshot),t).length,0,'imported history cannot exclude ships')
   assert.equal(JSON.stringify(spare),snapshot,'only affects the live recommendation')
   assert.equal(T.cover(spare,'2-5',1,t+15*60000).roster[1].name,'替补航母')
+  const storage=new Map(),local={getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)}
+  const live=()=>JSON.parse(snapshot)
+  const first=live()
+  T.connectHolds(first,local,t)
+  assert.equal(T.observeBusy(first,occupied,t),true)
+  assert.equal(storage.size,1)
+  const raw=[...storage.values()][0]
+  assert(!raw.includes('equipped')&&!raw.includes('fleets')&&!raw.includes('hp'))
+  first.port=live().port
+  assert.equal(T.cover(first,'2-5',1,t+10).roster[1].name,'替补二','updating unrelated port data must not erase the hold')
+  const resumed=live()
+  T.connectHolds(resumed,local,t+120000)
+  assert.equal(T.cover(resumed,'2-5',1,t+120000).roster[1].name,'替补二','resume remaining time without resetting it')
+  assert.equal(T.nextReview(resumed,t+120000),13)
+  assert.equal(T.cover(resumed,'2-5',1,t+900000).roster[1].name,'替补航母','original expiry applies')
+  assert.equal(storage.size,0)
+  const damage=live()
+  T.connectHolds(damage,local,t)
+  assert.deepEqual(T.observeRelieved(damage,note,t),[swap.before[1].name])
+  const renewed=live()
+  T.connectHolds(renewed,local,t+60000)
+  assert.match(T.unavailable(renewed,t+60000)[0],/换下时耐久未满/)
+  T.clearHolds(renewed)
+  assert.equal(T.unavailable(renewed,t+60000).length,0)
+  assert.equal(storage.size,0)
+  for(const bad of ['{','{}','[null]',raw.replace('修理中','已毕业'),raw.replace('替补航母','副本')]){
+    const clean=live()
+    T.connectHolds(clean,{...local,getItem:()=>bad},t+1000)
+    assert.deepEqual(T.unavailable(clean,t+1000),[])
+  }
+  for(const conflict of ['copy','level','duplicate','future','stale']){
+    const clean=live(),ship=clean.port.ships.find(v=>v.name==='替补航母')
+    if(conflict==='copy')ship.lock='copy'
+    if(conflict==='level')ship.level++
+    if(conflict==='duplicate')clean.port.ships.push({...ship})
+    const at=conflict==='future'?t-1:conflict==='stale'?t+900000:t
+    T.connectHolds(clean,{...local,getItem:()=>raw},at)
+    assert.deepEqual(T.unavailable(clean,at),[],conflict)
+  }
+  const broken=live()
+  T.connectHolds(broken,{getItem(){throw Error('unavailable')},setItem(){throw Error('full')}},t)
+  assert.equal(T.observeBusy(broken,occupied,t),true)
+  assert.equal(T.cover(broken,'2-5',1,t+10).roster[1].name,'替补二')
   assert.equal(T.reliefs(spare,'2-6',1,t).length,0,'route needs a different flagship')
   spare.port.ships.splice(-3)
   assert.equal(T.surface(spare,'2-5',t),null,'keep two carriers')

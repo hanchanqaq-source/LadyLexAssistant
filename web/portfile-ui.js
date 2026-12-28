@@ -59,6 +59,7 @@
     const raw=L.backup(data);
     try{localStorage.setItem(undo,prior);localStorage.setItem(key,raw)}
     catch{toast('本机空间不足，未写入新盘点');return}
+    if(UI.linked)window.Sortie.clearHolds(S);
     Object.assign(S,data);file='';prior='';
     go('fleet','yard');toast('已保存本机盘点，可在识别港区撤回');
   });
@@ -69,6 +70,7 @@
     try{
       const data=L.restore(localStorage.getItem(undo));
       localStorage.setItem(key,L.backup(data));
+      if(UI.linked)window.Sortie.clearHolds(S);
       Object.assign(S,data);
       localStorage.removeItem(undo);file='';prior='';
       go('home','today');toast('已撤回上次导入');

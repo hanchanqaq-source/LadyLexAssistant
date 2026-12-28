@@ -392,6 +392,23 @@ const executablePath=process.env.LEX_BROWSER||['C:/Program Files (x86)/Microsoft
     if(UI.S.cleared.join(',')!=='2-5'||UI.S.port.mapLocks['2-6']||UI.S.port.mapLocks['7-5']!=='7-4'||
        UI.S.port.currentMap!=='7-4')throw Error('clearance update disturbed other routes')
   })
+  await page.evaluate(()=>{
+    Object.assign(UI.S,UI.L.create())
+    UI.S.port.ships=[{name:'测试替补',type:'航母',level:90,lock:'main',busy:false}]
+    window.onLadyResult('替补暂不可用 · 测试替补 · 修理中')
+  })
+  await page.reload()
+  assert.deepEqual(await page.evaluate(()=>Sortie.unavailable(UI.S)),['测试替补（修理中）'])
+  const originalPort=await page.evaluate(()=>UI.L.backup(UI.S))
+  assert(!originalPort.includes('lady.relief'))
+  await action('settings');await action('import')
+  await page.locator('#backup-input').fill(originalPort)
+  await action('restore')
+  assert.deepEqual(await page.evaluate(()=>Sortie.unavailable(UI.S)),[])
+  await page.reload()
+  assert.deepEqual(await page.evaluate(()=>Sortie.unavailable(UI.S)),[])
+  assert.equal(await page.evaluate(()=>UI.S.port.ships[0].name),'测试替补')
+  assert.equal(await page.evaluate(()=>launches.length),0)
   assert.deepEqual(errors,[])
   console.log('24 responsive views, 96 dialogs, session separation, exercise filters and daily collection passed')
  }finally{await browser.close()}
