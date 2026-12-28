@@ -61,24 +61,25 @@
   window.onLadyFleet=pages=>{
     const cards=[];
     const inspection=pages.length===1&&L.mapBy(pages[0].preflight)?pages[0]:null;
+    const rosterOnly=inspection?.rosterOnly===true&&inspection?.regroup===true&&inspection.team===3;
     const seen=new Set();
     for(const batch of pages){
       if(batch.kind!=='team'||seen.has(batch.team))throw Error('队号重复');
       seen.add(batch.team);
       const results=F.matchFleet(S,batch.team,batch.ships);
-      results.forEach(({position,i},k)=>cards.push({team:batch.team-1,index:position,i,raw:batch.ships[k],gear:F.readMounts(batch.ships[k].outfit)}));
+      results.forEach(({position,i},k)=>cards.push({team:batch.team-1,index:position,i,raw:batch.ships[k],rosterOnly,gear:rosterOnly?null:F.readMounts(batch.ships[k].outfit)}));
     }
     if(!cards.length)return toast('没有可靠的舰队读数，原编队未改动');
     V.fleetRead=cards;
     V.swapped=inspection?.regroup===true&&inspection.team===3;
     const detected=cards.reduce((t,{raw})=>t+(raw.outfit?.[0]?.filter((s,i)=>s?.on&&raw.outfit[1]?.[i]?.on).length||0),0);
     const slots=cards.reduce((a,c)=>a+(c.gear?.filter(Boolean).length||0),0);
-    const verified=cards.length===6&&detected>=12&&detected===inspection?.verifiedLoadout&&slots<=detected;
+    const verified=!rosterOnly&&cards.length===6&&detected>=12&&detected===inspection?.verifiedLoadout&&slots<=detected;
     if(verified&&cards.every(c=>c.i>=0)&&new Set(cards.map(c=>c.i)).size===6&&cards.every(c=>
        c.raw.outfit[0].filter((s,i)=>s?.on&&c.raw.outfit[1][i]?.on).length===S.port.ships[c.i].slots)){
       for(const c of cards)c.matched=true;
     }
-    const readout=verified?detected+' 格均与档案匹配。'+slots+' 格确认了名称。'+
+    const readout=rosterOnly?'只同步名单和耐久，原配装档案不变。出击前请重新识别装备。':verified?detected+' 格均与档案匹配。'+slots+' 格确认了名称。'+
       (detected>slots?'另 '+(detected-slots)+' 格通过装备组合核对，保留原记录，不推断槽序。':''):
       '识别到 '+detected+' 件实装，其中 '+slots+' 件已确认。保留未核实的原记录，资料一致时补齐槽序。';
     const views=cards.sort((a,b)=>a.team-b.team||a.index-b.index).map(({team,index,i,raw,gear})=>{
@@ -106,9 +107,11 @@
   action('saveFaces',()=>{
     if(!V.fleetRead||$('sheet-title')?.textContent!=='核对舰队识别'||!$('sheet')?.open)return;
     const data=V.fleetRead;let saved=0,teams=0;
-    for(const {team,index,i,gear,matched,raw} of data){
+    for(const {team,index,i,gear,matched,raw,rosterOnly} of data){
       const ship=S.port.ships[i];
-      if(ship&&gear)F.observeMounts(S.port,ship,team,index,gear,Date.now(),matched,raw.hp);
+      if(ship&&rosterOnly){
+        if($('replaceTeam').checked)F.observeMounts(S.port,ship,team,index,[null,null,null,null],Date.now(),false,raw.hp);
+      }else if(ship&&gear)F.observeMounts(S.port,ship,team,index,gear,Date.now(),matched,raw.hp);
     }
     if($('storePhotos').checked){
       const next={...portraits};

@@ -216,6 +216,17 @@ const executablePath=process.env.LEX_BROWSER||['C:/Program Files (x86)/Microsoft
   assert.equal(change.plan.roster[1].name,'替补航母')
   assert.equal(change.plan.roster.filter((v,i)=>v.name!==change.plan.before[i].name).length,1)
   await page.evaluate(plan=>{
+    window.onLadyFleet([{team:3,kind:'team',regroup:true,preflight:plan.code,rosterOnly:true,
+      review:'第三队名单已核实，装备读取 2/6 后中断',
+      ships:plan.roster.map((m,position)=>({...m,position,hp:'53/53'}))}])
+  },change.plan)
+  assert.match(await page.locator('#sheet').textContent(),/装备读取 2\/6.*只同步名单和耐久/)
+  assert.equal(await page.locator('#replaceTeam').isChecked(),true)
+  await action('saveFaces')
+  assert.equal(await page.evaluate(()=>UI.S.fleets[2][1].ship),'替补航母')
+  assert.equal(await page.evaluate(()=>UI.S.port.ships.filter(v=>v.sighting?.team===2&&v.sighting?.matched).length),0)
+  await page.evaluate(()=>{UI.S.fleets[2][1].ship='测试舰1'})
+  await page.evaluate(plan=>{
     window.onLadyFleet([{team:3,kind:'team',regroup:true,preflight:plan.code,
       resting:[{...plan.before[1],position:1,hp:'43/53'}],
       review:'第三队换舰完成，实装已核实，未出征',verifiedLoadout:22,ships:plan.roster.map((m,position)=>{

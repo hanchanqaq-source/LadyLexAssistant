@@ -836,6 +836,22 @@ public final class Check extends Instrumentation {
             if(Regroup.confirmCard(new DailyPage(marks),standby,expectedRelief,2)!=ok)
                 throw new AssertionError("decorated rank conflict");
         }
+        Regroup.Ribbon rolling=new Regroup.Ribbon("北方联合·测试舰");
+        if(rolling.add(3,1,"北方联合测")||rolling.add(3,1,"合测试舰")||
+           rolling.add(3,1,"北方联合测")||!rolling.add(3,1,"合测试舰"))
+            throw new AssertionError("two complete readings of the same moving name");
+        if(rolling.add(3,2,"合测试舰")||rolling.add(4,2,"北方联合测")||rolling.add(3,2,"北方联合测"))
+            throw new AssertionError("another portrait or slot resets evidence");
+        for(int repeat=0;repeat<3;repeat++){
+            if(rolling.add(2,3,"北方联合")||rolling.add(2,3,"合测试舰"))
+                throw new AssertionError("one shared letter cannot complete a name");
+        }
+        if(rolling.add(2,3,"北方另一舰")||rolling.add(2,3,"合测试舰")||
+           rolling.add(2,3,"北方联合测")||rolling.add(2,3,"北方联合测"))
+            throw new AssertionError("changed label clears the proof");
+        if(!Regroup.rankNoise("LV.1i0",110)||Regroup.rankNoise("LV.110",111)||
+           Regroup.rankNoise("LV.1i1",110)||Regroup.rankNoise("LV.ii0",110)||Regroup.rankNoise("LV.1i0修",110))
+            throw new AssertionError("ambiguous glyph is not a competing number");
         JSONObject prefixed=new JSONObject(standby.toString());
         prefixed.getJSONObject("level").put("text","·LV.84");
         if(Regroup.confirmCard(new DailyPage(rowLabels),prefixed,expectedRelief,2,"航母","LV.84"))
@@ -862,8 +878,20 @@ public final class Check extends Instrumentation {
         JSONObject seenGroup=new JSONObject().put("team",3).put("ships",new JSONArray(original.toString()));
         for(int i=0;i<6;i++)seenGroup.getJSONArray("ships").getJSONObject(i).put("position",i);
         if(change.next(seenGroup)!=1)throw new AssertionError("single fleet replacement");
+        if(change.partial()!=null)throw new AssertionError("no result before roster verification");
+        try{change.verifiedRoster(seenGroup);throw new AssertionError("still waiting for replacement");}
+        catch(IllegalStateException ok){}
         seenGroup.getJSONArray("ships").getJSONObject(1).put("name","测试1");
         if(change.next(seenGroup)!=-1)throw new AssertionError("idempotent fleet");
+        JSONObject justChanged=new JSONObject(seenGroup.toString()).put("kind","team");
+        change.verifiedRoster(justChanged);
+        justChanged.getJSONArray("ships").getJSONObject(0).put("outfit",new JSONArray("[[],[]]")).put("consistent",true);
+        justChanged.put("verifiedLoadout",23);
+        JSONObject stopped=change.partial();
+        if(!stopped.getBoolean("regroup")||!stopped.getBoolean("rosterOnly")||stopped.has("verifiedLoadout")||
+           stopped.getJSONArray("ships").getJSONObject(0).has("outfit")||stopped.getJSONArray("ships").getJSONObject(0).has("consistent")||
+           !stopped.getString("review").contains("1/6")||change.next(stopped)!=-1)
+            throw new AssertionError("partial regroup cannot certify any equipment");
         try{change.next(seenGroup.put("team",2));throw new AssertionError("changed fleet");}catch(IllegalStateException ok){}
         try{new Regroup(rearrange.put("fleet",1));throw new AssertionError("protected fleet");}catch(IllegalArgumentException ok){}
         new Regroup(rearrange.put("fleet",3).put("code","2-5"));
@@ -899,6 +927,13 @@ public final class Check extends Instrumentation {
         hit(dock,"编队",296,23);hit(dock,"补给",548,23);hit(dock,"装备",792,23);hit(dock,"修理舰船",1706,27);
         hit(dock,"战列(S国)",146,641);hit(dock,"LV.102★★★★",146,680);hit(dock,"测试舰",228,742);hit(dock,"100/102",304,712);
         if(!FleetRead.header(dock))throw new AssertionError("lineup header");
+        if(!FleetRead.waitForTransition(dock,0,-1,0)||FleetRead.waitForTransition(dock,0,1,0)||
+            FleetRead.waitForTransition(dock,-1,-1,0)||FleetRead.waitForTransition(dock,2,-1,2))
+            throw new AssertionError("only reread an expected tab briefly");
+        for(String word:new String[]{"确认","快速编队","是否","退出","使用道具","购买","网络连接","更换中","选择舰船","重试"}){
+            JSONObject unsafe=new JSONObject(dock.toString());hit(unsafe,word,788,648);
+            if(FleetRead.waitForTransition(unsafe,2,-1,0))throw new AssertionError("no reread through prompt");
+        }
         class Tabs implements Vision.Device{
             int[] tabs;int count;
             Tabs(int... frames){tabs=frames;}

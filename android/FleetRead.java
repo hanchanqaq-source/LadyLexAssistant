@@ -262,7 +262,21 @@ final class FleetRead {
         if(ship==null)ship=recover(frame,rows,pos,false);
         return ship==null?focused(frame,pos):ship;
     }
+    // Never repeat the gesture. Wait through at most two blank tab animations
+    // and still require the same pair of fully verified team pages afterwards.
+    static boolean waitForTransition(JSONObject page,int target,int active,int retries)throws Exception{
+        if(target<0||target>=4||active!=-1||retries<0||retries>=2)return false;
+        DailyPage p=new DailyPage(page);
+        return p.plain()&&!p.has("快速编队|全部入浴|出征准备|全部舰船|选择舰船|更换中|开始出征|连接|异常|操作失败|继续|演习|确定|取消");
+    }
     private JSONObject take(int target,boolean photos)throws Exception{
+        for(int retry=0;;retry++){
+            JSONObject snapshot=readTab(target,photos,retry);
+            if(snapshot!=null)return snapshot;
+            if(!RunSafety.waitFor(device::live,480))throw new IllegalStateException("编队页已中断");
+        }
+    }
+    private JSONObject readTab(int target,boolean photos,int retries)throws Exception{
         if(!device.live())throw new IllegalStateException("离开游戏，停止识别舰队");
         Bitmap b=device.frame();
         try{
@@ -273,6 +287,7 @@ final class FleetRead {
             List<Inspection.Line> rows=Daily.lines(page);
             if(!header(page)||tab<0||target>=0&&tab!=target){
                 android.util.Log.i("LadyLexStatus","formation header="+header(page)+" active="+tab);
+                if(waitForTransition(page,target,tab,retries))return null;
                 throw new IllegalStateException("未确认当前编队标签，未切队");
             }
             JSONArray ships=new JSONArray();
@@ -404,6 +419,7 @@ final class FleetRead {
             }
             tap(X[2],158);
             team=changes.apply(pair(2),this,vision,device);
+            changes.verifiedRoster(team);
         }
         tap(837,46);
         selectOnTab(828,fleet-1);

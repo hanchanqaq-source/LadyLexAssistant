@@ -60,14 +60,48 @@ final class Regroup {
         }
         return first;
     }
+    // Freeze a separate copy before opening the first equipment detail.
+    // A failed read must never certify old equipment for a newly changed roster.
+    private JSONObject rosterSnapshot,reading;
+    void verifiedRoster(JSONObject team)throws Exception{
+        if(next(team)!=-1)throw new IllegalStateException("名单尚未核对");
+        JSONObject saved=new JSONObject(team.toString());
+        saved.remove("verifiedLoadout");
+        JSONArray slots=saved.getJSONArray("ships");
+        for(int i=0;i<slots.length();i++){
+            JSONObject item=slots.getJSONObject(i);
+            item.remove("outfit");item.remove("consistent");
+        }
+        if(relieved.length()>0)saved.put("resting",new JSONArray(relieved.toString()));
+        rosterSnapshot=saved;reading=team;
+    }
+    JSONObject partial()throws Exception{
+        if(rosterSnapshot==null)return null;
+        int count=0;
+        JSONArray ships=reading.getJSONArray("ships");
+        for(int i=0;i<ships.length();i++){
+            JSONArray detail=ships.getJSONObject(i).optJSONArray("outfit");
+            if(detail!=null&&detail.length()>=2)count++;
+        }
+        return new JSONObject(rosterSnapshot.toString()).put("kind","team").put("preflight",target.code)
+            .put("rosterOnly",true).put("regroup",true)
+            .put("review","第三队名单已核实，装备读取 "+count+"/6 后中断，尚未完成最终核对");
+    }
     String run(android.content.Context context,Vision vision,Vision.Device device,Inspection nav,JSONArray pages)throws Exception{
         if(context.getSharedPreferences("sea-in-progress",0).contains("state"))throw new IllegalStateException("战斗未结束，禁止换舰");
         KitEvidence kits=new KitEvidence(context);
         nav.bind(vision,device);
         nav.awaitHome(vision,device);
         nav.enterLineup(vision,device);
-        JSONObject team=new FleetRead(vision,device).inspectTeam(3,target,kits,this);
-        nav.atHome();
+        JSONObject team;
+        try{
+            team=new FleetRead(vision,device).inspectTeam(3,target,kits,this);
+            nav.atHome();
+        }catch(Exception failure){
+            JSONObject saved=partial();
+            if(saved!=null)pages.put(saved);
+            throw failure;
+        }
         String note="第三队换舰完成，实装已核实";
         try{kits.requireReady(target,team);}
         catch(IllegalStateException e){note="第三队已调整，"+e.getMessage();}
@@ -310,6 +344,93 @@ final class Regroup {
           " level="+(rank!=null&&agrees("level",Chart.normalize(rank),ship))+" verified="+valid);
         return valid;
     }
+    // One moving strip can show a prefix and a suffix in separate frames.
+    // Require the whole name twice, never count a partial label by itself.
+    static final class Ribbon {
+        final String target;
+        int slot=-1,front=0,back=0,rounds=0;
+        long portrait;
+        Ribbon(String name){target=Passage.normalize(name);}
+        boolean clear(){slot=-1;front=back=rounds=0;return false;}
+        boolean add(int n,long stamp,String visible){
+            if(slot!=n||portrait!=stamp){clear();slot=n;portrait=stamp;}
+            String part=Passage.normalize(visible);
+            if(n<0||n>=14||target.length()<7||!target.contains(part))return clear();
+            if(part.length()<4||target.indexOf(part)!=target.lastIndexOf(part))return false;
+            boolean start=target.startsWith(part),end=target.endsWith(part);
+            if(!start&&!end)return false;
+            if(start)front=Math.max(front,part.length());
+            if(end)back=Math.max(back,part.length());
+            if(front+back>=target.length()+2){
+                rounds++;front=back=0;
+            }
+            return rounds>=2;
+        }
+    }
+    // A competing numeric level always wins the veto. One OCR letter in
+    // place of a 1 needs an exact full-page and independent local reading.
+    static boolean rankNoise(String raw,int level){
+        String prefix=raw.replaceFirst("^(?i:lv)[.]?","");
+        return !prefix.equals(raw)&&prefix.matches("[0-9]{0,2}[iIl][0-9]{0,2}")&&
+            prefix.replaceAll("[iIl]","1").equals(Integer.toString(level));
+    }
+    // Only track a single matching card in a stationary, class-filtered grid.
+    // The stamp covers the portrait, outside the moving name and stat bands.
+    private static long portraitStamp(Bitmap b,int n){
+        int x=86+(int)Math.round(n%7*211.9),y=432*(n/7);
+        long stamp=0;
+        for(int dy=218;dy<=411;dy+=27)for(int dx=29;dx<169;dx+=23)
+            stamp=stamp*31+(color(b,x+dx,y+dy)&0xf8f8f8);
+        return stamp;
+    }
+    private static int moving(Vision v,DailyPage page,Bitmap frame,JSONObject ship,Ribbon moving)throws Exception{
+        JSONArray cards=page.page.optJSONArray("cards");
+        if(cards==null||cards.length()!=7&&cards.length()!=14||
+            !ship.getString("type").equals(typeFilter(page))||!moving.target.equals(Passage.normalize(ship.getString("name")))){
+            moving.clear();return -1;
+        }
+        int candidate=-1;
+        String part="";
+        for(int n=0;n<cards.length();n++){
+            JSONObject card=cards.getJSONObject(n);
+            if(!"main".equals(card.optString("lock"))||card.has("activity"))continue;
+            String text=Passage.normalize(value(card,"name"));
+            if(text.length()<4||!moving.target.startsWith(text)&&!moving.target.endsWith(text))continue;
+            if(candidate>=0){moving.clear();return -2;}
+            candidate=n;part=text;
+        }
+        if(moving.slot>=0&&(moving.slot>=cards.length()||portraitStamp(frame,moving.slot)!=moving.portrait||
+           !"main".equals(cards.getJSONObject(moving.slot).optString("lock"))||cards.getJSONObject(moving.slot).has("activity")))
+            moving.clear();
+        if(candidate<0)return -1;
+        int n=candidate,x=86+(int)Math.round(n%7*211.9),dy=n/7*432;
+        JSONObject card=cards.getJSONObject(n);
+        String rank=value(card,"level");
+        if(card.getJSONObject("name").optDouble("score",0)<.93||!agrees("type",value(card,"type"),ship)||
+           !(agrees("level",rank,ship)||rankNoise(rank,ship.getInt("level"))))return -1;
+        int names=0,levels=0,types=0;
+        for(Inspection.Line r:page.rows){
+            if(r.x<x-9||r.x>x+178||r.score<.86)continue;
+            double y=r.y-dy;
+            if(y>=509&&y<550){
+                if(!part.equals(Passage.normalize(r.text))||r.score<.92)return -1;
+                names++;
+            }else if(y>=468&&y<499&&r.x<x+63){
+                if(!agrees("level",Chart.normalize(r.text),ship)||r.score<.92)return -1;
+                levels++;
+            }else if(y>=430&&y<468&&r.x<x+63){
+                if(!agrees("type",Chart.normalize(r.text),ship))return -1;
+                types++;
+            }
+        }
+        if(names!=1||levels!=1||types!=1)return -1;
+        if(!usable(page,frame,n,part)){moving.clear();return -2;}
+        String exact=v.strip(frame,x+1,478+dy,x+86,509+dy,.90);
+        if(exact==null||!agrees("level",Chart.normalize(exact),ship))return -1;
+        boolean complete=moving.add(n,portraitStamp(frame,n),part);
+        android.util.Log.i("LadyLexStatus","formation scroll verified="+moving.rounds+" complete="+complete);
+        return complete?n:-1;
+    }
     private static int locate(Vision v,DailyPage p,Bitmap frame,JSONObject ship)throws Exception{
         JSONArray cards=p.page.optJSONArray("cards");
         if(cards==null||cards.length()!=7&&cards.length()!=14)return -2;
@@ -338,8 +459,10 @@ final class Regroup {
     private void select(Vision v,Vision.Device d,int w,int h,JSONObject ship,boolean narrowed)throws Exception{
         String previous=null,previousStatus=null,wanted=ship.getString("type");
         int prior=-1;
+        Ribbon ribbon=new Ribbon(ship.getString("name"));
+        int reads=ribbon.target.length()>=7?18:7;
         d.stage("核对替补");
-        for(int attempt=0;attempt<7;attempt++){
+        for(int attempt=0;attempt<reads;attempt++){
             Bitmap frame=d.frame();
             String filter,status;
             int n;
@@ -361,6 +484,8 @@ final class Regroup {
                 if(narrowed&&!wanted.equals(filter))filter=null;
                 status=filter==null?null:occupied(p,ship);
                 n=filter==null||status!=null?-2:locate(v,p,frame,ship);
+                if(n< -1||!wanted.equals(filter))ribbon.clear();
+                else if(n== -1&&ribbon.target.length()>=7)n=moving(v,p,frame,ship,ribbon);
                 android.util.Log.i("LadyLexStatus","formation relief grid="+list+" filter="+(filter!=null)+
                     " cards="+(p.page.has("cards")?p.page.getJSONArray("cards").length():0)+" candidate="+n);
             }finally{frame.recycle();}
