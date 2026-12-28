@@ -1566,6 +1566,28 @@ public final class Check extends Instrumentation {
         hit(select,"请制定作战方案，司令官。",128,593);
         if(!SeaBattle.flagship(new DailyPage(select),"2-5","测试舰")||SeaBattle.flagship(new DailyPage(select),"2-5","改舰")||
             SeaBattle.flagship(new DailyPage(select),"2-6","测试舰"))throw new AssertionError("flagship identity");
+        JSONObject masked=new JSONObject(choose.toString());
+        masked.getJSONArray("lines").getJSONObject(0).put("box",new JSONArray(new int[]{1718,75,147,44}));
+        hit(masked,"测试舰",140,559);
+        hit(masked,"北方地区",1034,29);
+        DailyPage northSelect=new DailyPage(masked);
+        if(SeaBattle.flagship(northSelect,"2-6","测试舰")||
+           !SeaBattle.maskedFlagship(northSelect,"2-6","测试舰","scout",null,null)||
+           SeaBattle.maskedFlagship(northSelect,"2-6","测试舰","sailing",null,null)||
+           SeaBattle.maskedFlagship(northSelect,"2-6","其他舰","scout",null,null)||
+           SeaBattle.maskedFlagship(northSelect,"2-5","测试舰","scout",null,null))
+            throw new AssertionError("occluded sea label needs the matching prior encounter, stage and flagship");
+        JSONObject obscured=masked.getJSONArray("lines").getJSONObject(masked.getJSONArray("lines").length()-1);
+        obscured.put("score",.73);
+        if(SeaBattle.maskedFlagship(new DailyPage(masked),"2-6","测试舰","scout",null,null))
+            throw new AssertionError("weak suffix alone");
+        obscured.put("text","核心地区").put("score",.99);
+        if(SeaBattle.maskedFlagship(new DailyPage(masked),"2-6","测试舰","scout",null,null))
+            throw new AssertionError("different suffix");
+        obscured.put("text","北方地区");
+        hit(masked,"2-5|深海前哨核心地区",834,42);
+        if(SeaBattle.maskedFlagship(new DailyPage(masked),"2-6","测试舰","scout",null,null))
+            throw new AssertionError("conflicting map title");
         JSONObject danger=new JSONObject(choose.toString());
         hit(danger,"解除锁定",1142,811);
         if(Arena.formation(new DailyPage(danger),"梯形阵")!=-1)throw new AssertionError("real locks remain forbidden");

@@ -295,6 +295,35 @@ final class SeaBattle {
         }
         return title==1&&names==1&&p.count("选择阵型")==1;
     }
+    // At formation only, a portrait can obscure the left part of the title.
+    // The previous two scout frames had to identify the entire map. Never use
+    // this fallback for a new encounter, an advance or a clearance decision.
+    static boolean maskedFlagship(DailyPage p,String code,String name,String after,Bitmap b,Vision v)throws Exception{
+        if(!"2-6".equals(code)||!("scout".equals(after)||"detour".equals(after))||
+           !p.at("选择阵型",1718,75)||p.count("选择阵型")!=1||p.has("演习|决战|战役|活动海域|出征准备")||
+           Arena.formation(p,"单横阵")<0)return false;
+        int names=0,seen=0;
+        boolean suffix=false;
+        for(Inspection.Line r:p.rows){
+            if(r.x>78&&r.x<379&&r.y>503&&r.y<587&&r.score>=.84){
+                if(r.score<.91||!Passage.normalize(name).equals(Passage.normalize(r.text)))return false;
+                names++;
+            }
+            if(r.x<668||r.x>1195||r.y>104||r.score<.65)continue;
+            String text=Chart.normalize(r.text);
+            if(r.x>=972&&r.x<1060&&r.y>13&&r.y<69&&text.matches("(?:前?哨)?北方地区")){
+                if(++seen>1)return false;
+                suffix=r.score>=.93;
+            }else if(text.matches(".*(?:[0-9]+-[0-9]|[一-龥]{2,}).*"))return false;
+        }
+        if(names!=1)return false;
+        if(suffix)return true;
+        if(b==null||v==null)return false;
+        boolean narrow="北方地区".equals(v.strip(b,1031,33,1167,83,.93));
+        boolean wide="北方地区".equals(v.strip(b,1027,30,1174,87,.93));
+        if(!narrow||!wide)android.util.Log.i("LadyLexStatus","sea title reads="+narrow+"/"+wide);
+        return narrow&&wide;
+    }
     private boolean ownTitle(DailyPage p){
         String name="第"+"零一二三四".charAt(plan.fleet)+"舰队";
         for(Inspection.Line r:p.rows)if(r.score>.82&&r.text.equals(name)&&r.x<610)return true;
@@ -326,12 +355,16 @@ final class SeaBattle {
         // Authorization to advance belongs only to this uninterrupted fight, never a resumed dialog.
         while(device.live()&&SystemClock.elapsedRealtime()<end){
             DailyPage p;
-            int mask=0,result;
-            boolean badge,green,dry,permit;
+            int mask=0,result,y;
+            String formation=antisub?"单横阵":"单纵阵";
+            boolean badge,green,dry,permit,leader;
             char node='?';
             Bitmap b=device.frame();
             try{
                 p=new DailyPage(inspector.readFrame(b));
+                y=Arena.formation(p,formation);
+                String flag=plan.roster.getJSONObject(0).getString("name");
+                leader=y<=0||flagship(p,plan.code,flag)||maskedFlagship(p,plan.code,flag,state,b,inspector.reportReader());
                 if(state.equals("detour")&&"2-5".equals(plan.code)&&encounter(p,plan.code))node=node25(b);
                 dry=forced(p,b,uncertain==1);
                 result=Arena.outcome(p);
@@ -357,8 +390,6 @@ final class SeaBattle {
             }
             if(System.currentTimeMillis()<started||System.currentTimeMillis()-started>45*60000L)
                 throw new IllegalStateException("战斗已超过核验时限，停止出击");
-            String formation=antisub?"单横阵":"单纵阵";
-            int y=Arena.formation(p,formation);
             String drop=badge?arrival(p,true):null;
             if(uncertain==1&&state.equals("exp"))android.util.Log.i("LadyLexStatus","sea reward shape="+badge+
                 " group="+p.has("舰|潜艇")+" symbol="+p.has("★")+" lines="+p.rows.size());
@@ -367,7 +398,10 @@ final class SeaBattle {
             if(!screen.isEmpty()){
                 if(!may(state,screen)&&!finishReturn(state,reason,depleted(count,attempts),resumedReturn,screen))throw new IllegalStateException("同一步骤未确认完成，没有再次点击");
                 if(result>0&&!ownTitle(p))throw new IllegalStateException("战斗编队不明，停止核对");
-                if(y>0&&!flagship(p,plan.code,plan.roster.getJSONObject(0).getString("name"))){
+                if(y>0&&!leader){
+                    if(uncertain==0)android.util.Log.i("LadyLexStatus","sea selection header="+p.at("选择阵型",1718,75)+
+                        " name="+p.has(java.util.regex.Pattern.quote(plan.roster.getJSONObject(0).getString("name")))+
+                        " north="+p.has("北方地区")+" title="+p.has(Chart.label(plan.code)));
                     if(++uncertain>5)throw new IllegalStateException("未核对到本海域与旗舰，未选阵");
                     last="";waitFor(570);continue;
                 }
