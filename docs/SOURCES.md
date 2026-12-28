@@ -10,6 +10,8 @@
 
 - 2-6 和 7-4 的首通建议参考[扶桑海域](https://www.zjsnrwiki.com/wiki/扶桑海域攻略)、[比斯开湾战役](https://www.zjsnrwiki.com/wiki/比斯开湾战役)及 [2-6 开荒阵容](https://shouyou.3dmgame.com/gl/21659.html)。配队优先级是助手的选择。战巡数量的压制条件与初次通关分开计算。
 
+- `android/RouteTrace.java` 的战斗点索引同样使用上文的舰R百科扶桑海域与比斯开湾战役资料，按 CC BY-NC-SA 4.0 提供。索引只保留六个位置舰种齐全、在同一海域中只对应一个战斗点的组合。战况、阵型、节点解锁和通关状态均不能用这个索引确认。
+
 - 部分掉落和船坞会使用不同舰名。单字别名对照舰R百科各舰的图鉴条目，包括[犬／爱宕](https://www.zjsnrwiki.com/wiki/爱宕)、[獒／高雄](https://www.zjsnrwiki.com/wiki/獒)、[柿／敷波](https://www.zjsnrwiki.com/wiki/柿)。[神鹰](https://www.zjsnrwiki.com/wiki/神鹰)的别名与潜艇[鹰](https://www.zjsnrwiki.com/wiki/鹰)重名，有舰种时按舰种筛选，缺少舰种时保留候选。别名一律需要核实，不能从名称推断锁定状态。
 - 实机日常中，核心与资源讨伐可以同时出现相同的目标和标题。助手按每行的目标、奖励和百分比分开记录，同一个击沉动作可能同时计入两项。是否完成以任务页为准。
 

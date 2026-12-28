@@ -30,6 +30,7 @@ final class SeaBattle {
     }
     private final SharedPreferences memory;
     private final Passage plan;
+    private final RouteTrace trace;
     private final Vision.Device device;
     private final Inspection inspector;
     private String state="";
@@ -59,11 +60,11 @@ final class SeaBattle {
         }
         return (fights>0?" · 战斗 "+fights+" 场":"")+(detail.isEmpty()?"":" · "+detail);
     }
-    String tripLog(){return tripLog(count,state.equals("return")?reason:0)+(attempts>0?" · 尝试迂回 "+attempts+" 次":"");}
+    String tripLog(){return tripLog(count,state.equals("return")?reason:0)+(attempts>0?" · 尝试迂回 "+attempts+" 次":"")+trace.note(count);}
     private long started;
     private int[] max=new int[6];
     SeaBattle(SharedPreferences db,Passage p,Vision.Device d,Inspection nav){
-        memory=db;plan=p;device=d;inspector=nav;
+        memory=db;plan=p;device=d;inspector=nav;trace=new RouteTrace(p.code);
     }
     void arm(JSONObject verified)throws Exception{
         if(memory.contains("state")||!plan.checkTeam(verified).isEmpty())throw new IllegalStateException("上次出征尚未核对，未再次出发");
@@ -80,6 +81,7 @@ final class SeaBattle {
         if(!memory.edit().putString("code",plan.code).putInt("fleet",plan.fleet).putString("roster",plan.roster.toString())
             .putLong("start",started).putInt("count",count).putString("max",new JSONArray(max).toString())
             .putBoolean("antisub",next.matches("scout|detour")&&antisub)
+            .putString("routeHint",trace.save())
             .putInt("attempts",attempts).putString("previousEnemy",next.equals("detour")?previousEnemy:"")
             .putInt("returnReason",reason).putString("state",next).commit())throw new IllegalStateException("未能安全保存出征进度，已停");
         state=next;
@@ -93,6 +95,7 @@ final class SeaBattle {
         antisub=state.matches("scout|detour")&&memory.getBoolean("antisub",false);
         attempts=memory.getInt("attempts",0);
         previousEnemy=memory.getString("previousEnemy","");
+        trace.restore(memory.getString("routeHint",""));
         if(attempts<0||attempts>detourLimit(plan.code)||
            state.equals("detour")&&(attempts==0||!previousEnemy.matches("[A-Z_]{6}")))
             throw new IllegalStateException("迂回记录不完整，未重新操作");
@@ -139,12 +142,13 @@ final class SeaBattle {
     }
     private static final List<String> KINDS=Arrays.asList("驱逐","轻巡","战巡","重巡","战列","航母","轻母","潜艇","炮潜","补给","雷巡","航战","航巡","装母","重炮");
     static int detourLimit(String code){return "2-5".equals(code)?3:("2-6".equals(code)||"7-5".equals(code))?1:0;}
-    private static String enemyTypes(DailyPage p){
+    private static String enemyTypes(DailyPage p){return enemyTypes(p,false);}
+    private static String enemyTypes(DailyPage p,boolean forTrace){
         char[] types="______".toCharArray();
         for(Inspection.Line r:p.rows){
             if(r.score<.9||r.y<274||r.y>=797)continue;
             int col=Math.abs(r.x-74)<55?0:Math.abs(r.x-642)<55?1:-1;
-            int kind=KINDS.indexOf(r.text);
+            int kind=forTrace&&r.text.equals("导驱")?15:KINDS.indexOf(r.text);
             if(col<0||kind<0)continue;
             int i=Math.min(2,(int)((r.y-262)/178))*2+col;
             if(types[i]!='_')return "";
@@ -344,7 +348,7 @@ final class SeaBattle {
     }
     private String travel()throws Exception{
         android.util.Log.i("LadyLexStatus","sea state="+state+" battles="+count+" detours="+attempts);
-        String last="",previousDrop=null;
+        String last="",previousDrop=null,priorTrace="";
         long end=SystemClock.elapsedRealtime()+30000;
         int uncertain=0;
         int priorY=0,lastMask=0,firstMask=0,finalMask=0;
@@ -416,6 +420,7 @@ final class SeaBattle {
                 boolean submarine=scout&&seesSub(p,plan.code);
                 DailyPage.Candidate turn=scout?detour(p,plan.code,count,attempts):null;
                 String opponent=scout?enemyTypes(p):"";
+                String observed=scout&&plan.code.equals("7-4")?enemyTypes(p,true):opponent;
                 if(scout&&state.equals("detour")&&last.isEmpty())
                     android.util.Log.i("LadyLexStatus","sea target="+node+" prior="+previousEnemy+" now="+opponent);
                 if(scout&&state.equals("detour")&&!changedEnemy(previousEnemy,opponent)&&
@@ -438,6 +443,7 @@ final class SeaBattle {
                         if(plan.code.matches("7-[45]|8-[1-5]")&&!opponent.isEmpty())
                             android.util.Log.i("LadyLexStatus","sea encounter="+opponent+" prior="+count);
                         if(depleted(count,attempts)||returnOnly)throw new IllegalStateException("未取得下一节点出击许可");
+                        trace.scout(observed.equals(priorTrace)?observed:"");
                         antisub=submarine&&escort();
                         if(turn!=null){
                             previousEnemy=turn.key;attempts++;
@@ -457,6 +463,7 @@ final class SeaBattle {
                     }else if(result>0){
                         if(result==1){
                             if(!returnOnly&&green&&mask!=63&&!danger(p))throw new IllegalStateException("战报舰船身份未确认，停在结算页");
+                            trace.report(count);
                             firstMask=lastMask;finalMask=mask;
                             android.util.Log.i("LadyLexStatus","sea health="+firstMask+"/"+finalMask+" guard="+reason);
                         }
@@ -487,7 +494,7 @@ final class SeaBattle {
                     end=SystemClock.elapsedRealtime()+((state.equals("fight")||state.equals("night"))?150000:34000);
                     continue;
                 }
-                priorTurn=turn;lastOpponent=opponent;previousNode=node;
+                priorTrace=observed;priorTurn=turn;lastOpponent=opponent;previousNode=node;
                 last=screen;priorY=y;previousDrop=drop;priorSub=submarine;earlierPermit=permit;lastMask=mask;waitFor(420);continue;
             }
             if(uncertain==1||!p.safe())android.util.Log.i("LadyLexStatus","sea pending="+state+" controls="+

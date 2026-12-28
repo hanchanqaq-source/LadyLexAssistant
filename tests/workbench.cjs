@@ -408,6 +408,35 @@ const executablePath=process.env.LEX_BROWSER||['C:/Program Files (x86)/Microsoft
   await page.reload()
   assert.deepEqual(await page.evaluate(()=>Sortie.unavailable(UI.S)),[])
   assert.equal(await page.evaluate(()=>UI.S.port.ships[0].name),'测试替补')
+  await page.evaluate(()=>{
+    window.onLadyResult('替补暂不可用 · 测试替补 · 入浴中')
+    const saved=UI.L.restore(UI.L.backup(UI.S)),p=saved.port
+    p.gear={'F-4B':1};p.expected={ships:1,gear:1};p.seen={ships:Date.now(),gear:Date.now()}
+    window.onPortFile(UI.L.backup(saved))
+  })
+  await action('applyPort')
+  assert.deepEqual(await page.evaluate(()=>Sortie.unavailable(UI.S)),[])
+  await page.evaluate(()=>{
+    window.onLadyResult('替补暂不可用 · 测试替补 · 远征中')
+    window.LadyAndroid.portFile=()=>true
+  })
+  assert.equal(await page.evaluate(()=>Sortie.unavailable(UI.S).length),1)
+  await action('profile');await action('undoPort');await action('confirmUndoPort')
+  assert.deepEqual(await page.evaluate(()=>Sortie.unavailable(UI.S)),[])
+  await page.evaluate(()=>{
+    UI.S.port.currentMap='7-4'
+    window.onLadyResult('7-4已结束，尚未通关 · 战斗 5 场 · 燃料耗尽，已回港 · 推测战斗点 B→E→D→E→D')
+    UI.go('maps','atlas')
+  })
+  assert.match(await page.locator('.campaign-head').innerText(),/推测战斗点 B→E→D→E→D/)
+  await action('resumeMap')
+  assert.match(await page.locator('#sheet').textContent(),/同次出击有两场疑似 D 点战斗/)
+  for(const [width,height] of [[320,680],[640,320],[1280,800]]){
+    await page.setViewportSize({width,height})
+    await check('战斗点记录 '+width)
+  }
+  await action('close')
+  assert.deepEqual(await page.evaluate(()=>UI.S.cleared),[])
   assert.equal(await page.evaluate(()=>launches.length),0)
   assert.deepEqual(errors,[])
   console.log('24 responsive views, 96 dialogs, session separation, exercise filters and daily collection passed')

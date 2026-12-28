@@ -4,6 +4,24 @@ global.window=global
 for(const moduleName of ['catalog','guide','harbor','model','reader','day','fitting','sortie'])require('../web/'+moduleName+'.js')
 const H=Harbor,L=Lex,D=DayPlan,T=Sortie,C=CATALOG
 const t=Date.parse('2026-12-27T17:00:00+08:00')
+test('7-4 route hints use one completed trip, never previous loops or unlocks',()=>{
+  const record=(trail,code='7-4',n=trail.split('→').length)=>'2026-12-27 16:55:00 · '+code+'已结束，尚未通关 · 战斗 '+n+' 场 · 推测战斗点 '+trail
+  const s={runs:[record('B→E→D→E→D')],port:H.create(),cleared:[]}
+  const saved=JSON.stringify(s)
+  assert.match(T.recent(s,t).trace,/B→E→D→E→D.*同次.*两场.*D/)
+  assert.equal(JSON.stringify(s),saved)
+  s.runs.unshift(record('B→E→D'))
+  assert.match(T.recent(s,t).trace,/本次.*1.*D/)
+  assert.doesNotMatch(T.recent(s,t).trace,/两场/)
+  s.runs.unshift(record('A→C→D→K→J'))
+  assert.match(T.recent(s,t).trace,/G→L/)
+  s.runs.unshift(record('B→?→M','2-6'))
+  assert.match(T.recent(s,t).trace,/B→待核对→M/)
+  assert.doesNotMatch(T.recent(s,t).trace,/G→L/)
+  for(const suspect of [record('B→D→D','7-4',4),record('D→D','8-1'),record('D→<img>'),record('D→Z'),record('?→?')]){
+    assert.equal(T.recent({runs:[suspect]},t).trace,undefined)
+  }
+})
 test('last trip and estimated bath finish are local hints only, with rollover and stale result protection',()=>{
   const trip='2026-12-27 23:30:00 · 2-5已结束，尚未通关 · 战斗 5 场 · 燃料耗尽，已回港 · 尝试迂回 1 次'
   const bath='2026-12-27 23:50:00 · 已安排自然入浴，最早约25分钟结束，未使用快修'

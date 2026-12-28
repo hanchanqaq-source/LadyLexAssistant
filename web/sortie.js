@@ -14,6 +14,18 @@ window.Sortie=(function(C,G,L,H){
   }
   // The log uses Beijing wall time. These labels never authorize an action
   // or change a ship's availability, progress or actual repair state.
+  function routeHint(code,trail,count,cleared){
+    if(!trail||!['2-6','7-4','7-5'].includes(code))return '';
+    const points=trail.split('→'),known=Object.keys(L.mapBy(code).enemies).map(k=>k[0]);
+    if(points.length!==count||!points.some(p=>p!=='?')||points.some(p=>p!=='?'&&!known.includes(p)))return '';
+    const path='推测战斗点 '+points.map(p=>p==='?'?'待核对':p).join('→');
+    if(code!=='7-4'||cleared)return path;
+    const hits=points.filter(p=>p==='D').length;
+    if(points.includes('J'))return path+'。请核对 G→L 是否已开放';
+    if(hits===2)return path+'。同次出击有两场疑似 D 点战斗，请核对循环是否关闭';
+    if(hits===1)return path+'。本次辨出 1 场疑似 D 点战斗，不能跨次累计';
+    return path;
+  }
   function recent(s,now=Date.now()){
     const stamp=L.clock(now),info={trip:'',bath:''};
     let sawBath=false,lastCheck=0,earliest=0;
@@ -24,9 +36,11 @@ window.Sortie=(function(C,G,L,H){
       if(!Number.isFinite(at)||at>stamp.t||stamp.t-at>86400000)continue;
       const record=match[3];
       if(!info.trip){
-        const result=/^(\d{1,2}-\d)(已核实通关，回到母港|已结束，尚未通关) · 战斗 ([1-6]) 场(?: · (检测到受损|油弹未核实|耐久未核实|战报未完整确认|燃料耗尽|中断后保守)(?:，已?回港|回港))?(?: · 尝试迂回 ([1-3]) 次)?$/.exec(record);
+        const result=/^(\d{1,2}-\d)(已核实通关，回到母港|已结束，尚未通关) · 战斗 ([1-6]) 场(?: · (检测到受损|油弹未核实|耐久未核实|战报未完整确认|燃料耗尽|中断后保守)(?:，已?回港|回港))?(?: · 尝试迂回 ([1-3]) 次)?(?: · 推测战斗点 ([A-O?](?:→[A-O?]){0,4}))?$/.exec(record);
         if(result&&L.mapBy(result[1])){
-          const [,code,outcome,count,why,attempts]=result;
+          const [,code,outcome,count,why,attempts,trail]=result;
+          const hint=routeHint(code,trail,+count,outcome.startsWith('已核实'));
+          if(hint)info.trace=hint;
           info.trip=[code,outcome.startsWith('已核实')?'已通关':'未通关',count+' 场',
             attempts?'迂回尝试 '+attempts+' 次':'',why==='中断后保守'?'中断后回港':why].filter(Boolean).join(' · ');
         }

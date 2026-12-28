@@ -47,6 +47,7 @@
     const p=T.front(S),first=T.route(S,'gaps').first;
     const last=T.recent(S);
     const result=UI.linked&&!ongoing()?(last.trip?'<small>上次出击 · '+esc(last.trip)+'</small>':'')+
+      (last.trace?'<small>'+esc(last.trace)+'</small>':'')+
       (last.bath?'<small>'+esc(last.bath)+'</small>':''):'';
     return seaBanner()+`<div class="campaign-head"><span class="fill"><b>${p.code?(p.source==='当前海域'?'主线记录 · ':'下一海域 · ')+esc(frontLabel(p)):'我的推图进度'}</b><small>已通关 ${p.done} / ${p.all} · 已压制 ${S.port.suppressed.length}${first?' · 最早未通关 '+esc(first):''}</small>${result}</span><div class="row gap wraprow">${UI.connected()&&!ongoing()?act('seaRest','回港修理','Wrench','btn secondary'):''}${act('mapProgress','海域总览','Map','btn secondary')}${p.code?act('resumeMap','接着推图','ChevronRight','btn primary'):act('profile','识别进度','ScanLine','btn primary')}</div></div>`;
   };
@@ -83,11 +84,14 @@
     const swap=m&&!blocked&&UI.connected()&&!ongoing()&&T.assemble(S,first);
     const short=first==='2-6'&&!blocked&&UI.connected()&&!ongoing()&&T.shortNorth(S,first);
     const selected=candidate?.team||swap?.fleet||S.config.map.fleet;
+    const last=UI.linked?T.recent(S):null;
     const body=segment('route-mode',{main:'从当前继续',gaps:'从头补漏',single:'只推一关'},mode)+
       (mode==='single'?field('选一关',select('route-id',list,V.routePick,'单选海域')):'')+
       (first?`<div class="port-overview"><span><small>下一关 · 余 ${queue.length} 关</small><b>${esc(first+' '+m.name)}${S.port.boss[first]!=null?' · '+S.port.boss[first]+'%':''}</b></span>${tag('第 '+selected+' 队','blue')}</div>
         <div class="yard-order">${queue.slice(0,8).map((code,i)=>tag(code,!i?'blue':'')).join('')}${queue.length>8?tag('另 '+(queue.length-8)+' 关'):''}</div>`:
         note('当前没有后续海域。可切到「从头补漏」核对前面的关卡。'))+
+      (last?.trace&&last.trip.startsWith(first+' · ')?note('上次'+last.trace+'。战斗点按敌方舰种推测，不含资源点。'):'')+
+      (first==='7-4'&&!blocked?note('先在同一次出击打两次 D 点，D 点不迂回。循环关闭后再核对 J 点和通往首领的航线。'):'')+
       (blocked?note('尚未解锁。请先通过 '+blocked+'，不会直接出征。','Lock','warm'):'')+
       (manual?note('第十章只提供配置建议，请在游戏中手动确认路线。','Map','warm'):'')+
       (teams.length?`<h3>现有编队</h3><div class="yard-order">${teams.map(c=>tag(c.team+' 队 · '+(c.ready?(c.injuries.length?'复查耐久':'可检查'):c.issues[0]),c.ready?(c.injuries.length?'gold':'green'):'')).join('')}</div>`:'')+
