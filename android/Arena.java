@@ -122,6 +122,9 @@ final class Arena {
         }
         return upper>=3&&lower==0?1:lower>=3&&upper==0?2:0;
     }
+    static int rowNumber(int y,boolean bottom){
+        return (bottom?2:1)+Math.min(3,Math.max(0,Math.round((y-191)/222f)));
+    }
     private boolean atEdge(int expected)throws Exception{
         for(int n=0;n<2;n++){
             if(!device.live())return false;
@@ -174,13 +177,14 @@ final class Arena {
         settled=false;
         enter();
         skipped.clear();
-        boolean last=false;
+        // The game retains its scroll position when revisiting the list.
+        boolean last=false,bottom=atEdge(2);
         for(int index=0;index<6;index++){
             DailyPage page=fresh();
             if(!Daily.opponents(page))throw new IllegalStateException("未确认演习列表，没有挑战");
             List<Integer> rows=challengers(page);
             if(index>=rows.size()){
-                if(last||!revealLast(page))break;
+                if(last||bottom||!revealLast(page))break;
                 last=true;
                 page=fresh();
                 rows=challengers(page);
@@ -194,7 +198,7 @@ final class Arena {
                 throw new IllegalStateException("对手列表变动，已暂停");
             Inspection.Line button=check.only("挑战",1450,y-6,1770,y+6);
             if(button==null)throw new IllegalStateException("对手状态待核对");
-            int number=last?5:Math.min(4,1+Math.max(0,Math.round((y-191)/222f)));
+            int number=last?5:rowNumber(y,bottom);
             device.stage("核对对手 "+number);
             tap(check,(int)button.x+47,(int)button.y+23,1550);
             DailyPage first=fresh(),second=fresh();

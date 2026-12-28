@@ -115,7 +115,7 @@ final class Regroup {
     }
     private static boolean agrees(String key,String text,JSONObject ship)throws Exception{
         if(key.equals("name"))return Passage.normalize(text).equals(Passage.normalize(ship.getString("name")));
-        if(key.equals("level"))return text.toUpperCase(Locale.ROOT).matches("LV[.]?"+ship.getInt("level")+"[★☆]*");
+        if(key.equals("level"))return text.toUpperCase(Locale.ROOT).matches("LV[.]?"+ship.getInt("level")+"[★☆*✪✰]{0,8}");
         String wanted=ship.getString("type");
         return text.equals(wanted)||text.startsWith(wanted+"(")&&text.endsWith(")");
     }
@@ -152,7 +152,15 @@ final class Regroup {
                     JSONObject weak=card.optJSONObject(field);
                     if(weak!=null&&weak.optDouble("score")>=.80&&!agrees(field,Chart.normalize(weak.optString("text")),ship))return false;
                 }
-            }else if(!agrees(field,text,ship))return false;
+            }else if(!agrees(field,text,ship)){
+                // A single mark at the very edge of the OCR sheet can touch
+                // LV. Require the full rank on the page, the isolated class
+                // and rank, and the active class filter before dropping it.
+                if(!field.equals("level")||level!=1||rank==null||hull==null||
+                   !text.matches("[\\p{P}\\p{S}](?i:LV)[.]?[0-9]{1,3}")||
+                   !agrees("level",text.substring(1),ship)||!agrees("level",Chart.normalize(rank),ship)||
+                   !agrees("type",Chart.normalize(hull),ship)||!ship.getString("type").equals(typeFilter(page)))return false;
+            }
         }
         return true;
     }
@@ -237,6 +245,16 @@ final class Regroup {
     static String shipClass(Vision v,Bitmap frame,int x,int dy)throws Exception{
         return v.strip(frame,x+4,449+dy,x+74,485+dy,.90);
     }
+    // Record geometry and agreement only, never the member, level or OCR text.
+    private static void describe(String source,String field,String label,double score,JSONObject ship)throws Exception{
+        String t=Chart.normalize(label);
+        boolean core=field.equals("level")?t.replaceAll("[^0-9]","").equals(""+ship.getInt("level")):
+            field.equals("type")?t.startsWith(ship.getString("type")):agrees(field,t,ship);
+        String shape=field.equals("name")?"-":t.replaceAll("[A-Za-z]","a").replaceAll("[0-9]","d")
+            .replaceAll("[一-龥]","c").replaceAll("[^dac.()★☆*]","?");
+        android.util.Log.i("LadyLexStatus","formation mismatch "+source+" "+field+" conf="+Math.round(100*score)+
+            " core="+core+" match="+agrees(field,t,ship)+" form="+shape);
+    }
     private static boolean recheck(Vision v,DailyPage p,Bitmap frame,JSONObject card,JSONObject ship,int n)throws Exception{
         if(!"main".equals(card.optString("lock"))||card.has("activity")||!agrees("name",value(card,"name"),ship)||
             !ship.getString("type").equals(typeFilter(p)))return false;
@@ -244,6 +262,18 @@ final class Regroup {
         String hull=shipClass(v,frame,x,dy);
         String rank=v.strip(frame,x,479+dy,x+82,508+dy,.90);
         boolean valid=confirmCard(p,card,ship,n,hull,rank);
+        if(!valid){
+            for(String field:new String[]{"type","level","name"}){
+                JSONObject box=card.optJSONObject(field);
+                if(box!=null)describe("card",field,box.optString("text"),box.optDouble("score"),ship);
+            }
+            for(Inspection.Line line:p.rows){
+                if(line.x<x-9||line.x>x+178)continue;
+                double y=line.y-dy;
+                if(y>=509&&y<550)describe("page","name",line.text,line.score,ship);
+                if(y>=430&&y<499&&line.x<x+63)describe("page",y>=468?"level":"type",line.text,line.score,ship);
+            }
+        }
         android.util.Log.i("LadyLexStatus","formation details hull="+(hull!=null&&agrees("type",Chart.normalize(hull),ship))+
           " level="+(rank!=null&&agrees("level",Chart.normalize(rank),ship))+" verified="+valid);
         return valid;

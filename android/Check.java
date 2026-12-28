@@ -42,6 +42,9 @@ public final class Check extends Instrumentation {
         for(int i=7;i<9;i++)matches.getJSONArray("lines").getJSONObject(i).put("text","挑战结果:S");
         if(!Daily.opponents(new DailyPage(matches))||!Arena.challengers(new DailyPage(matches)).isEmpty())
             throw new AssertionError("no remaining practice in the first four");
+        if(Arena.rowNumber(193,false)!=1||Arena.rowNumber(859,false)!=4||
+            Arena.rowNumber(415,true)!=3||Arena.rowNumber(861,true)!=5)
+            throw new AssertionError("bottom practice list has its own offset");
         for(int width:new int[]{1280,1920}){
             Bitmap bitmap=Bitmap.createBitmap(width,width*9/16,Bitmap.Config.ARGB_8888);
             Canvas canvas=new Canvas(bitmap);canvas.scale(width/1920f,width/1920f);
@@ -530,6 +533,30 @@ public final class Check extends Instrumentation {
         hit(croppedLabels,"战巡",508,442);
         if(Regroup.confirmCard(new DailyPage(croppedLabels),croppedCard,expectedRelief,2,"航母","LV.84"))throw new AssertionError("high confidence veto");
         if(!Regroup.confirmCard(new DailyPage(rowLabels),standby,expectedRelief,2))throw new AssertionError("separate row read");
+        for(String decorated:new String[]{"LV.84★*☆","Lv.84✪✰","LV.83★★","LV.841☆","LV.84修理中","LV.84★★5"}){
+            JSONObject marks=new JSONObject(rowLabels.toString());
+            marks.getJSONArray("lines").getJSONObject(1).put("text",decorated);
+            boolean ok=decorated.equals("LV.84★*☆")||decorated.equals("Lv.84✪✰");
+            if(Regroup.confirmCard(new DailyPage(marks),standby,expectedRelief,2)!=ok)
+                throw new AssertionError("decorated rank conflict");
+        }
+        JSONObject prefixed=new JSONObject(standby.toString());
+        prefixed.getJSONObject("level").put("text","·LV.84");
+        if(Regroup.confirmCard(new DailyPage(rowLabels),prefixed,expectedRelief,2,"航母","LV.84"))
+            throw new AssertionError("no matching filter for prefixed level");
+        JSONObject filtered=new JSONObject(rowLabels.toString());
+        hit(filtered,"航母",1710,722);
+        DailyPage sameFilter=new DailyPage(filtered);
+        for(String tag:new String[]{"·LV.84","+LV.84","1LV.84","·LV.83","·LV.841","·LV.84修","舰LV.84","?84"}){
+            prefixed.getJSONObject("level").put("text",tag);
+            boolean expected=tag.equals("·LV.84")||tag.equals("+LV.84");
+            if(Regroup.confirmCard(sameFilter,prefixed,expectedRelief,2,"航母","LV.84")!=expected||
+                Regroup.confirmCard(sameFilter,prefixed,expectedRelief,2,"航母","LV.83")||
+                Regroup.confirmCard(sameFilter,prefixed,expectedRelief,2,"轻母","LV.84")||
+                Regroup.confirmCard(sameFilter,prefixed,expectedRelief,2)||
+                Regroup.confirmCard(new DailyPage(rowLabels),prefixed,expectedRelief,2,"航母","LV.84"))
+                throw new AssertionError("prefixed rank requires corroboration");
+        }
         if(Regroup.confirmCard(new DailyPage(rowLabels),standby,expectedRelief,1))throw new AssertionError("adjacent row");
         standby.getJSONObject("level").put("text","LV.83");
         if(Regroup.confirmCard(new DailyPage(rowLabels),standby,expectedRelief,2))throw new AssertionError("conflicting level");
