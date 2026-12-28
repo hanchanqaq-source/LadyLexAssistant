@@ -7,7 +7,13 @@
   window.onLadyReceipt=(key,at=Date.now())=>{
     const now=Date.now();
     const period=key==='sign'?'date':'day';
-    if(!native||!['sign','mail'].includes(key)||!Number.isSafeInteger(at)||at<=0||at>now||L.clock(at)[period]!==L.clock(now)[period])return;
+    if(!native||!Number.isSafeInteger(at)||at<=0||at>now||L.clock(at)[period]!==L.clock(now)[period])return;
+    if(linked&&!V.readonly&&['d_first','d_exercise'].includes(key)){
+      L.set(S,key,1,at);PortReader.touch(S.port,'daily',at,'task|'+key);save();
+      addLog(key==='d_first'?'已核实出征首胜奖励':'已核实演习首胜奖励');
+      draw();return;
+    }
+    if(!['sign','mail'].includes(key))return;
     Harbor.mark(S,key,'done',at);PortReader.touch(S.port,'daily',at);save();
     addLog(key==='mail'?'邮件已确认无待领附件或领取成功':'已确认今日签到状态');
     draw();

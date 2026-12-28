@@ -463,6 +463,7 @@ public final class GameService extends AccessibilityService implements Main.Link
                     if(current!=this)return;
                     current=null;removePanel();
                     String result=passage!=null?reason:daily!=null?daily.report(reason):RunSafety.result(reason,read||tour||shelf?pages.length():0);
+                    if(daily!=null)daily.deliverReceipts();
                     Main.deliver(script,result);
                     Toast.makeText(GameService.this,result,Toast.LENGTH_SHORT).show();
                     if(reopen){

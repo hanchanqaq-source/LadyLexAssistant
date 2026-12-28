@@ -94,7 +94,7 @@ final class Daily {
         if(repair){
             if(current.due("repair")<=0)record(current.skipReason("repair"));
             else if(Main.dailyDate()!=day)record("任务已换日，未修理");
-            else record(new Bath(context,vision,device).run()?"已安排自然入浴":"没有受损舰船，跳过入浴");
+            else record(new Bath(context,vision,device).daily());
         }
     }
     static List<Inspection.Line> lines(JSONObject p)throws Exception{
@@ -124,6 +124,17 @@ final class Daily {
         if(inspection.action("backFromQuest",page)==null)throw new IllegalStateException("任务页已变化，停止领奖");
         return new DailyPage(page);
     }
+    static String firstClaim(String raw){
+        String key=java.text.Normalizer.normalize(raw,java.text.Normalizer.Form.NFKC);
+        if(key.matches("击退敌军舰队\n任务目标:?舰队出征,获得(?:一次胜利|1次胜利)?"))return "d_first";
+        if(key.matches("常规\\[演习\\]\n任务目标:?获得1次舰队演习胜利"))return "d_exercise";
+        return null;
+    }
+    void deliverReceipts(){
+        if(Main.dailyDate()!=day)return;
+        if(firstSortie)Main.receipt("d_first");
+        if(firstExercise)Main.receipt("d_exercise");
+    }
     private void claim()throws Exception{
         int previous=claimed.size();
         device.stage("任务奖励");
@@ -147,9 +158,9 @@ final class Daily {
                     tap(again.page,959,621,1610);
                     if(r.same(questPage().prize()))throw new IllegalStateException("奖励按钮未变化，停止重复操作");
                     if(tab.equals("day")){
-                        if(r.key.startsWith("击退敌军舰队\n"))firstSortie=true;
-                        String key=java.text.Normalizer.normalize(r.key,java.text.Normalizer.Form.NFKC);
-                        if(key.matches("常规\\[演习\\]\n任务目标:?获得1次舰队演习胜利"))firstExercise=true;
+                        String key=firstClaim(r.key);
+                        if("d_first".equals(key))firstSortie=true;
+                        if("d_exercise".equals(key))firstExercise=true;
                     }
                     continue;
                 }

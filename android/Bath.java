@@ -485,6 +485,19 @@ final class Bath {
         }finally{if(image!=null)image.recycle();}
     }
     private int waitMinutes;
+    private long observedAt;
+    static String dailyBath(boolean arranged,int minutes,long at){
+        String result=arranged?"已安排自然入浴":"没有受损舰船，跳过入浴";
+        if(minutes<=0||minutes>2880)return result;
+        java.text.SimpleDateFormat date=new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm",Locale.ROOT);
+        date.setTimeZone(TimeZone.getTimeZone("GMT+08:00"));
+        return (arranged?result:"浴场还有舰船")+
+            "（最早约 "+date.format(new Date(at+minutes*60000L))+" 结束）";
+    }
+    String daily()throws Exception{
+        boolean arranged=run();
+        return dailyBath(arranged,waitMinutes,observedAt);
+    }
     String rest()throws Exception{
         boolean arranged=run();
         return (arranged?"已安排自然入浴":"没有待入浴舰船")+
@@ -527,6 +540,7 @@ final class Bath {
                 }
                 play(eligible(prior,page));
             }else throw new IllegalStateException("无法核实快修开关或受损名单，未提交修理");
+            observedAt=System.currentTimeMillis();
             int first=earliest(page);
             if(first>0){
                 fresh();int again=earliest(page);

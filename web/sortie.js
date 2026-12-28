@@ -31,11 +31,22 @@ window.Sortie=(function(C,G,L,H){
             attempts?'迂回尝试 '+attempts+' 次':'',why==='中断后保守'?'中断后回港':why].filter(Boolean).join(' · ');
         }
       }
-      if(!sawBath&&record.startsWith('已安排自然入浴')){
+      const daily=/^日常 · [^｜]+｜(.+)$/.exec(record);
+      const bath=daily?.[1].split('，').find(v=>/^(已安排自然入浴|浴场还有舰船)/.test(v));
+      if(!sawBath&&(bath||record.startsWith('已安排自然入浴'))){
         sawBath=true;
-        const duration=/^已安排自然入浴，最早约([1-9]\d{0,3})分钟结束，未使用快修$/.exec(record);
-        if(!duration||+duration[1]>2880)continue;
-        const end=at+Number(duration[1])*60000;
+        let end;
+        if(bath){
+          const estimate=/^(?:已安排自然入浴|浴场还有舰船)（最早约 (\d{4}-\d{2}-\d{2} \d{2}:\d{2}) 结束）$/.exec(bath);
+          if(!estimate)continue;
+          end=Date.parse(estimate[1].replace(' ','T')+':00Z');
+          if(!Number.isFinite(end)||end<at-3600000||end>at+2880*60000||
+             new Date(end).toISOString().slice(0,16).replace('T',' ')!==estimate[1])continue;
+        }else{
+          const duration=/^已安排自然入浴，最早约([1-9]\d{0,3})分钟结束，未使用快修$/.exec(record);
+          if(!duration||+duration[1]>2880)continue;
+          end=at+Number(duration[1])*60000;
+        }
         const day=Math.floor(end/86400000)-Math.floor(stamp.t/86400000);
         if(end>stamp.t)info.bath='浴场最早约'+(['','明天 ','后天 '][day]||'')+new Date(end).toISOString().slice(11,16)+' 结束';
         else if(stamp.t-end<3600000)info.bath='预计已到出浴时间，请核对舰况';

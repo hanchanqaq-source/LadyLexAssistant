@@ -104,8 +104,19 @@ def _match(rows,kind):
         goals=[y for t,x,y,r in rows if t.startswith('任务目标') and 420<x<645 and 109<y<929 and r['score']>=.73]
         marks=[y for t,x,y,r in rows if (t.startswith('任务完成度') or t=='领取奖励') and 1390<x<1750 and 96<y<924 and r['score']>=.7]
         if kind=='cards':
-            return (len(goals)==len(marks)==3 and
-                    all(abs(y-230-i*270)<62 for i,y in enumerate(sorted(goals))))
+            if len(goals)!=3 or len(marks)!=3:
+                return False
+            goals.sort()
+            if all(abs(y-230-i*270)<62 for i,y in enumerate(goals)):
+                return True
+            if not 132<=goals[0]<=168 or any('领取' in t for t,_,_,_ in rows):
+                return False
+            return all(abs(z-goals[0]-270*i)<=14 and
+                       any(t.startswith('任务完成度') and 1420<x<1590 and abs(y-z-203)<17 and r['score']>=.84
+                           for t,x,y,r in rows) and
+                       any(t=='前往' and 1570<x<1710 and abs(y-z-73)<17 and r['score']>=.84
+                           for t,x,y,r in rows)
+                       for i,z in enumerate(goals))
         return bool(goals and marks) or any(t in ('暂无任务','暂无此类任务','没有任务','没有可接任务') for t,_,_,_ in rows)
     if kind in ('sea','battle'):
         if not group('sea'):

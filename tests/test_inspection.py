@@ -168,6 +168,18 @@ class InspectionTests(unittest.TestCase):
             self.assertNotIn('"'+secret+'"',data)
         for key in ['资源产量','日常任务0','周常任务0','限时任务0','驱逐改造核心']:
             self.assertIn(key,data)
+    def test_clipped_daily_list_only_accepts_matching_columns(self):
+        page=extend(TABS,*[item for n in range(3) for item in [
+            ('任务目标:完成3次远征',496,156+n*270),('任务完成度：',1476,359+n*270),
+            ('前往',1628,226+n*270)]])
+        self.assertEqual(action('scroll',page)[-1],957)
+        self.assertIsNone(action('scroll',extend(page,('购买',1500,150))))
+        self.assertIsNone(action('scroll',extend(page,('领取奖励',1570,284))))
+        for slot in (5,6,7):
+            bad=copy.deepcopy(page)
+            bad['lines'][slot]['box'][1]+=53
+            self.assertIsNone(action('scroll',bad))
+
     def test_no_unrecognized_or_ambiguous_navigation(self):
         for bad in [extend(PORT,('确认',870,711)),extend(PORT,('任务',1308,984)),
                     extend(PORT,('快速修理',1567,923)),extend(PORT,('公告',841,73)),

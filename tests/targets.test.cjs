@@ -18,6 +18,16 @@ test('last trip and estimated bath finish are local hints only, with rollover an
   assert.equal(T.recent(s,now).bath,'浴场最早约明天 00:15 结束')
   s.runs.unshift('2026-12-27 23:52:00 · 2-5已核实通关，回到母港 · 战斗 3 场 · 尝试迂回 2 次')
   assert.equal(T.recent(s,now).trip,'2-5 · 已通关 · 3 场 · 迂回尝试 2 次')
+  const combined='2026-12-27 23:51:00 · 日常 · 已回到母港｜已检查6页，已安排自然入浴（最早约 2026-12-28 00:15 结束），已领任务奖励2项'
+  s.runs=[combined,trip]
+  assert.equal(T.recent(s,now).bath,'浴场最早约明天 00:15 结束')
+  assert.equal(T.recent(s,now+25*60000).bath,'预计已到出浴时间，请核对舰况')
+  for(const invalid of ['2026-12-32 00:15','2026-12-28 00:xx','2026-12-31 00:15','2026-12-27 19:00']){
+    s.runs=[combined.replace('2026-12-28 00:15',invalid)]
+    assert.equal(T.recent(s,now).bath,'')
+  }
+  s.runs=[combined.replace('（最早约 2026-12-28 00:15 结束）',''),bath]
+  assert.equal(T.recent(s,now).bath,'')
   s.runs=[trip+'<b>',bath.replace('25分钟','99999分钟'),bath.replace('12-27','12-29')]
   assert.deepEqual(T.recent(s,now),{trip:'',bath:''})
 })

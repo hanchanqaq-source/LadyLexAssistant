@@ -831,6 +831,10 @@ public final class Check extends Instrumentation {
         try{RunSafety.await(()->{polls[0]++;return 1000;},()->false,10000,"测试");throw new AssertionError("hang after stop");}
         catch(RunSafety.Ended expected){if(polls[0]>0)throw new AssertionError("called after stop");}
         if(RunSafety.waitFor(()->false,30000))throw new AssertionError("wait ignored cancel");
+        if(!Bath.dailyBath(true,0,0).equals("已安排自然入浴")||
+            !Bath.dailyBath(false,0,0).equals("没有受损舰船，跳过入浴")||
+            !Bath.dailyBath(true,12,0).equals("已安排自然入浴（最早约 1970-01-01 08:12 结束）"))
+            throw new AssertionError("daily bath forecast uses the observed time in Beijing");
         if(!RunSafety.result("已安排自然入浴",0).equals("已安排自然入浴")||
            !RunSafety.result("识别",3).equals("识别 · 3 页待核对"))throw new AssertionError("empty page receipts");
         if(RunSafety.stalled(12999,1000,12000)||!RunSafety.stalled(13000,1000,12000))
@@ -890,6 +894,12 @@ public final class Check extends Instrumentation {
         if(goals.builds()!=0)throw new AssertionError("ambiguous progress");
         JSONObject firstTrip=new JSONObject("{width:1920,height:1080,lines:[]}");
         hit(firstTrip,"击退敌军舰队",494,148);hit(firstTrip,"任务目标:舰队出征，获得一次胜利",496,230);
+        if(!"d_first".equals(Daily.firstClaim("击退敌军舰队\n任务目标:舰队出征，获得一次胜利"))||
+            !"d_first".equals(Daily.firstClaim("击退敌军舰队\n任务目标：舰队出征，获得"))||
+            !"d_exercise".equals(Daily.firstClaim("常规［演习］\n任务目标：获得1次舰队演习胜利"))||
+            Daily.firstClaim("击退敌军舰队10次\n任务目标:舰队出征，获得10次战斗胜利")!=null||
+            Daily.firstClaim("常规[演习]\n任务目标:获得3次舰队演习胜利")!=null)
+            throw new AssertionError("only verified first-win receipts");
         hit(firstTrip,"任务完成度:",1478,164);hit(firstTrip,"0%",1648,158);
         DailyRules.Goals cold=new DailyRules.Goals();
         if(!cold.skipReason("repair").contains("未读到")||cold.checkAfterClaim(true,true))throw new AssertionError("unknown prerequisite");
@@ -962,6 +972,36 @@ public final class Check extends Instrumentation {
         if(!Daily.suitable(Arena.opponent(new DailyPage(enemy)),true))throw new AssertionError("six surface types");
         DailyPage surfaceOnly=new DailyPage(enemy);
         if(!Arena.skip(surfaceOnly,surfaceOnly,true).isEmpty())throw new AssertionError("eligible opponent");
+        JSONObject suffix=new JSONObject(enemy.toString());
+        suffix.getJSONArray("lines").getJSONObject(9).put("text","防驱国)").put("score",.87)
+            .put("box",new JSONArray(new int[]{962,623,134,37}));
+        for(String wrong:new String[]{"战巡","潜艇","空位","","防驱国","防驱(国)"}){
+            if(Arena.confirmSurface(new DailyPage(suffix),2,"防驱",wrong)!=null)
+                throw new AssertionError("different class or unconfirmed suffix");
+        }
+        DailyPage fixed=Arena.confirmSurface(new DailyPage(suffix),2,"防驱","防驱");
+        if(fixed==null||!Arena.skip(surfaceOnly,fixed,true).isEmpty()||Arena.opponent(new DailyPage(suffix))!=null)
+            throw new AssertionError("class must match two independent strips and not change the source");
+        for(String bad:new String[]{"潜艇国)","防驱潜)","防驱(潜艇)","战巡国)","潜母","炮潜","防驱战列"}){
+            JSONObject unsafe=new JSONObject(suffix.toString());
+            unsafe.getJSONArray("lines").getJSONObject(9).put("text",bad);
+            if(Arena.confirmSurface(new DailyPage(unsafe),2,"防驱","防驱")!=null)
+                throw new AssertionError("possible conflicting class");
+        }
+        JSONObject overlapped=new JSONObject(enemy.toString());
+        overlapped.getJSONArray("lines").getJSONObject(9).put("text","防驱（E国）").put("score",.78)
+            .put("box",new JSONArray(new int[]{960,619,138,37}));
+        hit(overlapped,"11",980,631);
+        JSONObject noise=overlapped.getJSONArray("lines").getJSONObject(13);
+        noise.put("score",.73).put("box",new JSONArray(new int[]{980,631,22,18}));
+        DailyPage confirmed=Arena.confirmSurface(new DailyPage(overlapped),2,"防驱","防驱");
+        if(confirmed==null||!Arena.skip(surfaceOnly,confirmed,true).isEmpty())throw new AssertionError("ink inside a known label");
+        noise.put("score",.97);
+        if(Arena.confirmSurface(new DailyPage(overlapped),2,"防驱","防驱")!=null)throw new AssertionError("real duplicate");
+        noise.put("text","潜艇").put("score",.42);
+        if(Arena.confirmSurface(new DailyPage(overlapped),2,"防驱","防驱")!=null)throw new AssertionError("weak submarine cue");
+        hit(suffix,"消耗",867,650);
+        if(Arena.confirmSurface(new DailyPage(suffix),2,"防驱","防驱")!=null)throw new AssertionError("unsafe opponent prompt");
         for(int k=0;k<6;k++){
             JSONObject sub=new JSONObject(enemy.toString());
             sub.getJSONArray("lines").getJSONObject(7+k).put("text","潜艇（国）");
@@ -1158,6 +1198,24 @@ public final class Check extends Instrumentation {
         }
         if(i.action("scroll",p)[4]!=957||i.action("events",p)[0]!=1342||
             i.cleaned("quests",p).getJSONArray("lines").length()!=12)throw new AssertionError("tour tasks");
+        JSONObject clipped=new JSONObject("{width:1920,height:1080,lines:[]}");
+        int index=0;
+        for(String t:new String[]{"全部","主线","日常","周常","限时"})hit(clipped,t,300+248*index++,20);
+        for(int n=0;n<3;n++){
+            hit(clipped,"任务目标:完成3次远征",496,156+n*270);
+            hit(clipped,"任务完成度：",1476,359+n*270);
+            hit(clipped,"前往",1628,226+n*270);
+        }
+        if(i.action("scroll",clipped)==null||new DailyPage(clipped).prize()!=null||
+           !i.sameScroll(clipped,clipped)||i.sameScroll(p,clipped))throw new AssertionError("clipped daily list");
+        for(int k=5;k<8;k++){
+            JSONObject moved=new JSONObject(clipped.toString());
+            JSONArray xy=moved.getJSONArray("lines").getJSONObject(k).getJSONArray("box");
+            xy.put(1,xy.getInt(1)+53);
+            if(i.action("scroll",moved)!=null||i.sameScroll(clipped,moved))throw new AssertionError("mismatched task columns");
+        }
+        hit(clipped,"领取奖励",1570,284);
+        if(i.action("scroll",clipped)!=null)throw new AssertionError("never consider a clipped claim");
         p=new JSONObject().put("width",1920).put("height",1080).put("lines",new JSONArray());
         j=0;
         for(String t:new String[]{"出征","演习","远征","战役","决战"})hit(p,t,300+248*j++,20);

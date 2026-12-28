@@ -160,8 +160,25 @@ final class Inspection {
             if(kind.equals("tasks"))return !ys.isEmpty()&&marks>0||empty;
             if(ys.size()!=3||marks!=3)return false;
             Collections.sort(ys);
-            for(int i=0;i<3;i++)if(Math.abs(ys.get(i)-230-270*i)>=62)return false;
-            return true;
+            boolean aligned=true;
+            for(int i=0;i<3;i++)if(Math.abs(ys.get(i)-230-270*i)>=62)aligned=false;
+            if(aligned)return true;
+            // The first heading can be above the viewport while the next
+            // heading is visible at the bottom. This allows only a swipe.
+            if(ys.get(0)<132||ys.get(0)>168)return false;
+            int progress=0,buttons=0;
+            for(int i=0;i<3;i++)if(Math.abs(ys.get(i)-ys.get(0)-270*i)>14)return false;
+            for(Line r:rows){
+                if(r.text.contains("领取"))return false;
+                if(r.score<.84)continue;
+                for(int i=0;i<3;i++){
+                    if(r.text.startsWith("任务完成度")&&r.x>1420&&r.x<1590&&Math.abs(r.y-ys.get(i)-203)<17)
+                        progress|=1<<i;
+                    if(r.text.equals("前往")&&r.x>1570&&r.x<1710&&Math.abs(r.y-ys.get(i)-73)<17)
+                        buttons|=1<<i;
+                }
+            }
+            return progress==7&&buttons==7;
         }
         if(kind.equals("sea")||kind.equals("battle")){
             if(!group(rows,"sea"))return false;
@@ -506,6 +523,23 @@ final class Inspection {
     }
     JSONObject sync()throws Exception{return current=fresh();}
     int maxPages()throws Exception{return rules.getInt("cardsMax");}
+    private List<Line> scrollRows(JSONObject p)throws Exception{
+        List<Line> labels=new ArrayList<>();
+        for(Line r:rows(p,"cards"))if(r.text.startsWith("任务目标")&&r.x>420&&r.x<645&&
+                r.y>109&&r.y<929&&r.score>=.73)labels.add(r);
+        labels.sort(Comparator.comparingDouble(r->r.y));
+        return labels;
+    }
+    boolean sameScroll(JSONObject a,JSONObject b)throws Exception{
+        if(action("scroll",a)==null||action("scroll",b)==null)return false;
+        List<Line> left=scrollRows(a),right=scrollRows(b);
+        if(left.size()!=3||right.size()!=3)return false;
+        for(int j=0;j<3;j++){
+            Line x=left.get(j),y=right.get(j);
+            if(!x.text.equals(y.text)||Math.abs(x.y-y.y)>8)return false;
+        }
+        return true;
+    }
     void step(String name)throws Exception{step(name,null,null);}
     private void step(String name,String record,JSONArray pages)throws Exception{
         android.util.Log.i("LadyLexStatus","inspect "+name);
@@ -515,6 +549,16 @@ final class Inspection {
         }
         JSONObject again;
         again=m!=null?fresh():current;
+        if(name.equals("scroll")){
+            for(int wait=0;wait<3&&!sameScroll(current,again);wait++){
+                if(action("backFromQuest",again)==null)break;
+                current=again;
+                if(!RunSafety.waitFor(device::live,420))throw new IllegalStateException("翻页已中断");
+                again=fresh();
+            }
+            if(!sameScroll(current,again))throw new IllegalStateException("任务列表未稳定，没有继续滑动");
+            m=action(name,current);
+        }
         if(m==null||!Arrays.equals(m,action(name,again))){
             if(name.matches("develop|buildTab|backFromYard"))yardDiagnostics(again);
             throw new IllegalStateException("未连续确认同一页面，已暂停检查（"+name+"）");

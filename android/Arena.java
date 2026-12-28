@@ -32,6 +32,7 @@ final class Arena {
                 Matcher m=TYPE.matcher(r.text);
                 if(!m.matches()||r.score<.83||type!=null)return null;
                 type=m.group(1);
+                if(r.text.contains("潜")&&!type.contains("潜"))return null;
             }
             if(type==null)return null;
             types.add(type);
@@ -84,6 +85,60 @@ final class Arena {
                     " confidence="+Math.round(r.score*100)+" family="+family+" shape="+classShape(r.text));
             }
         }
+    }
+    static DailyPage confirmSurface(DailyPage p,int i,String first,String second)throws Exception{
+        if(i<0||i>=6||first==null||!first.equals(second)||first.length()!=2||
+           !Daily.suitable(Collections.nCopies(6,first),true)||!Daily.details(p)||
+           !p.at("对手舰队详情",142,242)||!p.at("驻防舰队",556,768)||!p.at("刷新",1316,768))return null;
+        int main=-1,noise=-1;
+        int width=p.page.getInt("width");
+        int x=550+205*i;
+        for(int k=0;k<p.rows.size();k++){
+            Inspection.Line r=p.rows.get(k);
+            if(Math.abs(r.x-x)>46||r.y<589||r.y>652)continue;
+            if(r.text.contains("潜"))return null;
+            double span=r.raw.getJSONArray("box").getDouble(2)*1920/width;
+            if(r.text.matches("[0-9]{1,2}")&&r.score<.78&&span<=30){
+                if(noise>=0)return null;
+                noise=k;continue;
+            }
+            String normalized=java.text.Normalizer.normalize(r.text,java.text.Normalizer.Form.NFKC);
+            if(main>=0||Math.abs(r.x-x)>11||r.y<610||r.y>633||r.score<.75||
+               span<90||span>170||!normalized.startsWith(first)||
+               !normalized.substring(2).matches("(?:[(][A-Za-z]{0,3}[一-龥]?[)]|[一-龥][)])"))return null;
+            main=k;
+        }
+        if(main<0)return null;
+        if(noise>=0){
+            Inspection.Line a=p.rows.get(main),b=p.rows.get(noise);
+            double right=b.x+b.raw.getJSONArray("box").getDouble(2)*1920/width;
+            if(b.x<a.x||right>a.x+70||b.y<a.y||b.y>a.y+24)return null;
+        }
+        org.json.JSONObject updated=new org.json.JSONObject(p.page.toString());
+        org.json.JSONArray lines=updated.getJSONArray("lines");
+        lines.getJSONObject(main).put("text",first).put("score",.92);
+        if(noise>=0)lines.remove(noise);
+        return new DailyPage(updated);
+    }
+    private DailyPage inspectOpponent()throws Exception{
+        Bitmap b=device.frame();
+        try{
+            DailyPage p=new DailyPage(inspector.readFrame(b));
+            if(!Daily.details(p))return p;
+            String status=evidence(p);
+            if(status.indexOf('S')>=0)return p;
+            for(int i=0;i<6;i++){
+                if("!?".indexOf(status.charAt(i))<0)continue;
+                int x=550+i*205;
+                String a=vision.strip(b,x-1,618,x+68,657,.92);
+                String c=vision.strip(b,x+1,620,x+65,655,.92);
+                DailyPage fixed=confirmSurface(p,i,a,c);
+                android.util.Log.i("LadyLexStatus","arena strip="+(i+1)+" first="+(a!=null)+" second="+(c!=null)+
+                    " same="+(a!=null&&a.equals(c))+" verified="+(fixed!=null));
+                if(fixed!=null)p=fixed;
+            }
+            return p;
+        }finally{b.recycle();}
     }
     private final Map<String,Integer> skipped=new LinkedHashMap<>();
     private String skippedReport(){
@@ -223,7 +278,7 @@ final class Arena {
             int number=last?5:rowNumber(y,bottom);
             device.stage("核对对手 "+number);
             tap(check,(int)button.x+47,(int)button.y+23,1550);
-            DailyPage first=fresh(),second=fresh();
+            DailyPage first=inspectOpponent(),second=inspectOpponent();
             if(!Daily.details(first)||!Daily.details(second))throw new IllegalStateException("未确认对手页，没有出战");
             String reason=skip(first,second,rules.skipSubs);
             if(!reason.isEmpty()){
