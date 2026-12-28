@@ -87,6 +87,8 @@
         act('seeRelief','第三队单舰轮换','RefreshCw','btn secondary'):'')+
       (first==='2-5'&&UI.connected()&&!blocked&&!ongoing()&&T.surface(S,first)?
         act('surfaceSwap','双航母配战列','Ship','btn secondary')+note('保留两艘航母，换入一艘带穿甲弹的战列舰。适合舰载机补给较贵时，先看名单和实装。'):'')+
+      (first==='2-5'&&UI.connected()&&!blocked&&!ongoing()&&T.lead(S,first)?
+        act('leadSwap','战巡接替旗舰','Ship','btn secondary')+note('让空闲战巡替换重巡旗舰。只换 1 号位，保留两艘以上航母。'):'')+
       (swap?note('第三队可换入 '+swap.roster.filter((v,j)=>v.name!==swap.before[j].name).length+' 艘。不会抽调其他三队。请先查看更换清单。','Ship'):'')+
       (draft?`<h3>首通推荐 · ${preview.length} 艘</h3>
         <div class="yard-order">${preview.map(s=>tag(s.name+' Lv.'+s.level,'blue')).join('')||'请先识别舰船并确认锁定主力。'}</div>
@@ -160,6 +162,11 @@
     const n=+el.dataset.relief;
     showChanges(selectedRelief(n,$('standby-'+n)?.value||el.dataset.first));
   });
+  action('leadSwap',()=>{
+    if(!UI.connected()||ongoing()||V.busy)return;
+    keepRoute();
+    showChanges(T.lead(S,T.route(S,V.routeMode,V.routePick).first));
+  });
   action('surfaceSwap',()=>{
     if(!UI.connected()||ongoing()||V.busy)return;
     keepRoute();
@@ -186,7 +193,9 @@
     if(!UI.connected()||V.busy||ongoing()||!V.regroup||$('sheet-title')?.textContent!=='调整第三队')return;
     const slot=V.regroup.roster.findIndex((m,i)=>m.name!==V.regroup.before[i].name);
     const mixed=slot>0&&V.regroup.code==='2-5'&&V.regroup.before[slot].type==='航母'&&V.regroup.roster[slot].type==='战列';
-    const chosen=mixed?T.surface(S,T.route(S,V.routeMode,V.routePick).first):slot>=0&&selectedRelief(slot,V.regroup.roster[slot].name);
+    const lead=slot===0&&V.regroup.code==='2-5'&&V.regroup.before[0].type==='重巡'&&V.regroup.roster[0].type==='战巡';
+    const code=T.route(S,V.routeMode,V.routePick).first;
+    const chosen=lead?T.lead(S,code):mixed?T.surface(S,code):slot>=0&&selectedRelief(slot,V.regroup.roster[slot].name);
     const plan=chosen||T.assemble(S,V.regroup.code);
     if(!plan||JSON.stringify(plan)!==JSON.stringify(V.regroup))return toast('编队有变化，请重新核对');
     const req={type:'regroup',confirmed:true,plan,...($('change-mirror').checked?{mirror:true}:{})};

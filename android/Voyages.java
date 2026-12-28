@@ -174,6 +174,17 @@ final class Voyages {
         device.stage("原队续派");
         tap(p,705,656,2000);
     }
+    boolean autoJump(DailyPage first,DailyPage second,int original){
+        int next=chapter(first);
+        if(next<=0||original<=0||original>=routes.length||next==original||next!=chapter(second))return false;
+        for(int i=0;i<4;i++)if(routes[next][i]!=null&&reward(first,next,i)&&reward(second,next,i))return true;
+        return false;
+    }
+    boolean relaunched(DailyPage first,DailyPage second,int c,int i){
+        if(c<1||c>=routes.length||i<0||i>=4||routes[c][i]==null||
+            !departed(first,c,i)||!departed(second,c,i))return false;
+        return countdown(second,i)<=countdown(first,i);
+    }
     private DailyPage receive(int c,int i)throws Exception{
         DailyPage again=confirmed(c);
         if(!reward(again,c,i))throw new IllegalStateException("到港状态变动，未收取");
@@ -182,8 +193,15 @@ final class Voyages {
         DailyPage p=fresh();
         if(!summary(p))throw new IllegalStateException("远征已点收取，回报页待核对");
         continueReceived(p);
-        DailyPage result=confirmed(c);
-        if(!departed(result,c,i)||!departed(confirmed(c),c,i))throw new IllegalStateException("续派结果不明，未重复派遣");
+        DailyPage result=confirmed(0);
+        if(chapter(result)!=c){
+            // The game may select another chapter with an arrival after renewal.
+            // Only navigate back to the original route. Never repeat the dispatch.
+            if(!autoJump(result,confirmed(0),c))throw new IllegalStateException("续派后章节变化，未重复派遣");
+            device.stage("回查 "+c+"-"+(i+1));
+            result=open(c);
+        }
+        if(result==null||!relaunched(result,confirmed(c),c,i))throw new IllegalStateException("续派结果不明，未重复派遣");
         android.util.Log.i("LadyLexStatus","voyage confirmed "+c+"-"+(i+1));
         return result;
     }
@@ -200,6 +218,7 @@ final class Voyages {
                     p=receive(c,i);r.collected++;
                     r.reports.add(c+"-"+(i+1)+(xpRead>0?" 经验 +"+xpRead:""));
                 }else if(departed(p,c,i)){
+                    android.util.Log.i("LadyLexStatus","voyage underway "+c+"-"+(i+1));
                     int t=countdown(p,i);
                     if(t>0)r.earliest=Math.min(r.earliest,t);
                     r.underway++;

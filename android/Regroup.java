@@ -21,11 +21,13 @@ final class Regroup {
         for(int i=0;i<6;i++){
             JSONObject a=before.getJSONObject(i),b=target.roster.getJSONObject(i);
             String old=Passage.normalize(a.getString("name")),next=Passage.normalize(b.getString("name"));
+            boolean lead=rotate&&carriers>=2&&i==0&&"重巡".equals(a.getString("type"))&&"战巡".equals(b.getString("type"))&&
+              b.getInt("level")>=85&&b.getJSONArray("gear").length()==4;
             boolean mixed=rotate&&carriers==3&&i>0&&"航母".equals(a.getString("type"))&&"战列".equals(b.getString("type"))&&
               b.getInt("level")>=75&&b.getJSONArray("gear").length()>=3&&b.getJSONArray("gear").toString().contains("穿甲弹");
             if(a.length()!=3||!(a.get("level") instanceof Integer)||a.getInt("level")<1||a.getInt("level")>120||
                !a.getString("name").matches("[\\p{L}0-9（）().· /-]{1,35}")||!a.getString("type").matches("[一-龥]{2,4}")||
-               (!mixed&&!(rotate?a.getString("type"):TYPES[i]).equals(b.getString("type")))||b.getInt("level")<(target.code.equals("7-4")?75:30)||
+               (!lead&&!mixed&&!(rotate?a.getString("type"):TYPES[i]).equals(b.getString("type")))||b.getInt("level")<(target.code.equals("7-4")?75:30)||
                !reserved.add(old)||!old.equals(next)&&!reserved.add(next)||old.equals(next)&&!same(a,b))
                 throw new IllegalArgumentException("编队变更目标不明确");
             if(!old.equals(next))changes++;
@@ -120,6 +122,9 @@ final class Regroup {
     // Fuse the separate card sheet with its own three lines in the full view. A conflicting
     // high-confidence field always vetoes the candidate. Do not borrow a neighbor's label.
     static boolean confirmCard(DailyPage page,JSONObject card,JSONObject ship,int n)throws Exception{
+        return confirmCard(page,card,ship,n,"","");
+    }
+    static boolean confirmCard(DailyPage page,JSONObject card,JSONObject ship,int n,String hull,String rank)throws Exception{
         if(card==null||!"main".equals(card.optString("lock"))||card.has("activity")||n<0||n>=14)return false;
         int left=86+(int)Math.round(n%7*211.9),dy=n/7*432;
         int name=0,level=0,type=0;
@@ -137,7 +142,16 @@ final class Regroup {
         for(String field:new String[]{"name","level","type"}){
             String text=value(card,field);
             if(text.isEmpty()){
-                if(field.equals("name")||field.equals("level")&&level==0||field.equals("type")&&type==0)return false;
+                if(field.equals("name"))return false;
+                if(field.equals("level")&&level==0||field.equals("type")&&type==0){
+                    // Only a matching class filter permits reading a cropped fallback.
+                    // Neither a filter nor a name alone can stand in for level and type.
+                    if(!ship.getString("type").equals(typeFilter(page)))return false;
+                    String extra=field.equals("type")?hull:rank;
+                    if(extra==null||!agrees(field,Chart.normalize(extra),ship))return false;
+                    JSONObject weak=card.optJSONObject(field);
+                    if(weak!=null&&weak.optDouble("score")>=.80&&!agrees(field,Chart.normalize(weak.optString("text")),ship))return false;
+                }
             }else if(!agrees(field,text,ship))return false;
         }
         return true;
@@ -218,7 +232,23 @@ final class Regroup {
         }
         return found==1;
     }
-    private static int locate(DailyPage p,Bitmap frame,JSONObject ship)throws Exception{
+    // The two characters begin eight pixels inside the card and occupy 62 x 30
+    // at 1080p. Leave room for the lower stroke, but stop before the country.
+    static String shipClass(Vision v,Bitmap frame,int x,int dy)throws Exception{
+        return v.strip(frame,x+4,449+dy,x+74,485+dy,.90);
+    }
+    private static boolean recheck(Vision v,DailyPage p,Bitmap frame,JSONObject card,JSONObject ship,int n)throws Exception{
+        if(!"main".equals(card.optString("lock"))||card.has("activity")||!agrees("name",value(card,"name"),ship)||
+            !ship.getString("type").equals(typeFilter(p)))return false;
+        int x=86+(int)Math.round(n%7*211.9),dy=n/7*432;
+        String hull=shipClass(v,frame,x,dy);
+        String rank=v.strip(frame,x,479+dy,x+82,508+dy,.90);
+        boolean valid=confirmCard(p,card,ship,n,hull,rank);
+        android.util.Log.i("LadyLexStatus","formation details hull="+(hull!=null&&agrees("type",Chart.normalize(hull),ship))+
+          " level="+(rank!=null&&agrees("level",Chart.normalize(rank),ship))+" verified="+valid);
+        return valid;
+    }
+    private static int locate(Vision v,DailyPage p,Bitmap frame,JSONObject ship)throws Exception{
         JSONArray cards=p.page.optJSONArray("cards");
         if(cards==null||cards.length()!=7&&cards.length()!=14)return -2;
         List<Integer> ends=ShipCards.ends(frame);
@@ -227,7 +257,7 @@ final class Regroup {
         int index=-1;
         for(int n=0;n<cards.length();n++){
             JSONObject r=cards.getJSONObject(n);
-            if(!confirmCard(p,r,ship,n)){
+            if(!confirmCard(p,r,ship,n)&&!recheck(v,p,frame,r,ship,n)){
                 if(agrees("name",value(r,"name"),ship)){
                     int flags=("main".equals(r.optString("lock"))?1:0)|(!r.has("activity")?2:0)|
                       (agrees("type",value(r,"type"),ship)?4:0)|(agrees("level",value(r,"level"),ship)?8:0);
@@ -267,7 +297,7 @@ final class Regroup {
                 }
                 filter=list?typeFilter(p):null;
                 if(narrowed&&!wanted.equals(filter))filter=null;
-                n=filter==null?-2:locate(p,frame,ship);
+                n=filter==null?-2:locate(v,p,frame,ship);
                 android.util.Log.i("LadyLexStatus","formation relief grid="+list+" filter="+(filter!=null)+
                     " cards="+(p.page.has("cards")?p.page.getJSONArray("cards").length():0)+" candidate="+n);
             }finally{frame.recycle();}

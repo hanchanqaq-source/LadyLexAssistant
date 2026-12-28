@@ -312,6 +312,15 @@ public final class Check extends Instrumentation {
             original.getJSONObject(j).remove("gear");
         }
         rearrange.put("before",original);
+        JSONObject leadPlan=new JSONObject(rearrange.toString()).put("code","2-5");
+        leadPlan.getJSONArray("before").getJSONObject(1).put("name","测试1");
+        leadPlan.getJSONArray("before").getJSONObject(0).put("name","轮休重巡").put("type","重巡");
+        JSONObject newLead=leadPlan.getJSONArray("roster").getJSONObject(0);
+        newLead.put("gear",new JSONArray("['法国四联380毫米炮','法国四联380毫米炮','法国四联380毫米炮','91式穿甲弹']"));
+        try{new Regroup(leadPlan);throw new AssertionError("inexperienced lead");}catch(IllegalArgumentException ok){}
+        newLead.put("level",85);new Regroup(leadPlan);
+        leadPlan.getJSONArray("before").getJSONObject(0).put("type","驱逐");
+        try{new Regroup(leadPlan);throw new AssertionError("unexpected original lead");}catch(IllegalArgumentException ok){}
         JSONObject mixedPlan=new JSONObject(rearrange.toString()).put("code","2-5");
         JSONArray mixedStart=mixedPlan.getJSONArray("before");
         mixedStart.getJSONObject(1).put("name","测试1");
@@ -412,6 +421,18 @@ public final class Check extends Instrumentation {
         if(Regroup.reference(standby,expectedRelief))throw new AssertionError("uncertain hull");
         JSONObject rowLabels=new JSONObject("{width:1920,height:1080,lines:[]}");
         hit(rowLabels,"航母(E国)",508,442);hit(rowLabels,"LV.84★★★★★★",508,476);hit(rowLabels,"测试1",576,526);
+        JSONObject croppedLabels=new JSONObject("{width:1920,height:1080,lines:[]}");
+        hit(croppedLabels,"测试1",576,526);
+        JSONObject croppedCard=new JSONObject(standby.toString());
+        croppedCard.remove("level");
+        if(Regroup.confirmCard(new DailyPage(croppedLabels),croppedCard,expectedRelief,2,"航母","LV.84"))throw new AssertionError("no type filter");
+        hit(croppedLabels,"航母",1710,722);
+        if(!Regroup.confirmCard(new DailyPage(croppedLabels),croppedCard,expectedRelief,2,"航母","LV.84")||
+            Regroup.confirmCard(new DailyPage(croppedLabels),croppedCard,expectedRelief,2,"战巡","LV.84")||
+            Regroup.confirmCard(new DailyPage(croppedLabels),croppedCard,expectedRelief,2,"航母","LV.83"))
+            throw new AssertionError("isolated class and level");
+        hit(croppedLabels,"战巡",508,442);
+        if(Regroup.confirmCard(new DailyPage(croppedLabels),croppedCard,expectedRelief,2,"航母","LV.84"))throw new AssertionError("high confidence veto");
         if(!Regroup.confirmCard(new DailyPage(rowLabels),standby,expectedRelief,2))throw new AssertionError("separate row read");
         if(Regroup.confirmCard(new DailyPage(rowLabels),standby,expectedRelief,1))throw new AssertionError("adjacent row");
         standby.getJSONObject("level").put("text","LV.83");
@@ -489,6 +510,11 @@ public final class Check extends Instrumentation {
         }
         if(v.digits(fields,500,107,640,172,true)!=null)throw new AssertionError("empty stock");
         ink.setColor(Color.WHITE);ink.setTextSize(32);
+        form.drawText("战巡",305,480,ink);
+        form.drawText("(U)",376,480,ink);
+        ink.setColor(Color.YELLOW);form.drawText("LV.90",304,506,ink);
+        if(!"战巡".equals(Regroup.shipClass(v,fields,298,0)))throw new AssertionError("class word clipped");
+        ink.setColor(Color.WHITE);
         form.drawText("315",1571,539,ink);
         form.drawLine(1646,513,1644,542,ink);
         ink.setColor(Color.CYAN);form.drawText("82142",1668,539,ink);
@@ -784,6 +810,23 @@ public final class Check extends Instrumentation {
         hit(going,"00:29:43",1606,389);
         if(!trips.departed(new DailyPage(going),1,1)||trips.reward(new DailyPage(going),1,1))
             throw new AssertionError("dotted active expedition");
+        JSONObject nextArrival=new JSONObject("{width:1920,height:1080,lines:[]}");
+        topX=300;
+        for(String tab:new String[]{"出征","演习","远征","战役","决战"}){hit(nextArrival,tab,topX,22);topX+=248;}
+        for(int j=0;j<3;j++){
+            hit(nextArrival,"第"+"一二三".charAt(j)+"章",118,441+j*128);
+            hit(nextArrival,new String[]{"护航任务","远航训练","编队演习"}[j],512,170+j*214);
+            if(j>0)hit(nextArrival,"派遣舰队",1661,269+j*214);
+        }
+        hit(nextArrival,"已完成",1352,176);
+        hit(nextArrival,"00:00:00",1603,166);
+        hit(nextArrival,"收获奖励",1661,269);
+        DailyPage jumped=new DailyPage(nextArrival),startedTrip=new DailyPage(going);
+        if(!trips.autoJump(jumped,jumped,1)||trips.autoJump(jumped,jumped,2)||trips.autoJump(jumped,returned,1)||
+           trips.relaunched(jumped,jumped,1,1)||!trips.relaunched(startedTrip,startedTrip,1,1)||
+           trips.relaunched(returned,startedTrip,1,1))throw new AssertionError("verify original voyage after chapter jump");
+        hit(nextArrival,"确认",628,637);
+        if(trips.autoJump(jumped,new DailyPage(nextArrival),1))throw new AssertionError("unexpected overlay after voyage");
         hit(going,"收获奖励",1664,484);
         if(trips.departed(new DailyPage(going),1,1))throw new AssertionError("conflicting expedition status");
         hit(sea,"确认",628,637);

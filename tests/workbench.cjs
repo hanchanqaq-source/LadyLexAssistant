@@ -149,6 +149,18 @@ const executablePath=process.env.LEX_BROWSER||['C:/Program Files (x86)/Microsoft
   assert.equal(mixed.type,'regroup')
   assert.equal(mixed.plan.roster[2].name,'测试战列')
   assert.equal(mixed.plan.roster.filter(v=>v.type==='航母').length,2)
+  await page.evaluate(()=>{
+    UI.S.port.ships.push({name:'首位替补',type:'战巡',lock:'main',busy:false,level:96,slots:4,
+      equipped:['德国双联406毫米炮','德国双联406毫米炮','德国双联406毫米炮','91式穿甲弹']})
+  })
+  await action('resumeMap');await action('leadSwap')
+  await check('接替旗舰')
+  assert.match(await page.locator('#sheet').innerText(),/测试舰0 → 首位替补/)
+  await action('applyChanges')
+  const flagship=await page.evaluate(()=>launches.pop())
+  assert.equal(flagship.type,'regroup')
+  assert.equal(flagship.plan.roster[0].name,'首位替补')
+  assert.equal(flagship.plan.roster.filter((v,i)=>v.name!==flagship.plan.before[i].name).length,1)
   await page.evaluate(()=>{UI.S.port.ships=JSON.parse(window.originalShips);delete window.originalShips})
   await action('resumeMap');await action('seeRelief')
   for(const [width,height] of [[320,700],[640,320],[1280,720]]){
