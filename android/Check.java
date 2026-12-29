@@ -1265,7 +1265,39 @@ public final class Check extends Instrumentation {
             if(!gate.enter())throw new AssertionError("retry");
         }
     }
+    private void checkPortReconnect()throws Exception{
+        JSONObject p=new JSONObject("{width:1920,height:1080,lines:[]}");
+        hit(p,"请检查您的网络连接",794,426);hit(p,"重试",918,587);
+        hit(p,"任务",1328,998);hit(p,"船坞",1548,1002);
+        for(int i=0;i<4;i++)hit(p,"12345",954+201*i,19);
+        Bitmap b=Bitmap.createBitmap(1920,1080,Bitmap.Config.ARGB_8888);
+        try{
+            Canvas canvas=new Canvas(b);Paint paint=new Paint();
+            paint.setColor(Color.rgb(225,225,225));canvas.drawRect(562,350,1357,679,paint);
+            paint.setColor(Color.rgb(12,117,195));canvas.drawRect(562,305,1357,342,paint);
+            paint.setColor(Color.rgb(31,127,218));canvas.drawRect(859,580,1066,644,paint);
+            if(Inspection.brokenPort(p,b))throw new AssertionError("missing port footer");
+            hit(p,"出征",1816,1000);
+            if(!Inspection.brokenPort(p,b))throw new AssertionError("known idle harbour disconnect");
+            for(String s:new String[]{"重试","请检查您的网络连接","确认","登录","领取奖励","消耗","购买","掉线","任务目标","网络异常","战斗","建造","船坞","支付","新商品"}){
+                JSONObject q=new JSONObject(p.toString());hit(q,s,761,494);
+                if(Inspection.brokenPort(q,b))throw new AssertionError("unexpected modal content: "+s);
+            }
+            JSONObject conflict=new JSONObject(p.toString());hit(conflict,"领取奖励",1530,758);
+            if(Inspection.brokenPort(conflict,b))throw new AssertionError("not a passive port");
+            for(int i:new int[]{0,1,2,3,8}){
+                JSONObject q=new JSONObject(p.toString());
+                q.getJSONArray("lines").getJSONObject(i).put("score",.67);
+                if(Inspection.brokenPort(q,b))throw new AssertionError("weak anchor");
+                q.getJSONArray("lines").getJSONObject(i).put("score",.99).getJSONArray("box").put(0,522);
+                if(Inspection.brokenPort(q,b))throw new AssertionError("displaced anchor");
+            }
+            paint.setColor(Color.rgb(245,128,46));canvas.drawRect(859,580,1066,644,paint);
+            if(Inspection.brokenPort(p,b))throw new AssertionError("unexpected orange control");
+        }finally{b.recycle();}
+    }
     private void checkDaily()throws Exception{
+        checkPortReconnect();
         JSONObject offline=new JSONObject("{width:1920,height:1080,lines:[]}");
         hit(offline,"主线",545,22);hit(offline,"日常",794,32);hit(offline,"周常",1044,24);
         hit(offline,"限时",1292,26);hit(offline,"请检查您的网络连接",796,431);hit(offline,"重试",918,588);

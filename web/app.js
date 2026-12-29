@@ -423,6 +423,7 @@
       <div class="stack">${act('drawBook','每日补图鉴','Ship','btn secondary')}${act('forgetFaces','清理本机头像','Trash2','btn secondary')}</div>
       <h3>我的数据</h3><p>保存在当前设备。电脑与手机可通过备份文字迁移，不需要账号。导入不会触发执行。</p>
       <div class="row gap wraprow">${act('export','复制备份','ClipboardCopy','btn secondary')}${act('import','恢复备份','Upload','btn secondary')}</div>
+      ${UI.protectedCopy?'<p>已在本机保留首次升级到统一版之前的档案。后续保存不会覆盖它。卸载或清除应用数据会一并删除。</p>'+act('exportBefore','复制升级前备份','ClipboardCopy','btn secondary'):UI.copyFailed?note('本机空间不足或无法保存升级前副本。请先复制当前备份。','TriangleAlert','warm'):''}
       <h3>导出安卓执行方案</h3>
       <p>基于当前勾选项生成 MXU 分享码，仅传递任务和选项。请在 MRA 里手动粘贴并核对导入预览，确认没有选项丢失。请勿向他人发送个人数据。</p>
       ${act('copyCode','复制 MXU 分享码','ClipboardCopy','btn secondary')}
@@ -437,6 +438,12 @@
   });
   action('licenses',()=>modal('第三方许可',`<pre>${esc(window.LICENSES||'项目目录 docs 中附有许可说明。')}</pre>`));
   action('export',()=>copy(L.backup(S)));
+  action('exportBefore',()=>{
+    try{
+      const raw=UI.beforeUpdate();
+      if(raw)copy(raw);
+    }catch{toast('升级前备份暂时无法读取，当前记录不受影响')}
+  });
   action('import',()=>modal('恢复备份',note('将用备份替换本机清单、配队和记录，建议先复制现有备份。','TriangleAlert','warm')+
     '<textarea id="backup-input" aria-label="备份数据" placeholder="粘贴太太导出的备份文字" rows="7" maxlength="1500000"></textarea>',
     act('close','取消','','btn secondary')+act('restore','确认替换','Upload','btn primary')));

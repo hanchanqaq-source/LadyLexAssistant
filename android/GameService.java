@@ -404,7 +404,7 @@ public final class GameService extends AccessibilityService implements Main.Link
                             return;
                         }
                         if(portCheck)inspector.awaitHome(v,this,voyageMinutes>0||daily!=null&&daily.voyageSelected()?new Voyages(GameService.this):null,
-                            daily!=null&&daily.claimSelected());
+                            daily!=null&&daily.claimSelected(),"portCheck".equals(operation)||"daily".equals(operation));
                         if(voyageMinutes>0){
                             inspector.bind(v,this);
                             Voyages.Result r=new Voyages(GameService.this).run(inspector,this,voyageMinutes);

@@ -252,6 +252,39 @@ final class Inspection {
     private Vision vision;
     private Vision.Device device;
     private JSONObject current;
+    // Only the initial, passive harbour may use this reconnect. A retry
+    // elsewhere could replay a previous action. Require the unobstructed
+    // specific message, one blue button and the dimmed harbour behind it.
+    static boolean brokenPort(JSONObject p,Bitmap b)throws Exception{
+        int w=p.getInt("width"),h=p.getInt("height");
+        JSONArray data=p.getJSONArray("lines");
+        if(b==null||w!=b.getWidth()||h!=b.getHeight()||h<640||h>4320||
+           Math.abs((double)w/h-16.0/9)>.018||data.length()<8||data.length()>22)return false;
+        String[] labels={"请检查您的网络连接","重试","任务","船坞","出征"};
+        int[] xs={794,918,1328,1548,1816},ys={426,587,998,1002,1000};
+        int found=0,bars=0;
+        for(int i=0;i<data.length();i++){
+            Line r=new Line(data.getJSONObject(i),w,h);
+            int id=Arrays.asList(labels).indexOf(r.text);
+            if(id>=0){
+                if((found&(1<<id))!=0||r.score<.91||Math.abs(r.x-xs[id])>29||Math.abs(r.y-ys[id])>21)return false;
+                found|=1<<id;
+                continue;
+            }
+            if(r.text.matches(".*(登录|账号|切换|密码|验证|维护|协议|公告|聊天|确认|确定|取消|购买|支付|使用|加速|快速|充值|钻石|领取|获得|重试|网络|连接|提交|消耗|建造|战斗|是否|出击|邮件|远征|退出).*"))return false;
+            if(r.y>255&&r.y<675&&r.x>480&&r.x<1410)return false;
+            if(r.y<64&&r.score>=.86&&r.text.matches("[0-9]{1,7}"))
+                for(int n=0;n<4;n++)if(Math.abs(r.x-954-201*n)<76)bars|=1<<n;
+        }
+        if(found!=31||Integer.bitCount(bars)<3)return false;
+        for(int x:new int[]{708,879,1041,1212})for(int y:new int[]{324,378,522,592,630,667}){
+            int c=b.getPixel(x*w/1920,y*h/1080),red=(c>>16)&255,green=(c>>8)&255,blue=c&255;
+            if(y==324||(x==879||x==1041)&&(y==592||y==630)){
+                if(blue<162||green<76||blue-green<49||green-red<63)return false;
+            }else if(red<195||red>247||Math.abs(green-red)>13||Math.abs(blue-red)>13)return false;
+        }
+        return true;
+    }
     // Reconnect only from an interrupted task LIST. Never retry a transaction
     // or send a second request from a battle, construction or reward dialog.
     static boolean brokenList(JSONObject page)throws Exception{
@@ -280,14 +313,14 @@ final class Inspection {
     }
     // An explicit request may enter the existing character on the selected
     // server. No authentication, server switching, acknowledgements or retries.
-    void awaitHome(Vision v,Vision.Device d)throws Exception{awaitHome(v,d,null,false);}
-    void awaitHome(Vision v,Vision.Device d,Voyages trips,boolean taskClaim)throws Exception{
+    void awaitHome(Vision v,Vision.Device d)throws Exception{awaitHome(v,d,null,false,false);}
+    void awaitHome(Vision v,Vision.Device d,Voyages trips,boolean taskClaim,boolean allowPortRetry)throws Exception{
         String lastReceipt=null;
         boolean acknowledged=false;
         long until=SystemClock.elapsedRealtime()+65000;
         int titles=0,blanks=0,frames=0,maxLines=0;
         boolean entered=false,recovered=false;
-        int broken=0,returns=0,unreadFactory=0;
+        int broken=0,returns=0,unreadFactory=0,portFrames=0;
         android.graphics.Point priorBath=null;
         String previous=null;
         d.stage("等待母港");
@@ -296,13 +329,28 @@ final class Inspection {
             JSONObject p;
             android.graphics.Point bath;
             String receipt;
+            boolean disconnected;
             try{
                 p=v.startup(b);Chart.refine(v,b,p);FleetFilter.refine(v,b,p);refineYard(v,p,b);Bath.refine(v,p,b);bath=Bath.recover(p,b);
+                disconnected=allowPortRetry&&!entered&&!acknowledged&&returns==0&&brokenPort(p,b);
                 if(bath==null)bath=Arena.closeButton(new DailyPage(p),b);
                 receipt=taskClaim?new DailyPage(p).taskReward(v,b):null;
                 if((frames==1||frames==5)&&bath==null)Bath.diagnostics(p,b);
             }finally{b.recycle();}
             if(!d.live())break;
+            if(disconnected){
+                if(recovered)throw new IllegalStateException("母港仍然断线，未重复重试");
+                if(++portFrames>=2){
+                    int x=Math.round(963*p.getInt("width")/1920f),y=Math.round(610*p.getInt("height")/1080f);
+                    recovered=true;
+                    d.stage("恢复母港连接");
+                    if(!d.live()||!d.move(x,y,x,y,0))throw new IllegalStateException("母港重连已中断");
+                    SystemClock.sleep(3300);
+                }
+                broken=0;lastReceipt=null;priorBath=null;previous=null;titles=0;
+                SystemClock.sleep(540);continue;
+            }
+            portFrames=0;
             if(action("resources",p)!=null)return;
             if(receipt!=null){
                 if(acknowledged)throw new IllegalStateException("任务回执仍在，未重复确认");
@@ -316,7 +364,7 @@ final class Inspection {
                 lastReceipt=receipt;continue;
             }
             lastReceipt=null;
-            if(trips!=null&&trips.resumeAtStart(p,v,this,d)){previous=null;titles=0;continue;}
+            if(trips!=null&&trips.resumeAtStart(p,v,this,d)){allowPortRetry=false;previous=null;titles=0;continue;}
             if(brokenList(p)){
                 if(recovered)throw new IllegalStateException("任务页仍然断线，未重复提交");
                 if(++broken>=2){

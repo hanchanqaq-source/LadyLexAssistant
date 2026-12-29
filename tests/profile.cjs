@@ -300,6 +300,30 @@ const executablePath=process.env.LEX_BROWSER||['C:/Program Files (x86)/Microsoft
         assert.equal(await page.evaluate(()=>UI.S.bank.战利品),300)
         assert.deepEqual(errors,[])
       }
+      if(os==='linked'){
+        // Simulate the first launch on a device with an existing, valid port.
+        const saved=await page.evaluate(()=>{
+          localStorage.removeItem('lady.lex.before-unification')
+          UI.S.cleared=['1-1','1-2']
+          UI.save()
+          return localStorage.getItem('lady.lex.v1')
+        })
+        await page.reload()
+        const older=()=>page.evaluate(()=>localStorage.getItem('lady.lex.before-unification'))
+        assert.equal(await older()===saved,true,'the unified app should keep an unchanged local pre-update copy')
+        await click('settings')
+        assert.equal(await page.locator('[data-action="exportBefore"]').count(),1)
+        assert.deepEqual(await pop(),[])
+        await page.evaluate(()=>{UI.S.cleared.push('1-3');UI.save()})
+        await page.reload()
+        assert.equal(await older()===saved,true,'later launches must not replace the pre-update copy')
+        assert.equal(await page.evaluate(()=>UI.S.cleared.length),3)
+        await page.evaluate(()=>{localStorage.removeItem('lady.lex.before-unification');localStorage.setItem('lady.lex.v1','broken')})
+        await page.reload()
+        assert.equal(await older(),null)
+        assert.equal(await page.evaluate(()=>UI.V.readonly),true)
+        assert.deepEqual(await pop(),[])
+      }
       await page.close()
       console.log('OK '+os+' · profile preview, partial, merge, saved, read only')
     }

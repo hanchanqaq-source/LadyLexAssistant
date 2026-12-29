@@ -14,7 +14,26 @@ window.UI=(function(L,G,C){
   }
   try{setDensity(localStorage.getItem(densityKey))}catch{setDensity('fit')}
   const S=L.create();
-  try{const stored=localStorage.getItem(key);if(stored)Object.assign(S,L.restore(stored))}catch{readError=true}
+  const beforeKey='lady.lex.before-unification';
+  let protectedCopy=false,copyFailed=false;
+  try{
+    const stored=localStorage.getItem(key);
+    if(stored)Object.assign(S,L.restore(stored));
+    if(android?.mode?.()==='linked'){
+      // Capture the validated input before a redraw can normalize or prune it.
+      // An empty marker distinguishes a clean install from an upgrade.
+      try{
+        if(localStorage.getItem(beforeKey)===null)localStorage.setItem(beforeKey,stored||'');
+        protectedCopy=!!localStorage.getItem(beforeKey);
+      }catch{copyFailed=!!stored}
+    }
+  }catch{readError=true}
+  function beforeUpdate(){
+    if(!protectedCopy)return '';
+    const raw=localStorage.getItem(beforeKey);
+    L.restore(raw);
+    return raw;
+  }
   const tabs={
     home:['日常','CalendarDays',{today:'今日安排',quests:'任务清单',expeditions:'远征推荐'}],
     maps:['推图','Map',{atlas:'海域图鉴',ships:'捞船查询',enemy:'按敌舰找图'}],
@@ -196,6 +215,6 @@ window.UI=(function(L,G,C){
     },15000);
     if(readError)toast('原有进度未通过校验，已保护旧数据。可在设置中恢复备份。');
   }
-  return {L,G,C,S,V,$,win,android,esc,ic,btn,act,tag,badge,note,empty,title,panel,fmt,duration,bar,link,opts,select,field,num,val,fromNum,
+  return {L,G,C,S,V,$,win,android,protectedCopy,copyFailed,beforeUpdate,esc,ic,btn,act,tag,badge,note,empty,title,panel,fmt,duration,bar,link,opts,select,field,num,val,fromNum,
     search,check,segment,tile,renderers,on,action,toast,save,toggle,densities,setDensity,close,modal,onRelease,backTo,backSheet,go,navButton,header,subnav,dock,draw,refresh,listen};
 })(window.Lex,window.GUIDE,window.CATALOG);
