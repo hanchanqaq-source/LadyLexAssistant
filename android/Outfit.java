@@ -29,7 +29,8 @@ final class Outfit {
         return top!=null&&(name==null||normalize(top).equals(normalize(name)));
     }
     private static String normalize(String label){
-        return java.text.Normalizer.normalize(label,java.text.Normalizer.Form.NFKC).toUpperCase(Locale.ROOT).replaceAll("[.·－‐‑–—-]","");
+        String text=java.text.Normalizer.normalize(label,java.text.Normalizer.Form.NFKC).toUpperCase(Locale.ROOT).replaceAll("[.·－‐‑–—-]","");
+        return "大鳳".equals(text)?"大凤":text;
     }
     static void diagnostics(JSONObject page)throws Exception{
         DailyPage p=new DailyPage(page);

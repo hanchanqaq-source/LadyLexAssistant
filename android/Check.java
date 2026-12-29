@@ -886,6 +886,24 @@ public final class Check extends Instrumentation {
         JSONObject standby=new JSONObject("{lock:'main',name:{text:'测试1',score:.98},level:{text:'LV.84',score:.97},type:{text:'航母(E国)',score:.95}}");
         JSONObject expectedRelief=change.target.roster.getJSONObject(1);
         if(!Regroup.reference(standby,expectedRelief))throw new AssertionError("known replacement");
+        JSONObject armoured=new JSONObject("{name:'大凤',type:'装母',level:110}");
+        JSONObject trad=new JSONObject("{lock:'main',name:{text:'大鳳',score:.99},level:{text:'LV.110',score:.99},type:{text:'装母(J国)',score:.95}}");
+        if(!Regroup.reference(trad,armoured)||!Passage.normalize("大鳳").equals(Passage.normalize("大凤")))
+            throw new AssertionError("traditional display name for the same carrier");
+        JSONObject tradPage=new JSONObject("{width:1920,height:1080,lines:[]}");
+        hit(tradPage,"装母(J国)",508,444);hit(tradPage,"LV.110★★★★★★",510,474);hit(tradPage,"大鳳",574,524);
+        trad.getJSONObject("type").put("score",.82);
+        if(!Regroup.confirmCard(new DailyPage(tradPage),trad,armoured,2))
+            throw new AssertionError("carrier card and its own row must agree");
+        for(String different:new String[]{"龙鳳","大鳯","鳳","大鳳改","大凤二号"}){
+            trad.getJSONObject("name").put("text",different);
+            if(Regroup.confirmCard(new DailyPage(tradPage),trad,armoured,2))
+                throw new AssertionError("not an exact alias");
+        }
+        trad.getJSONObject("name").put("text","大鳳");
+        if(Regroup.confirmCard(new DailyPage(tradPage),trad.put("lock","copy"),armoured,2)||
+           Regroup.confirmCard(new DailyPage(tradPage),trad.put("lock","main").put("activity","远征中"),armoured,2))
+            throw new AssertionError("an alias cannot override occupation or lock");
         for(String lockState:new String[]{"copy","unknown",""}){
             if(Regroup.reference(standby.put("lock",lockState),expectedRelief))throw new AssertionError("not main");
         }

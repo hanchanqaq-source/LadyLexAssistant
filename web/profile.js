@@ -163,7 +163,7 @@
       (!v.lock||v.lock==='unknown'||d.lock==='unknown'||v.lock===d.lock));
     if(!matches.length)return '';
     const exact=matches.filter(x=>x.level===d.level);
-    const picked=r.fromGrid&&d.lock!=='main'?'':exact.length===1?exact[0].i:d.lock==='main'&&matches.length===1?matches[0].i:'';
+    const picked=r.needsIdentity||r.fromGrid&&d.lock!=='main'?'':exact.length===1?exact[0].i:d.lock==='main'&&matches.length===1?matches[0].i:'';
     const opts=[['','请核对同名舰'],...matches.map(x=>[x.i,'更新第 '+(x.i+1)+' 条 · Lv.'+x.level+(x.lock==='main'?' · 主力':x.trainCopy?' · 临时培养':'')])];
     if(d.lock!=='main')opts.push([-1,'新增一艘同名舰']);
     return select('read-ship-'+r.i,opts,picked,'匹配 '+d.name);

@@ -1,7 +1,7 @@
 'use strict';
 // Import observations, never expenditure limits, mail, execution settings or a runnable plan.
 window.PortFile=(function(L,H){
-  function preview(s,raw,now=Date.now()){
+  function preview(s,raw,now=Date.now(),matches={}){
     const a=L.restore(raw),src=a.port;
     const data=L.restore(L.backup(s)),p=data.port;
     data.exitGame=s.exitGame;
@@ -20,7 +20,39 @@ window.PortFile=(function(L,H){
       return keys;
     }
     const previous=unique(p.ships),fresh=unique(src.ships);
-    const warnings=[];
+    const warnings=[],unresolved=[],conflicts=[];
+    const delta={added:0,missing:0,levels:0,kits:0,gear:0};
+    const group=v=>JSON.stringify([v.name,v.type,v.lock||'unknown']);
+    const counts=new Map(),indexed=new Map(),claimed=new Set(),bindings=new Map();
+    for(const old of p.ships)counts.set(group(old),(counts.get(group(old))||0)+1);
+    src.ships.forEach((v,i)=>{
+      const id=group(v);
+      const list=indexed.get(id)||[];list.push(i);indexed.set(id,list);
+      if(counts.get(id)>0)counts.set(id,counts.get(id)-1);
+      else delta.added++;
+    });
+    delta.missing=[...counts.values()].reduce((a,b)=>a+b,0);
+    for(const k of new Set([...Object.keys(p.gear),...Object.keys(src.gear)]))
+      if((p.gear[k]||0)!==(src.gear[k]||0))delta.gear++;
+    // A local decision belongs to a hull, never just to a name or list position.
+    // Match the unique locked main. Every other protected record needs explicit review.
+    const keeps=v=>!!(v.keepKit||v.verifiedGear&&v.equipped?.some(Boolean));
+    for(const [i,old] of p.ships.entries()){
+      if(!keeps(old)&&!old.trainCopy)continue;
+      const id=identity(old);
+      const candidates=(indexed.get(group(old))||[]).filter(k=>{
+        const n=src.ships[k];
+        return n.level>=old.level&&(!old.refit||old.refit==='unknown'||!n.refit||n.refit==='unknown'||old.refit===n.refit);
+      });
+      const uniqueMain=id&&previous.get(id)===old&&fresh.get(id)&&candidates.length===1;
+      const target=uniqueMain?candidates[0]:matches[i];
+      if(target===undefined){
+        unresolved.push({i,candidates});continue;
+      }
+      if(!Number.isInteger(target)||!candidates.includes(target))throw Error('舰船身份、等级或锁定状态不符，请重新核对');
+      if(claimed.has(target))throw Error('同一艘新记录不能重复关联，请分别核对');
+      claimed.add(target);bindings.set(target,old);
+    }
     for(const area of ['ships','gear']){
       if(p.seen[area]>seen[area])warnings.push('本机'+(area==='ships'?'舰船':'装备')+'记录较新');
     }
@@ -35,8 +67,8 @@ window.PortFile=(function(L,H){
     for(const [text,names] of [['锁定舰船缺失或不再唯一',missing],['等级降低',lower],['未保留装备锁定记录',unprotected]]){
       if(names.length)warnings.push(text+' · '+names.slice(0,3).join('、')+(names.length>3?' 等 '+names.length+' 项':''));
     }
-    p.ships=src.ships.map(v=>{
-      const key=identity(v),old=fresh.get(key)&&previous.get(key);
+    p.ships=src.ships.map((v,i)=>{
+      const key=identity(v),old=bindings.get(i)||(fresh.get(key)&&previous.get(key));
       const ship={name:v.name,type:v.type,lock:v.lock||'unknown',refit:v.refit||'unknown',
         busy:v.busy,level:v.level,verifiedGear:false};
       for(const k of ['slots','equipped','activity'])if(v[k]!=null)ship[k]=v[k];
@@ -45,11 +77,26 @@ window.PortFile=(function(L,H){
         if(old.activity)ship.activity=old.activity;
       }
       if(old&&old.level<=v.level&&(!v.refit||v.refit==='unknown'||!old.refit||v.refit===old.refit)){
+        if(old.level!==v.level)delta.levels++;
         for(const k of ['skill','skillMax','full'])if(old[k]!=null)ship[k]=old[k];
         if(!v.refit||v.refit==='unknown')ship.refit=old.refit||'unknown';
+        if(bindings.has(i)){
+          if(old.trainCopy)ship.trainCopy=true;
+          if(keeps(old)){
+            delta.kits++;
+            if(v.equipped?.some((n,j)=>n&&n!==old.equipped?.[j])||old.slots&&v.slots&&v.slots!==old.slots)
+              conflicts.push(v.name);
+            ship.equipped=[...(old.equipped||[])];
+            if(old.slots)ship.slots=old.slots;
+            ship.verifiedGear=!!old.verifiedGear;
+            ship.keepKit=true;
+          }
+        }
       }
       return ship;
     });
+    if(conflicts.length)warnings.push('实装有差异，保留原装 · '+conflicts.slice(0,3).join('、')+
+      (conflicts.length>3?' 等 '+conflicts.length+' 艘':''));
     for(const k of ['gear','gearLocks','mounted','inventory','pendingGear'])p[k]=src[k];
     p.sharedMounts=src.sharedMounts.map(({ship,name,qty})=>({ship,name,qty}));
     for(const area of ['ships','gear']){
@@ -140,7 +187,7 @@ window.PortFile=(function(L,H){
     p.returns=[...returned.values()].sort((a,b)=>b.at-a.at).slice(0,150);
     if(src.cores.every(v=>v!==null)&&src.cores.every((v,i)=>v===p.cores[i])&&src.coreDate)p.coreDate=src.coreDate;
     H.read(p);
-    return {ships,gear,changes,tasks,warnings,at:Math.min(seen.ships,seen.gear),data};
+    return {ships,gear,changes,tasks,warnings,unresolved,delta,at:Math.min(seen.ships,seen.gear),data};
   }
   return {preview};
 })(window.Lex,window.Harbor);

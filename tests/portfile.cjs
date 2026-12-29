@@ -169,6 +169,29 @@ const executablePath=process.env.LEX_BROWSER||['C:/Program Files (x86)/Microsoft
       assert.equal(before.port.ships.length,0)
       assert.equal(before.port.natural,22)
       assert.equal(before.port.sessionMinutes,45)
+      await page.evaluate(()=>{
+        const ship={name:'胡德',type:'战巡',level:22,busy:false,lock:'copy'}
+        UI.S.port.ships=[{...ship,trainCopy:true,keepKit:true,slots:1,equipped:['美国三联14英寸炮']},{...ship,trainCopy:true}]
+        const sample=Lex.create()
+        Object.assign(sample.port,{ships:[{...ship},{...ship,slots:1,equipped:['F-4B']}],
+          gear:{'F-4B':2},expected:{ships:2,gear:2},seen:{ships:Date.now(),gear:Date.now()}})
+        window.onPortFile(Lex.backup(sample))
+      })
+      await layout('same name copy review')
+      const links=page.locator('select[data-port-hull]')
+      assert.equal(await links.count(),2)
+      await links.nth(0).selectOption('1')
+      await links.nth(1).selectOption('1')
+      await modal('applyPort')
+      assert.ok((await state()).port.ships[0].keepKit)
+      await links.nth(1).selectOption('0')
+      await modal('applyPort')
+      assert.ok(await page.locator('#replacePort').isVisible())
+      await page.locator('label:has(#replacePort)').click()
+      await modal('applyPort')
+      const kept=(await state()).port.ships
+      assert.ok(kept[1].keepKit&&!kept[0].keepKit)
+      assert.deepEqual(kept[1].equipped,['美国三联14英寸炮'])
       assert.ok(await page.evaluate(()=>!sent.some(v=>v.cmd==='run')))
       assert.deepEqual(errors,[])
       console.log('OK',width,height,'port file preview, save, filters, exercise, resource costs, rotation limit, training and undo')

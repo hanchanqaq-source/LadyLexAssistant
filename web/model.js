@@ -2,7 +2,7 @@
 window.Lex = (function(C,G){
   const own=(obj,key)=>Object.prototype.hasOwnProperty.call(obj,key);
   const uniq=a=>Array.from(new Set(a));
-  const norm=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/[\s·“”"'‘’－\-._]/g,'');
+  const norm=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/[\s·“”"'‘’－\-._]/g,'').replace(/^大鳳$/,'大凤');
   const matching=(text,q)=>norm(text).includes(norm(q));
   const bounded=(v,hi=999999)=>Math.min(hi,Math.max(0,Math.floor(Number(v)||0)));
   const hr=3600000;

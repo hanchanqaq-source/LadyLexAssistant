@@ -75,6 +75,7 @@ window.PortReader=(function(C,G,L,H){
     if(!names.includes(name))variants.set(key,[...names,name]);
   }
   function shipName(text){
+    if(simple(text)==='大鳳')return '大凤';
     const key=canon(text);
     if(!alias.has(simple(text)))return lookupShip(text)||short.get(key);
     const names=variants.get(key);
@@ -373,7 +374,9 @@ window.PortReader=(function(C,G,L,H){
     const kindLabels={潜:'潜艇',战舰:'战列',轻型航母:'轻母',装甲航母:'装母'};
     for(const [i,card] of page.cards.entries()){
       if(!card||![card.level,card.name,card.type].every(fields))continue;
-      const level=simple(card.level.text).match(/^LV\.?([1-9]\d{0,2})$/i);
+      // The edge of the first star can be segmented as a final slash.
+      // Keep the card in the review list, without automatically saving that level.
+      const level=simple(card.level.text).match(/^LV\.?([1-9]\d{0,2})(\/?)$/i);
       if(!level||+level[1]>130)continue;
       const value=+level[1],shown=clean(card.name.text).replaceAll('鳳','凤');
       const label=clean(card.type.text).split('(')[0],type=kindLabels[label]||label;
@@ -388,14 +391,14 @@ window.PortReader=(function(C,G,L,H){
       const score=Math.min(card.name.score,card.level.score,card.type.score);
       const state={main:'金锁 · 保留',copy:'灰锁 · 核对副本',unknown:'锁标待核对'}[lock];
       const activity=H.activities.includes(card.activity)?card.activity:'';
-      const hint=['第 '+(Math.floor(i/7)+1)+' 行第 '+(i%7+1)+' 格',type,
+      const hint=['第 '+(Math.floor(i/7)+1)+' 行第 '+(i%7+1)+' 格',type,level[2]&&'等级末尾有斜杠，请核对数字',
         activity&&activity+'，暂不配队',
         alias.has(shown)?'别名「'+shown+'」，请核对':names.length>1?'同名舰，请选舰号':''].filter(Boolean).join(' · ');
       for(const name of names){
         const ship={name,level:value,type,busy:!!activity,lock,refit:'unknown'};
         if(activity)ship.activity=activity;
         const row=emit('ships','ship',key,ship,name,'Lv.'+value+' · '+state,score,hint,
-          lock!=='main'||names.length!==1||alias.has(shown)||score<.90);
+          !!level[2]||lock!=='main'||names.length!==1||alias.has(shown)||score<.90);
         row.fromGrid=true;
         if(position>1){
           if(lock==='main'){row.checked=false;row.hint='同页出现多艘同名金锁舰，请逐艘核对'}
@@ -625,6 +628,14 @@ window.PortReader=(function(C,G,L,H){
     }
     return [...result.values()].flatMap(group=>group.map(row=>group.length>1?{...row,conflict:true,checked:false}:row));
   }
+  function protectedKit(ship){
+    return !!(ship?.keepKit||ship?.verifiedGear);
+  }
+  function differsFromKit(ship,read){
+    return protectedKit(ship)&&(
+      read.slots!==undefined&&ship.slots!==undefined&&ship.slots!==read.slots||
+      read.equipped?.some((gear,n)=>gear&&gear!==ship.equipped?.[n]));
+  }
   function audit(s,raw,now=Date.now()){
     const p=s.port,report={abbreviated:false};
     report.hunts=[1,2].map(n=>[L.task(s,'d_enemy'+n,now).enemy,n]).filter(([enemy])=>enemy);
@@ -681,6 +692,13 @@ window.PortReader=(function(C,G,L,H){
           const main=p.ships.filter(x=>x.name===data.name&&x.lock==='main');
           if(data.lock==='main'&&main.length===1){
             last=main[0].level;next=data.level;guard=true;
+            if(differsFromKit(main[0],data)){
+              row.hint=[row.hint,'实装与手动确认不同，保留原装，只更新舰船资料'].filter(Boolean).join(' · ');
+              row.checked=false;row.kitConflict=true;
+            }
+          }else if(main.length>1||p.ships.some(x=>x.name===data.name)&&data.lock!=='main'){
+            row.checked=false;row.needsIdentity=true;
+            row.hint=[row.hint,'请指定这艘的记录，未确认前不并入同名舰'].filter(Boolean).join(' · ');
           }
           break;
         }
@@ -702,7 +720,7 @@ window.PortReader=(function(C,G,L,H){
   function merge(s,rows,now=Date.now()){
     const v=L.restore(L.backup(s));v.exitGame=s.exitGame;v.port.lootEnd=s.port.lootEnd;
     const p=v.port,used=new Set();
-    const changedShips=new Set();
+    const changedShips=new Set(),original=p.ships.slice();
     for(const {kind,key,data:d,id,area,match,period,left} of rows){
       if(kind==='task'&&period&&period!==L.progressKey(key,now))throw Error('任务已经刷新，请重新识别任务页');
       if(used.has(id))throw Error('同一项有不同读数，请只保留正确的一条');
@@ -746,17 +764,25 @@ window.PortReader=(function(C,G,L,H){
           else v.missionNotes.push({...d});break;
         }
         case 'ship':{
-          const same=p.ships.filter(x=>x.name===d.name);
-          let existing=d.lock==='main'?same.find(x=>x.lock==='main')||same.find(x=>x.level===d.level&&(!x.lock||x.lock==='unknown')):
-            same.find(x=>x.level===d.level&&(d.lock==='unknown'||x.lock===d.lock||!x.lock||x.lock==='unknown'));
+          const same=original.filter(x=>x.name===d.name);
+          const mains=same.filter(x=>x.lock==='main');
+          const candidates=d.lock==='main'&&mains.length?mains:same.filter(x=>x.level===d.level&&
+            (d.lock==='unknown'||x.lock===d.lock||!x.lock||x.lock==='unknown'));
+          if(match===undefined&&candidates.length>1)throw Error('多艘同名舰符合条件，请核对档案序号');
+          let existing=candidates[0];
           if(match!==undefined){
-            if(match===-1)existing=null;
+            if(match===-1){
+              if(d.lock==='main'&&mains.length)throw Error('已有同名上锁主力，请先核对');
+              existing=null;
+            }
             else{
-              existing=p.ships[match];
+              existing=Number.isInteger(match)?original[match]:null;
               if(!existing||existing.name!==d.name||existing.lock&&existing.lock!=='unknown'&&d.lock!=='unknown'&&existing.lock!==d.lock)
                 throw Error('请核对同名舰的锁定状态和记录');
             }
           }
+          if(existing&&match===undefined&&d.lock==='unknown'&&existing.lock&&existing.lock!=='unknown')
+            throw Error('锁标不清，请核对同名舰');
           if(existing){
             if(changedShips.has(existing))throw Error('多条读数指向同一艘舰，请分别确认');
             changedShips.add(existing);
@@ -765,8 +791,9 @@ window.PortReader=(function(C,G,L,H){
             if(d.activity)existing.activity=d.activity;
             if(d.lock!=='unknown')existing.lock=d.lock;
             if(d.refit!=='unknown')existing.refit=d.refit;
-            for(const field of ['full','skill','skillMax','slots'])if(d[field]!==undefined)existing[field]=d[field];
-            if(d.equipped){
+            for(const field of ['full','skill','skillMax'])if(d[field]!==undefined)existing[field]=d[field];
+            if(d.slots!==undefined&&!protectedKit(existing))existing.slots=d.slots;
+            if(d.equipped&&!protectedKit(existing)){
               const eq=[...(existing.equipped||[])];
               d.equipped.forEach((k,i)=>{while(eq.length<=i)eq.push('');if(k)eq[i]=k});
               if(JSON.stringify(eq)!==JSON.stringify(existing.equipped))existing.verifiedGear=false;

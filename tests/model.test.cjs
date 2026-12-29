@@ -9,6 +9,11 @@ const L=global.Lex
 const evening='2026-12-27T21:24:00+08:00'
 const day='2026-12-28T00:01:00+08:00'
 const reset='2026-12-28T03:00:00+08:00'
+test('the roster and the catalog accept only the observed carrier spelling variant',()=>{
+ assert.equal(L.norm('大鳳'),L.norm('大凤'))
+ for(const other of ['龙鳳','大鳯','大凤改','大鳳二号','鳳'])assert.notEqual(L.norm('大凤'),L.norm(other))
+ assert.notEqual(L.norm('大鳳改'),L.norm('大凤改'))
+})
 test('an observed follow-up card can be open even if the previous reward has disappeared',()=>{
  const s=L.create()
  const at=Date.parse(reset)

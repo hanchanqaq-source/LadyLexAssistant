@@ -192,6 +192,26 @@ test('seven-column list reads slot identity, explicit lock and capacity with no 
   assert.equal(merged.port.ships.filter(x=>x.name==='胡德'&&x.lock==='main')[0].level,110)
   assert.equal(merged.port.expected.ships,67)
 })
+test('a cropped trailing slash leaves a level to review, preserving all same-level positions',()=>{
+  const duplicate=['G15','LV.1/','copy','装母(J国)']
+  const page=rosterPage(duplicate,duplicate,duplicate,['G15','LV.1/','main','装母(J国)'],
+    ['G14','LV.10/20','main','装母(J国)'],['G14','LV.3//','copy','装母(J国)'])
+  const ships=R.read([page,page]).filter(v=>v.kind==='ship')
+  assert.equal(ships.length,4)
+  assert.ok(ships.every(r=>r.data.level===1&&!r.checked&&r.hint.includes('等级')&&r.pages.length===2))
+  assert.equal(ships.filter(r=>r.data.lock==='copy').length,3)
+  assert.equal(R.shipName('大鳳'),'大凤')
+})
+test('a main with an unresolved lock stays distinct from its same-name copy',()=>{
+  const s=review(L.create(),'U-81 Lv.105 已锁定\nU-81 Lv.59 未锁定')
+  const page=rosterPage(['U-81','LV.105','unknown','潜艇(G国)'])
+  const row=R.audit(s,page,time).rows.find(v=>v.kind==='ship')
+  assert.ok(!row.checked&&row.needsIdentity)
+  assert.throws(()=>R.merge(s,[row],time),/锁标/)
+  const after=R.merge(s,[{...row,match:0}],time)
+  assert.equal(after.port.ships[0].lock,'main')
+  assert.equal(after.port.ships[1].lock,'copy')
+})
 test('roster requires a real list, known ship type and an unambiguous level',()=>{
   const page=rosterPage(['獒','LV.1','copy','重巡(J国)'],['胡德','LV.1i0','main','战巡(E国)'],
     ['U-96','LV.88','main','轻巡(E国)'],['Z31','LV.81','main','驱逐(G国)',.78],
@@ -603,6 +623,26 @@ test('a reviewed level update for a named training duplicate replaces it without
   assert.equal(t.port.ships[0].level,105)
   rows[0].match=0
   assert.throws(()=>R.merge(s,rows,time))
+})
+test('a plain rescan cannot alter a protected kit or silently merge identical copies',()=>{
+  const s=L.create(),ship={name:'胡德',type:'战巡',level:90,busy:false,lock:'main',
+    verifiedGear:true,keepKit:true,slots:1,equipped:['美国三联14英寸炮']}
+  s.port.ships=[ship]
+  const read=R.read('舰船详情\n胡德 Lv.91 已锁定\n装备格 1\n第1格 F-4B').find(r=>r.kind==='ship')
+  assert.equal(read.data.equipped[0],'F-4B')
+  const before=L.backup(s)
+  const after=R.merge(s,[read],time).port.ships[0]
+  assert.equal(after.level,91)
+  assert.equal(after.verifiedGear,true)
+  assert.deepEqual(after.equipped,ship.equipped)
+  assert.equal(L.backup(s),before)
+  const copy={name:'胡德',type:'战巡',level:1,busy:false,lock:'copy'}
+  s.port.ships.push({...copy},{...copy,trainCopy:true})
+  const dup=R.read('胡德 Lv.1 未锁定').find(r=>r.kind==='ship')
+  assert.throws(()=>R.merge(s,[dup],time),/同名/)
+  assert.equal(R.merge(s,[{...dup,match:2}],time).port.ships.length,3)
+  assert.throws(()=>R.merge(s,[{...dup,match:0}],time),/锁定/)
+  assert.throws(()=>R.merge(s,[{...read,match:-1}],time),/主力|同名/)
 })
 test('split equipment quantities and core labels on grid, meaningful quest title separate from progress',()=>{
   const r=R.read(frame(['装备仓库',40,30],['F-4B',170,315,98],['×3',197,275,50],['轰-5',490,318,92],['×5',494,276,46],

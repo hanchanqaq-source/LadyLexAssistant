@@ -32,7 +32,7 @@ final class Passage {
             String name=r.getString("name"),type=r.getString("type");
             JSONArray gear=r.getJSONArray("gear");
             if(r.length()!=4||!(r.get("level") instanceof Integer)||r.getInt("level")<1||r.getInt("level")>120||
-               !name.matches("[\\p{L}0-9（）().· /-]{1,35}")||!unique.add(Chart.normalize(name))||
+               !name.matches("[\\p{L}0-9（）().· /-]{1,35}")||!unique.add(normalize(name))||
                !Daily.suitable(Collections.nCopies(6,type),true)||type.equals("空位")||
                gear.length()<2||gear.length()>4)throw new IllegalArgumentException("请核对六名成员和实装");
             for(int j=0;j<gear.length();j++)if(!(gear.get(j) instanceof String)||gear.getString(j).isEmpty()||
@@ -162,7 +162,11 @@ final class Passage {
         if(Daily.opponents(p))return 2;
         return inspector.action("backFromBattle",p.page)!=null?3:0;
     }
-    static String normalize(String s){return Chart.normalize(s).replaceAll("[.·－‐‑–—-]","").toUpperCase(Locale.ROOT);}
+    static String normalize(String s){
+        String text=Chart.normalize(s).replaceAll("[.·－‐‑–—-]","").toUpperCase(Locale.ROOT);
+        // The in-game ship card and our catalogue use different spellings.
+        return "大鳳".equals(text)?"大凤":text;
+    }
     boolean matches(List<String> slots)throws Exception{
         if(slots==null||slots.size()!=12)return false;
         for(int i=0;i<6;i++){
