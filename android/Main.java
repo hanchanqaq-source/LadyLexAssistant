@@ -38,7 +38,7 @@ import java.util.concurrent.Executors;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-/** Local UI shared by the offline and opt-in builds. The ordinary APK has no service. */
+/** Single local application. Game controls require an explicitly enabled service. */
 public final class Main extends Activity {
     static final String HOST="appassets.androidplatform.net";
     static final String HOME="https://"+HOST+"/index.html";
@@ -177,14 +177,6 @@ public final class Main extends Activity {
         return db.getLong("day",0)==dailyDate()&&db.getInt("orders",0)>0?"sent":"open";
     }
     boolean linked(){return LINKED_APP.equals(getPackageName());}
-    private Intent pairedApp(){
-        if(linked()||closed)return null;
-        try{
-            PackageManager pm=getPackageManager();
-            if(pm.checkSignatures(getPackageName(),LINKED_APP)!=PackageManager.SIGNATURE_MATCH)return null;
-            return pm.getLaunchIntentForPackage(LINKED_APP);
-        }catch(Exception e){return null;}
-    }
     static boolean verified(PackageManager pm,String id,String cert){
         byte[] digest=new byte[32];
         for(int k=0;k<32;k++)digest[k]=(byte)Integer.parseInt(cert.substring(k*2,k*2+2),16);
@@ -420,19 +412,6 @@ public final class Main extends Activity {
                     .putExtra(Intent.EXTRA_LOCAL_ONLY,true).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                 try{startActivityForResult(picker,PORT_FILE);}
                 catch(Exception e){notice("本机文件选择器不可用");}
-            });
-            return true;
-        }
-        @JavascriptInterface public boolean hasLinked(){return pairedApp()!=null;}
-        @JavascriptInterface public boolean openLinked(){
-            if(!visible||reading||!loaded||pairedApp()==null)return false;
-            runOnUiThread(()->{
-                if(!visible||closed||!view.hasWindowFocus())return;
-                try{
-                    Intent app=pairedApp();
-                    if(app==null)throw new IllegalStateException();
-                    startActivity(app);
-                }catch(Exception e){notice("请确认已安装同一签名的太太联动版");}
             });
             return true;
         }

@@ -72,11 +72,19 @@
     V.code=code;V.query='';V.mapChapter=+code.split('-')[0];go('maps','atlas');
     $('map-detail')?.scrollIntoView({behavior:'instant',block:'start'});
   };
+  function reference81(){
+    const pick=T.bermuda(S),title='<h3>8-1 下路参考 · 第三队</h3>';
+    if(pick.why)return title+note(pick.why);
+    return title+note('按现有装备估算，保留其他三队。出发前还要核对战况、耐久、补给和带路条件。这里只预览，不会换舰或出征。')+
+      '<details><summary>平均航速约 '+esc(T.displaySpeed(pick.speed))+' · 调整 '+pick.swaps+' 位</summary>'+
+      pick.roster.map((v,i)=>'<p><b>'+(i+1)+' · '+esc(v.before===v.name?'保留 '+v.name:v.before+' → '+v.name)+
+        '</b>　'+esc(v.type+' Lv.'+v.level)+'<br><small>'+esc(v.gear.join('、'))+'</small></p>').join('')+'</details>';
+  }
   function progressPlan(){
     const {queue,first,blocked,mode,manual}=T.route(S,V.routeMode,V.routePick);
     const m=L.mapBy(first);
     if(m)V.code=first;
-    const draft=m&&!blocked?Fitting.lineup({...S,port:{...S.port,shipGoal:'首通'}},first):null;
+    const draft=m&&!blocked&&first!=='8-1'?Fitting.lineup({...S,port:{...S.port,shipGoal:'首通'}},first):null;
     const preview=draft?.ships||[];
     const list=C.maps.filter(k=>!S.cleared.includes(k.code)).map(m=>[m.code,m.code+' '+m.name]);
     const teams=m&&!blocked&&UI.linked?T.crews(S,first):[];
@@ -92,6 +100,7 @@
         note('当前没有后续海域。可切到「从头补漏」核对前面的关卡。'))+
       (last?.trace&&last.trip.startsWith(first+' · ')?note('上次'+last.trace+'。战斗点按敌方舰种推测，不含资源点。'):'')+
       (first==='7-4'&&!blocked?note('先在同一次出击打两次 D 点，D 点不迂回。循环关闭后再核对 J 点和通往首领的航线。'):'')+
+      (first==='8-1'&&!blocked?reference81():'')+
       (blocked?note('尚未解锁。请先通过 '+blocked+'，不会直接出征。','Lock','warm'):'')+
       (manual?note('第十章只提供配置建议，请在游戏中手动确认路线。','Map','warm'):'')+
       (teams.length?`<h3>现有编队</h3><div class="yard-order">${teams.map(c=>tag(c.team+' 队 · '+(c.ready?(c.injuries.length?'复查耐久':'可检查'):c.issues[0]),c.ready?(c.injuries.length?'gold':'green'):'')).join('')}</div>`:'')+
@@ -336,7 +345,7 @@
       ${note('只操作本次选中的游戏内队号，休整中的其他编队不参战。遇到中破、大破、满舱或未确认回港时停止。每轮可能自动补给、续派远征和夜战。')}
       ${note('掉落数量需在游戏核对，无法按未识别的掉落自动停。请按剩余额度设置出征次数。单次最多 '+S.port.sessionMinutes+' 分钟，包含休整等待。','TriangleAlert','warm')}
       ${available?note('个人开发，仅供个人使用。模拟操作可能违反游戏协议，存在资源损失与封号风险。在适用法律允许的范围内开发者不承担责任。','ShieldAlert','warm')+
-        check('id="farm-consent"',false,'接受风险，确认本轮编队和操作','consent'):note('此处只预览方案。执行需电脑端连接专用模拟器，或安卓联动版手动授权。')}`,
+        check('id="farm-consent"',false,'接受风险，确认本轮编队和操作','consent'):note('此处只预览方案。执行需电脑端连接专用模拟器，或安卓端手动授权。')}`,
       act('farmSetup','修改安排','','btn secondary')+(available?act('launchFarm','开始轮换','Play','btn primary'):act('device','查看设备','Settings','btn primary')));
   });
   action('launchFarm',()=>{

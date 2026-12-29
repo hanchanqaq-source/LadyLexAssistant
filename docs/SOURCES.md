@@ -52,6 +52,10 @@
 | 6-2 A、B | [分支等级要求](https://www.gaoshouyou.com/zhanjianshaonvr/gonglue/50331)、[下路等级范围](https://www.sohu.com/a/255585618_100204787) 与游戏内分路画面。总等级达到 400 时两个入口都能显示达标，推荐 300 至 399 级走 B，以避开 A 的带路条件。 |
 | 7-2 A | [首点分路](https://jingyan.baidu.com/article/922554464c9124851648f4bf.html) 与 [重巡、反潜配置](https://news.4399.com/zjsnr/guanka/m/735083.html) |
 
+## 8-1 下路参考
+
+[第八章](https://wikiwiki.jp/senkan-girl/第八章)与舰R百科[战斗机制](https://www.zjsnrwiki.com/wiki/战斗机制)。航速整理自舰船资料，配队按带路平均航速估算。战况和实际分支需在游戏内核对。
+
 ## 署名与许可
 
 安卓分享码依据 [MaaFwApp 的 MXU 格式](https://github.com/Aliothmoon/MaaFwApp/blob/ef25bedca10785e446d8c2d891390f23d6019df6/app/src/main/java/com/aliothmoon/maafw/config/backup/MxuConfig.kt)和[选项映射](https://github.com/Aliothmoon/MaaFwApp/blob/ef25bedca10785e446d8c2d891390f23d6019df6/app/src/main/java/com/aliothmoon/maafw/config/backup/MxuConfigMapper.kt)独立实现。生成表前检查两个平台的 v3.2.7 任务定义是否相同。导出不包含定时策略、启动脚本、密码或设备标识。

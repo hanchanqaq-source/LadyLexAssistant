@@ -91,6 +91,100 @@ window.Sortie=(function(C,G,L,H){
     const blocked=required&&!cleared.has(required)?required:'';
     return {queue,first,blocked,mode,manual:!!first&&first.startsWith('10-')};
   }
+  function hullSpeed(ship){
+    const speeds=window.ARSENAL?.speeds?.[ship?.name];
+    if(!Array.isArray(speeds)||!speeds.length||!speeds.every(n=>Number.isFinite(n)&&n>0&&n<60))return null;
+    if(ship.refit==='yes'&&speeds.length!==2)return null;
+    const choice=ship.refit==='yes'?[speeds[1]]:ship.refit==='no'?[speeds[0]]:speeds;
+    return {low:Math.round(Math.min(...choice)*100),high:Math.round(Math.max(...choice)*100)};
+  }
+  // Map routes use the arithmetic mean, independent of combat engagement speed.
+  function averageSpeed(fleet){
+    if(!Array.isArray(fleet)||fleet.length!==6)return null;
+    let low=0,high=0;
+    const names=new Set();
+    for(const ship of fleet){
+      const value=hullSpeed(ship),name=L.norm(ship?.name||'');
+      if(!value||!name||names.has(name))return null;
+      names.add(name);low+=value.low;high+=value.high;
+    }
+    return {low:low/600,high:high/600};
+  }
+  function displaySpeed(speed){
+    if(!speed)return '';
+    const low=speed.low.toFixed(2),high=speed.high.toFixed(2);
+    return (low===high?low:low+'–'+high)+' 节';
+  }
+  // For each role, discard only combinations dominated at equal or lower
+  // total speed. Compare kept positions first, then levels and fighter slots.
+  function better(a,b){
+    return b.kept-a.kept||b.levels-a.levels||b.fighters-a.fighters||a.speed-b.speed;
+  }
+  function add(a,b){
+    return {kept:a.kept+b.kept,levels:a.levels+b.levels,fighters:a.fighters+b.fighters,
+            speed:a.speed+b.speed,rows:a.rows.concat(b.rows)};
+  }
+  function bestBySpeed(rows){
+    let best=null;
+    return rows.sort((a,b)=>a.speed-b.speed||better(a,b)).filter(row=>{
+      if(best&&better(row,best)>=0)return false;
+      best=row;return true;
+    });
+  }
+  function groups(candidates,n){
+    const choices=Array.from({length:n+1},()=>[]);
+    choices[0]=[{kept:0,levels:0,fighters:0,speed:0,rows:[]}];
+    for(const ship of candidates)for(let i=n;i>0;i--)
+      choices[i]=bestBySpeed([...choices[i],...choices[i-1].map(v=>add(v,ship))]);
+    return choices[n];
+  }
+  // This projection is for review only. It is never accepted as a verified
+  // roster and must not unlock a map or grant permission to start a sortie.
+  function bermuda(s,now=Date.now()){
+    const F=window.Fitting,p=s.port,occupied=new Map(),third=[];
+    const incomplete={why:'请先识别四队，核对每个位置的唯一锁定舰。'};
+    if(p.fleetSource.length!==4||!p.fleetSource.every(v=>v==='observed'))return incomplete;
+    const {active,unique}=H.availability(p,now),deferred=blockedReliefs(s,now);
+    for(let i=0;i<4;i++)for(let j=0;j<6;j++){
+      const v=F.resolve(s,i,j);
+      if(!v||v.lock!=='main'||!unique(v)||occupied.has(L.norm(v.name)))return incomplete;
+      occupied.set(L.norm(v.name),i===2?j:-1);
+      if(i===2)third.push(v);
+    }
+    const air=[],heavy=[],screen=[];
+    for(const v of p.ships){
+      const key=L.norm(v.name),pos=occupied.get(key),speed=hullSpeed(v);
+      if(pos===-1||!speed||v.lock!=='main'||!unique(v)||!active(v)||deferred.has(key)||v.level<75||
+         !v.slots||!F.status(v).filled||C.shipNames[v.name]!==v.type)continue;
+      if(!['yes','no'].includes(v.refit)&&C.retros[v.name]&&C.retros[v.name]!==v.type)continue;
+      const seen=v.sighting,hp=seen&&F.lastHP(v,seen.team,seen.pos,now);
+      if(hp&&hp.split('/')[0]!==hp.split('/')[1])continue;
+      if(seen?.matched===false&&F.lastMounts(v,seen.team,seen.pos))continue;
+      const type=F.typeOf(v),gear=v.equipped.map(g=>C.gear[g]?.[0]);
+      const fighters=gear.filter(k=>k==='常规战斗机').length;
+      const member={kept:Number(pos!==undefined),levels:v.level,fighters,speed:speed.high,rows:[v]};
+      if(type==='航母'&&fighters&&gear.some(k=>['常规轰炸机','攻击机'].includes(k)))air.push(member);
+      if(type==='战列'&&gear.filter(k=>k==='大型主炮').length>=2)heavy.push(member);
+      if(['驱逐','轻巡'].includes(type)&&gear.some(k=>['声纳','反潜装备'].includes(k)))screen.push(member);
+    }
+    const gaps=[];
+    if(air.length<3)gaps.push('航母 '+(3-air.length)+' 艘');
+    if(heavy.length<2)gaps.push('战列 '+(2-heavy.length)+' 艘');
+    if(!screen.length)gaps.push('反潜护卫 1 艘');
+    if(gaps.length)return {why:'按当前配装还缺'+gaps.join('、')+'。'};
+    const carriers=groups(air,3),guns=groups(heavy,2),escorts=bestBySpeed(screen);
+    const cores=bestBySpeed(carriers.flatMap(c=>guns.map(g=>add(c,g))));
+    let pick=null;
+    for(const core of cores)for(const escort of escorts){
+      const row=add(core,escort);
+      if(row.speed<=17940&&(!pick||better(row,pick)<0))pick=row;
+    }
+    if(!pick)return {why:'现有组合的平均航速可能高于 29.9 节，暂不推荐下路。'};
+    const fresh=pick.rows.filter(v=>!third.includes(v));
+    const ordered=third.map(v=>pick.rows.includes(v)?v:fresh.shift());
+    const roster=ordered.map((v,i)=>({name:v.name,before:third[i].name,type:F.typeOf(v),level:v.level,gear:v.equipped.slice()}));
+    return {roster,speed:averageSpeed(ordered),swaps:6-pick.kept,fighters:pick.fighters};
+  }
   // A candidate is eligible for a live check, never a substitute for the in-game preflight.
   function crews(s,code,now=Date.now()){
     const F=window.Fitting;
@@ -405,5 +499,5 @@ window.Sortie=(function(C,G,L,H){
     if(s.port.sessionMinutes!==45)plan.sessionMinutes=s.port.sessionMinutes;
     return plan;
   }
-  return {eligible,front,recent,afterClear,route,crews,assemble,surface,lead,shortNorth,northGroup,cover,reliefs,observeBusy,observeRelieved,unavailable,connectHolds,clearHolds,nextReview,repairChoice,rank,today,readiness,windowEnd,rotation};
+  return {eligible,front,recent,afterClear,route,crews,averageSpeed,displaySpeed,bermuda,assemble,surface,lead,shortNorth,northGroup,cover,reliefs,observeBusy,observeRelieved,unavailable,connectHolds,clearHolds,nextReview,repairChoice,rank,today,readiness,windowEnd,rotation};
 })(window.CATALOG,window.GUIDE,window.Lex,window.Harbor);

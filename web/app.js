@@ -29,7 +29,7 @@
     draw();
   };
   const connected=()=>!!(linked&&android.connected?.());
-  const needAccess=()=>note('联动版需手动开启「太太助手 · 战舰少女R 联动」。返回后仍须确认本轮。可随时在系统设置里关闭。','ShieldAlert','warm')+
+  const needAccess=()=>note('如需联动，请手动开启「太太助手 · 战舰少女R 联动」。返回后仍须确认本轮。可随时在系统设置里关闭。','ShieldAlert','warm')+
     act('accessSettings','打开系统无障碍设置','Settings','btn secondary');
   action('accessSettings',()=>{if(linked)android.settings()});
   function lastPractice(){
@@ -103,7 +103,7 @@
     modal('等待远征',`<p>单独等一批远征回港。只收已经到港的队伍并原队续派，收完或超时即结束。不会取消远征或改队。</p>
       ${field('最多等待',select('waitLimit',[[15,'15 分钟'],[30,'30 分钟'],[60,'1 小时'],[120,'2 小时'],[240,'4 小时']],30,'等待远征时长'))}
       ${connected()?check('id="waitMirror"',false,'黑屏时用系统临时共享。系统可能共享整屏，离开游戏即停。','consent'):
-        linked?needAccess():note('在安卓联动版中可单独等待远征。')}
+        linked?needAccess():note('在安卓端中可单独等待远征。')}
       ${note('请保持游戏亮屏且在前台。不会在后台定时唤醒。','Clock3')}`,
       act('close','返回','','btn secondary')+(connected()?act('beginWait','开始等待','Clock3','btn primary'):''));
   });
@@ -310,10 +310,7 @@
       <div class="stack">${act('open','启动专用实例和游戏','Play','btn primary')}${act('check','只读识别母港','ScanLine','btn secondary')}
       ${act('status','重新检查连接','RefreshCw','btn secondary')}${act('exitPrompt','退出游戏，保留 MuMu','Power','btn secondary')}</div>
       ${note('只连接本机指定的 0 号实例。不会切换到其他模拟器、输入账号、修改分辨率或隐藏 MuMu。')}`:
-      linked?linkedInfo():android?`<div class="callout">${badge('Smartphone')}<div><b>普通版 · 截图识别</b><small>只读取你选中或分享的游戏截图</small></div></div>
-        <p>想让太太在游戏中读屏，打开「太太助手」。两版各自保存档案，需要迁移时可在设置中复制备份。</p>
-        ${UI.linkButton()}
-        ${note('另外可选 MRA 导入任务，与联动版分开使用。模拟操作存在账号风险。','ShieldAlert','warm')}
+      linked?linkedInfo():android?`<div class="callout">${badge('Smartphone')}<div><b>手动模式 · 截图识别</b><small>只读取你选中或分享的游戏截图</small></div></div>
         <div class="stack">${act('open','打开游戏','Play','btn primary')}${act('review','查看执行方案','ListChecks','btn secondary')}</div>
         <div class="row gap tail">${link('免Root','Shizuku 指南')}${link('执行组件','MRA 版本')}</div>`:
       `<p>当前是本地离线版，可使用全部攻略与手动进度功能。电脑上双击项目根目录的「太太助手.exe」可使用专用实例，手机请安装安卓版。</p>`;
@@ -418,7 +415,7 @@
       <p>不接受风险时，可仅使用离线资料和手动记录，不启用执行功能。请勿公开个人账号、登录凭证和未脱敏的截图。</p>${link('用户协议','游戏用户协议')}`,act('close','关闭','','btn secondary'));
   });
   action('settings',()=>{
-    modal('设置与资料',`<div class="callout"><img class="appmark" src="assets/emblem.svg" alt=""><div><b>太太助手 · 战舰少女R</b><small>1.3.0　${win?'Windows':UI.linked?'Android 联动':android?'Android':'离线版'} · 本地数据 ${C.updated}</small></div></div>
+    modal('设置与资料',`<div class="callout"><img class="appmark" src="assets/emblem.svg" alt=""><div><b>太太助手 · 战舰少女R</b><small>1.3.1　${win?'Windows':android?'Android':'离线版'} · 本地数据 ${C.updated}</small></div></div>
       <p>个人开发，仅供个人使用。使用前请阅读风险说明。</p>
       <div class="stack">${act('disclaimer','个人使用与免责声明','ShieldAlert','btn secondary')}${act('device','设备与游戏',win?'Monitor':'Smartphone','btn secondary')}${act('log','执行记录','History','btn secondary')}</div>
       <h3>显示大小</h3><div class="density-options">${segment('density',UI.densities,document.documentElement.dataset.density)}</div>

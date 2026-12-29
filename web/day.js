@@ -86,10 +86,10 @@ window.DayPlan=(function(L,G,H,R){
     const r=prepare(s,now);
     r.state.selected=r.state.selected.filter(k=>{
       if(k==='exercise'&&s.port.skipSubs){
-        r.skip.push('演习需识别潜艇，请用联动版「一键日常」');return false;
+        r.skip.push('演习需识别潜艇，请用安卓端「一键日常」');return false;
       }
       if(k==='build'&&s.port.pursue){
-        r.skip.push('补图鉴需核对目标配方，请用联动版「一键日常」');return false;
+        r.skip.push('补图鉴需核对目标配方，请用安卓端「一键日常」');return false;
       }
       return true;
     });

@@ -18,7 +18,11 @@
   const roster=()=>S.fleets[S.fleetIndex];
   const F=window.Fitting;
   const source=()=>roster().some(v=>v.ship)?F.origins[S.port.fleetSource[S.fleetIndex]]:'空队';
-  const manual=()=>{S.port.fleetSource[S.fleetIndex]='manual';if($('fleet-source'))$('fleet-source').textContent=source()};
+  const mapSpeed=()=>{
+    const speed=window.Sortie.averageSpeed(roster().map((_,i)=>F.resolve(S,S.fleetIndex,i)));
+    return speed?'带路平均航速约 '+window.Sortie.displaySpeed(speed):'';
+  };
+  const manual=()=>{S.port.fleetSource[S.fleetIndex]='manual';if($('fleet-source'))$('fleet-source').textContent=source();if($('fleet-speed'))$('fleet-speed').textContent=mapSpeed()};
   const portraitKey='lady.lex.portraits.1';
   const validPic=url=>typeof url==='string'&&url.length<45000&&/^data:image\/jpeg;base64,[a-z0-9+/]+=*$/i.test(url);
   let portraits={};
@@ -251,6 +255,7 @@
   renderers.lineup=()=>`<div class="split rightwide"><div>${panel(title('舰队编成',navButton('fleet','equipment','选装备','Boxes'),'看实装、练度和替换建议。草案与游戏实际编成分开。'),
     `<div class="port-actions">${UI.linked?act('fleetRead','识别四队','ScanLine','btn primary'):''}${act('planFleet','按港区配队配装','Ship','btn primary')}${navButton('fleet','yard','我的舰船','Layers','btn secondary')}${act('gearStock','我的库存','Boxes','btn secondary')}</div>`+
     segment('fleetid',{0:'一队',1:'二队',2:'三队',3:'四队'},S.fleetIndex)+
+    `<small id="fleet-speed" class="muted">${esc(mapSpeed())}</small>`+
     `<div class="row spread wraprow gap tail"><span>${F.purposes[S.fleetIndex]} · <b id="fleet-source">${source()}</b></span>${act('focusKit','逐舰毕业','Flag','btn secondary')}${act('trainingFleet','推荐养成队','Ship','btn secondary')}</div>`+
     `<datalist id="suggested">${suggested.map(n=>'<option value="'+esc(n)+'"></option>').join('')}</datalist>
     <div class="fleet-cards">${roster().map(fleetMember).join('')}</div>

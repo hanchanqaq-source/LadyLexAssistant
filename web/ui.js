@@ -134,7 +134,7 @@ window.UI=(function(L,G,C){
   const navButton=(page,tab,label,icon='ChevronRight',cls='link')=>btn('data-go="'+page+'/'+tab+'"',label,icon,cls);
   function header(){
     const status=V.device;
-    if(android)status.text=UI.linked?(UI.connected()?'游戏联动 · 已授权':'手动模式 · 未授权'):'普通版 · 截图';
+    if(android)status.text=UI.linked?(UI.connected()?'游戏联动 · 已授权':'手动模式 · 未授权'):'手动模式 · 截图';
     const main=win?V.ready?'母港已识别':status.state==='front'?'MuMu 已连接':'MuMu 0 号':status.text;
     const [mode,permission]=android?main.split(' · '):[main];
     $('mast').innerHTML=`<div class="wrap mastinner"><button class="brand" data-go="home/today" aria-label="太太助手首页"><img src="assets/emblem.svg" alt=""><b>太太助手</b><span>战舰少女R</span></button>

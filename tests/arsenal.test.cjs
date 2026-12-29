@@ -2,10 +2,83 @@
 const {test}=require('node:test')
 const assert=require('node:assert/strict')
 global.window=global
-for(const f of ['catalog','arsenal','guide','harbor','model','reader','fitting','review']) require('../web/'+f+'.js')
+for(const f of ['catalog','arsenal','guide','harbor','model','reader','fitting','review','sortie']) require('../web/'+f+'.js')
 const C=CATALOG,A=ARSENAL,R=DockReview
+test('reference speeds preserve fractions and separate original from refit hulls',()=>{
+  assert.deepEqual(A.speeds['萨拉托加'],[33.2,33.2])
+  assert.deepEqual(A.speeds['企业'],[32.5,32])
+  assert.deepEqual(A.speeds['伊利诺伊'],[33])
+  assert.equal(Object.keys(A.speeds).length,Object.keys(A.hulls).length)
+  for(const [name,values] of Object.entries(A.speeds)){
+    assert.equal(values.length,A.hulls[name].retro?2:1)
+    assert(values.every(n=>Number.isFinite(n)&&n>0&&n<60))
+  }
+})
 const ship=(name,lock='main',level=1,extra={})=>({name,type:C.shipNames[name],level,lock,busy:false,...extra})
 const record=(...ships)=>{const s=Lex.create();s.port.ships=ships;return s}
+test('route speed includes each occupied position and accounts for unknown refits',()=>{
+  const fleet=['胡德','翔鹤','纳尔逊','加贺','吹雪','科罗拉多'].map(name=>ship(name,'main',90,{refit:'no'}))
+  const speed=Sortie.averageSpeed(fleet)
+  assert.equal(speed.low,17470/600)
+  assert.equal(Sortie.displaySpeed(speed),'29.12 节')
+  assert.equal(speed.low,speed.high)
+  fleet[0].refit='unknown'
+  assert.equal(Sortie.averageSpeed(fleet).low,speed.low)
+  assert.equal(Sortie.averageSpeed(fleet).high,17570/600)
+  assert.equal(Sortie.displaySpeed(Sortie.averageSpeed(fleet)),'29.12–29.28 节')
+  fleet[0].refit='yes'
+  assert.equal(Sortie.averageSpeed(fleet).high,Sortie.averageSpeed(fleet).low)
+  assert.equal(Sortie.averageSpeed(fleet.slice(1)),null)
+  assert.equal(Sortie.averageSpeed([...fleet.slice(1),fleet[2]]),null)
+  assert.equal(Sortie.averageSpeed([...fleet.slice(1),null]),null)
+  assert.equal(Sortie.averageSpeed([...fleet.slice(1),ship('待核对')]),null)
+})
+test('the 8-1 shortlist preserves the other three fleets and keeps the speed cap conservative',()=>{
+  const s=Lex.create(),p=s.port,t=Date.parse('2026-07-08T17:00:00+08:00')
+  const third=['胡德','翔鹤','俾斯麦','加贺','吹雪','长门']
+  const put=(name,level=91)=>{
+    const items={航母:['烈风','天河'],装母:['烈风','天河'],驱逐:['改良型声纳','刺猬弹深弹投射器'],
+      战列:['法国四联380毫米炮','法国四联380毫米炮']}
+    const v=ship(name,'main',level,{refit:'yes',equipped:items[C.shipNames[name]],slots:2})
+    p.ships.push(v)
+    return v
+  }
+  for(let j=0;j<4;j++)for(let i=0;i<6;i++){
+    const name=j===2?third[i]:j===0&&i===1?'贝亚恩':'保留舰'+j+'号'+i
+    s.fleets[j][i].ship=name
+    put(name)
+  }
+  const carrier=put('赤城',89),slow=put('科罗拉多',99)
+  put('大凤',115)
+  put('纳尔逊',87)
+  assert.match(Sortie.bermuda(s,t).why,/识别四队/)
+  p.fleetSource.fill('observed')
+  const original=Lex.backup(s),plan=Sortie.bermuda(s,t)
+  assert.equal(plan.roster.length,6)
+  assert.equal(plan.roster[0].name,'赤城')
+  assert.equal(plan.roster[0].before,'胡德')
+  assert.equal(plan.roster.filter(x=>x.type==='航母').length,3)
+  assert.equal(plan.roster.filter(x=>x.name===x.before).length,4)
+  assert(!plan.roster.some(x=>['贝亚恩','大凤'].includes(x.name)))
+  assert(plan.speed.high<=29.9)
+  assert.equal(Lex.backup(s),original)
+  slow.busy=true
+  assert(!Sortie.bermuda(s,t).roster.some(x=>x.name===slow.name))
+  slow.busy=false
+  assert(Sortie.observeBusy(s,'替补暂不可用 · 科罗拉多 · 入浴中',t))
+  assert(!Sortie.bermuda(s,t).roster.some(x=>x.name===slow.name))
+  assert(Sortie.bermuda(s,t+900000).roster.some(x=>x.name===slow.name))
+  for(const changes of [{lock:'copy'},{busy:true},{level:55},{equipped:['天河','天河']}]){
+    const old={...carrier}
+    Object.assign(carrier,changes)
+    assert.match(Sortie.bermuda(s,t+900000).why,/航母/)
+    Object.assign(carrier,old)
+  }
+  p.ships=p.ships.filter(x=>!['科罗拉多','纳尔逊'].includes(x.name))
+  assert.match(Sortie.bermuda(s,t).why,/航速/)
+  p.ships.find(v=>v.name==='吹雪').equipped=['五联533毫米鱼雷','五联533毫米鱼雷']
+  assert.match(Sortie.bermuda(s,t).why,/反潜/)
+})
 test('same-name bath entries pause copy training and feeding until the last estimate expires',()=>{
   const t=Date.parse('2026-12-28T05:00:00+08:00')
   const s=record(ship('U-96'),ship('U-96','copy',41,{refit:'no',trainCopy:true}),ship('安东尼'),ship('安东尼','copy'))

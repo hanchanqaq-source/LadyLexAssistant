@@ -78,7 +78,7 @@ public final class Jobs {
             return result;
         }
         int keys=2+(plan.has("fastBudget")?1:0)+(plan.has("buildReserve")?1:0);
-        if(plan.length()!=keys||!Boolean.FALSE.equals(plan.get("exitGame")))throw new IllegalArgumentException("联动版完成后仅停止任务");
+        if(plan.length()!=keys||!Boolean.FALSE.equals(plan.get("exitGame")))throw new IllegalArgumentException("本轮完成后仅停止任务");
         JSONArray items=plan.getJSONArray("items");
         if(items.length()>8||items.length()==0)throw new IllegalArgumentException("请选择本轮项目");
         JSONObject all=new JSONObject(Vision.read(context.getAssets().open("lady/jobs.json")));

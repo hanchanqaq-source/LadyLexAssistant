@@ -16,7 +16,7 @@ const executablePath=process.env.LEX_BROWSER||['C:/Program Files (x86)/Microsoft
       await page.addInitScript(os=>{
         window.requests=[]
         if(os==='android'||os==='linked')window.LadyAndroid={
-          mode:()=>os,connected:()=>false,hasLinked:()=>true,openLinked:()=>{requests.push('linked');return true},photos:()=>{requests.push('photos');return true},
+          mode:()=>os,connected:()=>false,photos:()=>{requests.push('photos');return true},
           open:id=>{requests.push(id);return true},settings:()=>requests.push('settings'),
           startLocal:data=>{requests.push(JSON.parse(data));return true},copy:()=>{}
         }
@@ -47,15 +47,11 @@ const executablePath=process.env.LEX_BROWSER||['C:/Program Files (x86)/Microsoft
           assert.equal(await status.innerText(),full)
           await page.setViewportSize(compact)
         }
-        await checkMode(...(os==='linked'?['手动模式','未授权']:['普通版','截图']))
+        await checkMode(...(os==='linked'?['手动模式','未授权']:['手动模式','截图']))
         assert.match(await page.locator('#main').innerText(),/尚未盘点/)
         if(os==='android'){
-          await click('openLinked')
-          assert.deepEqual(await pop(),['linked'])
-          await page.evaluate(()=>{LadyAndroid.hasLinked=()=>false;onLadyResume()})
-          await click('linkHelp')
-          assert.match(await page.locator('#sheet').innerText(),/太太助手\.apk/)
-          await page.keyboard.press('Escape')
+          assert.equal(await page.locator('[data-action="openLinked"],[data-action="linkHelp"]').count(),0)
+          assert.doesNotMatch(await page.locator('#main').innerText(),/普通版|联动版/)
           assert.deepEqual(await pop(),[])
         }else{
           await click('liveRead')

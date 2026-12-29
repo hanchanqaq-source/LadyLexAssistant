@@ -71,15 +71,24 @@ def build():
                     feed=[num(body, k) for k in ('sAtk', 'sTpd', 'sDef', 'sAa')],
                     breakdown=costs(body, 'd'))
 
+    def speed(body):
+        value = float(re.search(r'\bspeed=(\d+(?:\.\d+)?),', body)[1])
+        if not 0 < value < 60:
+            raise ValueError('Check reference speed')
+        return int(value) if value.is_integer() else value
+
     hulls = {}
+    speeds = {}
     for idx, (name, body) in ships.items():
         if idx >= 1000:
             continue
         if name not in catalog['shipNames']:
             raise ValueError('Cross-check hull: ' + name)
         row = dict(id=idx, **outfitting(body))
+        speeds[name] = [speed(body)]
         if 'modLv=' in body:
             after, changed = ships[idx + 1000]
+            speeds[name].append(speed(changed))
             row['retro'] = dict(name=after.removesuffix('·改'), level=num(body, 'modLv'),
                                 core=string(body, 'coreType'), cores=num(body, 'coreNum'),
                                 cost=costs(body, 'm'), **outfitting(changed))
@@ -89,8 +98,10 @@ def build():
     data = dict(hulls=hulls, gear=gear, aliases={k: v for k, v in aliases.items() if k != v},
                 sources=SOURCES, credit=catalog['credit'], license=catalog['license'])
     js = json.dumps(data, ensure_ascii=False, separators=(',', ':')).replace('<', r'\u003c')
+    knots = json.dumps(speeds, ensure_ascii=False, separators=(',', ':')).replace('<', r'\u003c')
     (ROOT/'web/arsenal.js').write_text(
-        '// 舰R百科贡献者 · CC BY-NC-SA 4.0 · 见 docs/SOURCES.md\nwindow.ARSENAL=' + js + ';\n', 'utf8')
+        '// 舰R百科贡献者 · CC BY-NC-SA 4.0 · 见 docs/SOURCES.md\nwindow.ARSENAL=' + js + ';\n' +
+        'window.ARSENAL.speeds=' + knots + ';\n', 'utf8')
     print(len(gear), 'gear;', len(hulls), 'hulls;', sum('retro' in x for x in hulls.values()), 'refits')
 
 

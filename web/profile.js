@@ -9,18 +9,6 @@
   UI.linked=android?.mode?.()==='linked';
   if(UI.linked&&!V.readonly)try{window.Sortie.connectHolds(S,localStorage)}catch{}
   UI.connected=()=>!!(UI.linked&&android.connected?.());
-  UI.hasLinked=()=>!!(android&&!UI.linked&&android.hasLinked?.());
-  UI.linkButton=()=>UI.hasLinked()?act('openLinked','打开联动版','Smartphone','btn secondary'):act('linkHelp','如何联动','CircleHelp','btn secondary');
-  const offlineTip='太太助手已合并攻略、截图识别和可选的游戏联动。旧普通版的本机档案独立保留，可到设置里复制备份，再到太太助手恢复。';
-  action('openLinked',()=>{
-    if(!UI.hasLinked()||!android.openLinked?.())linkHelp();
-  });
-  function linkHelp(){
-    modal('如何使用联动版',note(offlineTip)+
-      '<p>安卓 11 及以上安装「太太助手.apk」即可。只查攻略、配装或导入自己选的截图时，无需开启无障碍。</p><p>想让助手操作游戏，点「读游戏画面」，按提示开启联动。每次读屏前单独确认，授权本身不会开始盘点。</p>',
-      act('close','知道了','','btn primary'));
-  }
-  action('linkHelp',linkHelp);
   const summary=()=>R.summary(S);
   const when=t=>new Date(L.clock(t).t).toISOString().slice(5,16).replace('T',' ');
   const areaStatus=a=>{
@@ -41,8 +29,8 @@
     if(!android)return '';
     const {recorded,ready}=counts(summary());
     const status=recorded?'已记录 '+recorded+' 类 · 已核对 '+ready+' 类':'尚未盘点';
-    const subtitle=UI.linked?(UI.connected()?'授权已就绪，确认后才读屏':'点「读游戏画面」按提示授权'):'普通版用截图，联动版可直接读游戏';
-    return `<div class="scan-status ${UI.linked?'is-linked':''}"><div><b>${status}</b><small>${subtitle}</small></div>${UI.linked?act('profile','港区档案','Layers','btn secondary'):UI.linkButton()}</div>`;
+    const subtitle=UI.linked?(UI.connected()?'授权已就绪，确认后才读屏':'点「读游戏画面」按提示授权'):'从相册选择游戏截图，仅在本机读取';
+    return `<div class="scan-status ${UI.linked?'is-linked':''}"><div><b>${status}</b><small>${subtitle}</small></div>${act('profile','港区档案','Layers','btn secondary')}</div>`;
   };
   const iconFor=id=>badge(icons[id],['stocks','repair','expedition'].includes(id)?'teal':id==='shop'||id==='cores'?'orange':'blue',18);
   const quick=(id,text=H.areas[id])=>btn('data-area="'+id+'"',text,icons[id],'btn secondary');
@@ -64,11 +52,11 @@
   function profile(){
     const rows=summary(),{recorded,ready}=counts(rows);
     const next=rows.find(r=>r.state!=='ready');
-    const instruction=win||UI.linked?'一键检查从母港出发，自动查看资源、任务和战役。盘点舰船、装备时请单独读相应页面。':android?.photos?'普通版请从相册选 1 至 16 张游戏截图。想边翻页边识别，可用联动版。':'可按行粘贴游戏文字。';
+    const instruction=win||UI.linked?'一键检查从母港出发，自动查看资源、任务和战役。盘点舰船、装备时请单独读相应页面。':android?.photos?'请从相册选 1 至 16 张游戏截图。':'可按行粘贴游戏文字。';
     modal('识别港区',`<div class="port-intro"><div class="row spread wraprow gap"><b>已记录 ${recorded} 类 · 已核对 ${ready} / ${rows.length} 类</b>${next?tag('下一步 · '+next.name,'blue'):tag('核对完成','green')}</div>
       ${bar(ready,rows.length)}<p>${instruction}确认保存后才写入本机。</p>${scanButtons()}${UI.portFileButtons?.()||''}</div>
       <div class="port-list">${rows.map(a=>`<button class="menurow" data-area="${a.id}">${iconFor(a.id)}<span class="fill"><b>${a.name}</b><small>${esc(a.desc)}</small>${gapText(a)?`<small class="missing">${esc(gapText(a))}</small>`:''}</span>${areaStatus(a)}${ic('ChevronRight',15)}</button>`).join('')}</div>
-      ${note('总数相符后，仍需逐页核对舰名、锁定和装备型号。资料在北京时间凌晨 3 点提示更新，修理记录半小时后提示复查。') }`,(android&&!UI.linked?UI.linkButton():'')+act('close','完成','','btn secondary'),true);
+      ${note('总数相符后，仍需逐页核对舰名、锁定和装备型号。资料在北京时间凌晨 3 点提示更新，修理记录半小时后提示复查。') }`,act('close','完成','','btn secondary'),true);
   }
   action('profile',profile);
   function area(id){

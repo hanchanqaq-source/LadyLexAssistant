@@ -37,9 +37,11 @@ python -X utf8 scripts/prepare.py android
 python -X utf8 scripts/build_android.py
 ```
 
-默认生成 `packages/太太助手.apk`，适用于 Android 11 及以上。脚本使用 Android 35 平台、Build Tools 35 和 Temurin JDK 17。在本机首次签名时生成 `.private/local-signing.p12` 和配套密码文件。请妥善保存，后续覆盖安装需要同一把签名密钥。不要公开这两个文件。应用本身不申请联网或 Root。默认不启动游戏任务。
+只生成一个用户安装包 `packages/太太助手.apk`，适用于 Android 11 及以上。脚本使用 Android 35 平台、Build Tools 35 和 Temurin JDK 17。在本机首次签名时生成 `.private/local-signing.p12` 和配套密码文件。请妥善保存，后续覆盖安装需要同一把签名密钥。不要公开这两个文件。应用本身不申请联网或 Root。默认不启动游戏任务。
 
-主应用沿用联动版包名。需要控制游戏时，由本人开启无障碍并选择本轮任务。需要媒体投影时单次确认，离开游戏或本轮结束即停。`python -X utf8 scripts/build_android.py offline` 可构建兼容 Android 9 的无服务旧包，`both` 构建两者供回归检查。`qa` 构建独立测试包，只使用合成数据。
+太太助手沿用原联动版包名。需要控制游戏时，由本人开启无障碍并选择本轮任务。需要媒体投影时单次确认，离开游戏或本轮结束即停。
+
+开发者可按需执行 `python -X utf8 scripts/build_android.py --self-test`。它只在 `.cache/` 生成无桌面入口的合成数据自检包，不随应用分发。
 
 第三方执行组件可选。以下命令只下载并校验上游安卓包，放在 `packages` 目录。权限、配置和启动流程见[安卓独立使用](../README.md#安卓独立使用)。
 
