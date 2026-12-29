@@ -188,7 +188,7 @@ final class DailyRules {
         void beforeTap(int[] inventory,int remaining){
             if(inventory.length!=3||allowed(inventory[0],remaining)<1||inventory[1]<0||inventory[2]<0)
                 throw new IllegalStateException("建造上限或保留量不足");
-            if(!db.edit().putLong("day",day).putInt("orders",used()+1).putInt("before",inventory[0])
+            if(!db.edit().remove("orderBalance").putLong("day",day).putInt("orders",used()+1).putInt("before",inventory[0])
                   .putInt("speed",inventory[1]).putInt("gems",inventory[2]).commit())
                 throw new IllegalStateException("本轮用量无法保存，未提交建造");
         }
@@ -196,7 +196,7 @@ final class DailyRules {
             if(!db.contains("before"))return true;
             if(current.length!=3||current[0]!=db.getInt("before",0)-1||current[1]!=db.getInt("speed",-1)||
                current[2]!=db.getInt("gems",-1))return false;
-            return db.edit().remove("before").remove("speed").remove("gems").commit();
+            return db.edit().putInt("orderBalance",current[0]).remove("before").remove("speed").remove("gems").commit();
         }
     }
 }

@@ -176,6 +176,9 @@ public final class Main extends Activity {
         if(db.contains("before"))return "pending";
         return db.getLong("day",0)==dailyDate()&&db.getInt("orders",0)>0?"sent":"open";
     }
+    static int orderBalance(android.content.SharedPreferences db){
+        return "sent".equals(orderState(db))?db.getInt("orderBalance",-1):-1;
+    }
     boolean linked(){return LINKED_APP.equals(getPackageName());}
     static boolean verified(PackageManager pm,String id,String cert){
         byte[] digest=new byte[32];
@@ -401,6 +404,9 @@ public final class Main extends Activity {
         @JavascriptInterface public String mode(){return linked()?"linked":"offline";}
         @JavascriptInterface public String todayOrder(){
             return linked()?orderState(getSharedPreferences("daily-limits",Context.MODE_PRIVATE)):"";
+        }
+        @JavascriptInterface public int orderBalance(){
+            return linked()?Main.orderBalance(getSharedPreferences("daily-limits",Context.MODE_PRIVATE)):-1;
         }
         @JavascriptInterface public boolean connected(){return linked()&&service!=null;}
         @JavascriptInterface public boolean portFile(){

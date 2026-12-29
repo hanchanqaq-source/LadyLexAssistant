@@ -48,6 +48,10 @@
     const order=android.todayOrder?.(),held=order==='sent'||order==='pending';
     const building=held?(order==='sent'?'今天已建造，自动跳过':'上次建造待核对，暂停下单'):S.port.pursue?target?'补图鉴 · '+target.name:'补图鉴 · 请先确认缺船':'低耗建造';
     const recipe=!held&&(target?.cost||(!S.port.pursue&&G.recipes.low.cost));
+    const receipt=order==='sent'?android.orderBalance?.():null;
+    const blueprintNote=held?(Number.isInteger(receipt)&&receipt>=0&&receipt<10000000?
+      '本次建造后图纸余 '+receipt+' 张。':'图纸数量请以新识别的库存为准。'):
+      (Number.isInteger(stock)?'上次记录 '+stock+' 张，':'')+'至少留 '+reserve+' 张。';
     modal('一键日常',`<p>从母港或已登录的原区服开始。先读任务，做过的跳过，做完即停。切走或锁屏会中断，自动操作有账号风险。</p>
       ${ready?`<div class="check-grid">
         ${item('Expedition','expedition','收取已到港远征，原队续派')}
@@ -64,7 +68,7 @@
         ${field('补给队伍',select('supply-team',[1,2,3,4].map(i=>[i,'第 '+i+' 队']),3,'补给队伍'))}
         <p class="muted">只在确认补给任务还没做完时检查本队一次。通过 1-1 准备页按实际缺口补油、弹和铝，不会出征。单次最多用油 600、弹 750、铝 600。</p>
       </div>
-      <p class="muted">${recipe?'油弹钢铝 '+recipe.join(' / ')+'。':''}每天最多建一艘，重试共用上限。${Number.isInteger(stock)?'上次记录 '+stock+' 张，':''}至少留 ${reserve} 张。演习看不清舰种就跳过。不花钻石，不用快修、快建。</p>
+      <p class="muted">${recipe?'油弹钢铝 '+recipe.join(' / ')+'。':''}每天最多建一艘，重试共用上限。${blueprintNote}演习看不清舰种就跳过。不花钻石，不用快修、快建。</p>
       ${check('id="roundMirror"',false,'黑屏时用系统临时共享。系统可能共享整屏，仅游戏前台读图，结束即关闭。','consent')}`:needAccess()}
       ${ready&&lastPractice()?act('unfinishedExercise','继续上次演习','Swords','btn secondary'):''}
       <div class="row gap wraprow">${act('smartDay','按进度安排','ListChecks','link')}${ready&&android.testCard?act('testCard','读屏自检','ScanLine','link'):''}</div>`,

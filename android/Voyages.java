@@ -127,20 +127,41 @@ final class Voyages {
         }
         return p;
     }
+    static int panelX(int width){return Math.round(width*.45f);}
+    static int nextLabel(DailyPage p,int current,int target){
+        if(current<1||current>10||target<1||target>10)return -1;
+        for(int n=target;n!=current;n+=Integer.compare(current,n))
+            if(label(p,n)>=0)return n;
+        return -1;
+    }
     private DailyPage open(int target)throws Exception{
+        // A jump to another arrival recentres the chapter strip. Keep the
+        // stop control visible in the empty gap between titles and timers.
+        device.clearChapterLabels(true);
+        try{
+            if(!RunSafety.waitFor(device::live,410))throw new IllegalStateException("查看远征已中断");
+            return selectChapter(target);
+        }finally{device.clearChapterLabels(false);}
+    }
+    private DailyPage selectChapter(int target)throws Exception{
         for(int n=0;n<7;n++){
             DailyPage p=confirmed(0);
             int c=chapter(p);
             if(c==target)return p;
-            int next=target;
-            while(next!=c&&label(p,next)<0)next+=Integer.compare(c,next);
-            if(next==c)return null;
+            int next=nextLabel(p,c,target);
+            if(next<0){
+                android.util.Log.i("LadyLexStatus","voyage label missing chapter="+c+" target="+target);
+                return null;
+            }
             int y=label(p,next);
             DailyPage twice=confirmed(c);
-            if(y<130||y>933||Math.abs(label(twice,next)-y)>5)
+            if(y<130||y>933||nextLabel(twice,c,target)!=next||Math.abs(label(twice,next)-y)>5)
                 throw new IllegalStateException("远征章节位置不稳定");
             tap(twice,212,y,1150);
-            if(chapter(confirmed(0))!=next)return null;
+            if(chapter(confirmed(0))!=next){
+                // Delayed animation is a read-only recheck, never a second gesture.
+                if(!RunSafety.waitFor(device::live,520)||chapter(confirmed(0))!=next)return null;
+            }
         }
         return null;
     }
@@ -201,7 +222,13 @@ final class Voyages {
             device.stage("回查 "+c+"-"+(i+1));
             result=open(c);
         }
-        if(result==null||!relaunched(result,confirmed(c),c,i))throw new IllegalStateException("续派结果不明，未重复派遣");
+        if(result==null)throw new IllegalStateException("续派后未定位原章节，未重复派遣");
+        DailyPage later=confirmed(c);
+        if(!relaunched(result,later,c,i)){
+            android.util.Log.i("LadyLexStatus","voyage verify "+c+"-"+(i+1)+" active="+departed(result,c,i)+"/"+
+                departed(later,c,i)+" countdown="+countdown(result,i)+"/"+countdown(later,i));
+            throw new IllegalStateException("原路线倒计时未确认，未重复派遣");
+        }
         android.util.Log.i("LadyLexStatus","voyage confirmed "+c+"-"+(i+1));
         return result;
     }

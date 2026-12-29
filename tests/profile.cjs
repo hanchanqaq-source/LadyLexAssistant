@@ -94,13 +94,24 @@ const executablePath=process.env.LEX_BROWSER||['C:/Program Files (x86)/Microsoft
           assert.deepEqual(daily.plan,{count:1,reserve:daily.plan.reserve,target:'',expedition:allow[0],repair:allow[1],claim:allow[2],supply:true,supplyFleet:4,exercise:allow[3],skipSubs:allow[4],...(allow[3]&&allow[4]?{refreshSubs:true}:{}),fleet,formation})
           assert(daily.plan.reserve>=1)
           for(const status of ['sent','pending']){
-            await page.evaluate(s=>LadyAndroid.todayOrder=()=>s,status)
+            await page.evaluate(s=>{
+              LadyAndroid.todayOrder=()=>s
+              LadyAndroid.orderBalance=()=>17
+            },status)
             await click('dailyRound')
             assert(await page.locator('#roundBuild').isDisabled())
-            assert.match(await page.locator('#sheet').innerText(),status==='sent'?/今天已建造/:/上次建造待核对/)
+            const summary=await page.locator('#sheet').innerText()
+            assert.match(summary,status==='sent'?/今天已建造/:/上次建造待核对/)
+            assert.doesNotMatch(summary,/上次记录|至少留/)
+            if(status==='sent')assert.match(summary,/建造后图纸余 17 张/)
+            else assert.doesNotMatch(summary,/图纸余/)
             await click('close')
           }
-          await page.evaluate(()=>delete LadyAndroid.todayOrder)
+          await page.evaluate(()=>{LadyAndroid.todayOrder=()=>'sent';LadyAndroid.orderBalance=()=>-1})
+          await click('dailyRound')
+          assert.doesNotMatch(await page.locator('#sheet').innerText(),/上次记录|至少留|图纸余/)
+          await click('close')
+          await page.evaluate(()=>{delete LadyAndroid.todayOrder;delete LadyAndroid.orderBalance})
           await click('dailyRound')
           assert.equal(await page.locator('#roundBuild').isChecked(),false)
           assert.equal(await page.locator('#roundSupply').isChecked(),false)

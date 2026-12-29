@@ -237,12 +237,26 @@ public final class GameService extends AccessibilityService implements Main.Link
         }
         private volatile Rect bounds;
         @Override public void liftPanel(boolean aboveLabels){
+            positionPanel(false,aboveLabels);
+        }
+        @Override public void clearChapterLabels(boolean reading){
+            positionPanel(reading,false);
+        }
+        private void positionPanel(boolean voyage,boolean aboveLabels){
             ui.post(()->{
                 if(current!=this||!running||panel==null)return;
                 try{
                     WindowManager.LayoutParams lp=(WindowManager.LayoutParams)panel.getLayoutParams();
+                    lp.x=voyage?Voyages.panelX(screenW):dp(4);
                     lp.y=aboveLabels?-Math.round(screenH*.17f):0;
                     wm.updateViewLayout(panel,lp);
+                    // Translating a window need not change the size of its root view.
+                    // Publish the new stop area even if no layout listener fired.
+                    panel.postOnAnimation(()->{
+                        if(current!=this||!running||panel==null)return;
+                        int[] xy=new int[2];panel.getLocationOnScreen(xy);
+                        bounds=new Rect(xy[0],xy[1],xy[0]+panel.getWidth(),xy[1]+panel.getHeight());
+                    });
                 }catch(RuntimeException ex){stop("无法移动停止按钮，已中断");}
             });
         }

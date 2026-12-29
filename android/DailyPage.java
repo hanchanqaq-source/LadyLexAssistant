@@ -74,8 +74,9 @@ final class DailyPage {
     // characters and require the task list, verified columns and one OK.
     String receipt(String title){return receipt(title,false);}
     String receipt(String title,boolean tool){return receipt(title,tool,false);}
-    String receipt(String title,boolean tool,boolean torch){
-        if(tool&&torch)return null;
+    String receipt(String title,boolean tool,boolean torch){return receipt(title,tool,torch,false);}
+    String receipt(String title,boolean tool,boolean torch,boolean plan){
+        if(tool&&torch||plan&&(tool||torch))return null;
         boolean single=tool&&only("燃料",622,488,670,529)!=null;
         Inspection.Line item=tool?only("快速修理工具",902,488,1040,533):null;
         if(single&&item==null){
@@ -90,7 +91,7 @@ final class DailyPage {
             if(!at(tab,300+248*i++,21))return null;
         StringBuilder result=new StringBuilder();
         i=0;
-        String[] columns=single?new String[]{"燃料","钢材"}:tool?new String[]{"钢材","铝材",""}:
+        String[] columns=single||plan?new String[]{"燃料","钢材"}:tool?new String[]{"钢材","铝材",""}:
             torch?new String[]{"燃料","弹药"}:new String[]{"燃料","弹药","钢材","铝材"};
         for(String label:columns){
             int x=646+164*i++;
@@ -103,6 +104,19 @@ final class DailyPage {
             }
             if(amount==null)return null;
             result.append('/').append(amount);
+        }
+        if(plan){
+            // A single blueprint, with no count or other items beyond the two supplies.
+            if(!"/200/100".contentEquals(result)||has("费用|花费|建造中|加速|修理中|完成建造|立即开发"))return null;
+            Inspection.Line label=only("装备蓝图",933,488,977,529);
+            if(label==null||label.score<.94)return null;
+            int entries=0;
+            for(Inspection.Line r:rows){
+                if(r.x<576||r.x>1350||r.y<440||r.y>535)continue;
+                if(r.x>=902&&r!=label)return null;
+                entries++;
+            }
+            return entries==5?"equipment-plan"+result:null;
         }
         if(single||torch){
             // One supply reward with a scrolling name and no stack count.
@@ -158,8 +172,24 @@ final class DailyPage {
         }
         return true;
     }
+    static boolean planIcon(android.graphics.Bitmap b){
+        // Three patches of rolled blue paper, a steel caliper and the gold backing.
+        int[][] spots={{982,432},{997,451},{1023,442},{1034,417},{1046,374}};
+        for(int i=0;i<spots.length;i++){
+            int matching=0;
+            for(int x=-4;x<=4;x+=2)for(int y=-4;y<=4;y+=2){
+                int rgb=b.getPixel(Math.round((spots[i][0]+x)*b.getWidth()/1920f),Math.round((spots[i][1]+y)*b.getHeight()/1080f));
+                int r=rgb>>16&255,g=rgb>>8&255,blue=rgb&255;
+                if(i<3?blue>160&&g>r+55&&blue>g+32:i==3?
+                    r>65&&r<219&&Math.abs(r-blue)<23&&Math.abs(g-blue)<23:
+                    r>210&&g>147&&r>g+13&&g>blue+44)matching++;
+            }
+            if(matching<(i==3?9:13))return false;
+        }
+        return true;
+    }
     String taskReward(Vision v,android.graphics.Bitmap b)throws Exception{
         if(only("确认",880,564,950,612)==null||!at("日常",795,21)||!at("周常",1044,21))return null;
-        return receipt(v.strip(b,576,271,662,325,.92),repairIcon(b),buildIcon(b));
+        return receipt(v.strip(b,576,271,662,325,.92),repairIcon(b),buildIcon(b),planIcon(b));
     }
 }

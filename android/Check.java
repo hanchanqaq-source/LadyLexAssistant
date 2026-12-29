@@ -161,6 +161,28 @@ public final class Check extends Instrumentation {
         JSONObject wrench=new JSONObject(torch.toString());
         JSONArray singleTools=wrench.getJSONArray("lines");
         singleTools.getJSONObject(3).put("text","钢材");
+        JSONObject plan=new JSONObject(wrench.toString());
+        JSONArray planRows=plan.getJSONArray("lines");
+        planRows.getJSONObject(2).put("text","200");
+        planRows.getJSONObject(planRows.length()-1).put("text","装备蓝图")
+            .put("box",new JSONArray(new int[]{950,508,114,35}));
+        DailyPage planPage=new DailyPage(plan);
+        if(!"equipment-plan/200/100".equals(planPage.receipt("获得",false,false,true))||
+            planPage.receipt("获得")!=null||planPage.receipt("获得",true,false,true)!=null||
+            planPage.receipt("获得",false,true,true)!=null||planPage.receipt("使用",false,false,true)!=null)
+            throw new AssertionError("exact equipment plan receipt requires a blue print");
+        for(String symbol:new String[]{"1","装备蓝图","确认","消耗","使用","确定","购买","邮件","取消","选择奖励"}){
+            JSONObject extra=new JSONObject(plan.toString());
+            hit(extra,symbol,1024,467);
+            if(new DailyPage(extra).receipt("获得",false,false,true)!=null)
+                throw new AssertionError("unexpected item on blueprint receipt");
+        }
+        for(int k:new int[]{1,2,3,4,planRows.length()-1}){
+            JSONObject wrong=new JSONObject(plan.toString());
+            wrong.getJSONArray("lines").getJSONObject(k).put("text",k%2==0?"300":"舰船蓝图");
+            if(new DailyPage(wrong).receipt("获得",false,false,true)!=null)
+                throw new AssertionError("mismatched equipment plan receipt");
+        }
         JSONObject rolling=singleTools.getJSONObject(singleTools.length()-1);
         for(String label:new String[]{"修理工具","快速修理工具","速修理","快速修理","修理工"}){
             rolling.put("text",label);
@@ -209,6 +231,12 @@ public final class Check extends Instrumentation {
             if(DailyPage.buildIcon(tool))throw new AssertionError("red alone");
             fill.setColor(Color.rgb(140,141,139));canvas.drawRect(971,386,987,402,fill);
             if(!DailyPage.buildIcon(tool)||DailyPage.repairIcon(tool))throw new AssertionError("torch and metal nozzle");
+            if(DailyPage.planIcon(tool))throw new AssertionError("torch is not a blueprint");
+            fill.setColor(Color.rgb(20,143,214));canvas.drawRect(976,423,1029,459,fill);
+            if(DailyPage.planIcon(tool))throw new AssertionError("blue without caliper");
+            fill.setColor(Color.rgb(141,142,140));canvas.drawRect(1028,411,1041,424,fill);
+            if(!DailyPage.planIcon(tool)||DailyPage.buildIcon(tool)||DailyPage.repairIcon(tool))
+                throw new AssertionError("equipment plan icon");
         }finally{tool.recycle();}
         JSONObject split=new JSONObject("{width:1920,height:1080,lines:[]}");
         hit(split,"击退敌军舰队",496,690);hit(split,"任务目标:舰队出征，获得",498,772);
@@ -1575,6 +1603,26 @@ public final class Check extends Instrumentation {
         hit(nextArrival,"00:00:00",1603,166);
         hit(nextArrival,"收获奖励",1661,269);
         DailyPage jumped=new DailyPage(nextArrival),startedTrip=new DailyPage(going);
+        // After renewing 1-2 the active sheet can move to chapter two.
+        // Its chapter-one label now sits under the normal stop panel.
+        JSONObject obscured=new JSONObject(nextArrival.toString());
+        obscured.getJSONArray("lines").remove(5);
+        hit(obscured,"回查1-2",21,464);
+        DailyPage coveredFirst=new DailyPage(obscured);
+        if(trips.chapter(coveredFirst)!=2||Voyages.nextLabel(coveredFirst,2,1)!=-1||
+           Voyages.nextLabel(jumped,2,1)!=1||Voyages.label(jumped,1)!=462)
+            throw new AssertionError("never tap an invisible chapter");
+        for(int width:new int[]{1280,1600,1920,2560}){
+            int left=Voyages.panelX(width);
+            if(left<=width*800/1920||left+width*270/1920>=width*1210/1920)
+                throw new AssertionError("keep voyage titles and countdowns clear");
+        }
+        JSONObject later=new JSONObject(going.toString());
+        JSONArray laterRows=later.getJSONArray("lines");
+        laterRows.getJSONObject(laterRows.length()-1).put("text","00:29:37");
+        DailyPage laterTrip=new DailyPage(later);
+        if(!trips.relaunched(startedTrip,laterTrip,1,1)||trips.relaunched(laterTrip,startedTrip,1,1))
+            throw new AssertionError("countdown direction");
         if(!trips.autoJump(jumped,jumped,1)||trips.autoJump(jumped,jumped,2)||trips.autoJump(jumped,returned,1)||
            trips.relaunched(jumped,jumped,1,1)||!trips.relaunched(startedTrip,startedTrip,1,1)||
            trips.relaunched(returned,startedTrip,1,1))throw new AssertionError("verify original voyage after chapter jump");
@@ -1605,9 +1653,10 @@ public final class Check extends Instrumentation {
         if(book.allowed(15,12)!=1||book.allowed(12,12)!=0||book.allowed(13,12)!=1||
            book.allowed(15,1)!=1||book.allowed(15,0)!=0)throw new AssertionError("reserves");
         int[] before={15,2,50};
-        if(!"open".equals(Main.orderState(db)))throw new AssertionError("new session");
+        if(!"open".equals(Main.orderState(db))||Main.orderBalance(db)!=-1)throw new AssertionError("new session");
+        db.edit().putInt("orderBalance",90).commit();
         book.beforeTap(before,12);
-        if(!"pending".equals(Main.orderState(db)))throw new AssertionError("pending ledger");
+        if(!"pending".equals(Main.orderState(db))||Main.orderBalance(db)!=-1)throw new AssertionError("pending ledger");
         book=new DailyRules.Book(settings,db);
         if(book.allowed(15,12)!=0||book.reconcile(new int[]{15,2,50})||book.reconcile(new int[]{14,1,50})||
            book.reconcile(new int[]{14,2,49})||!book.reconcile(new int[]{14,2,50})||book.allowed(30,12)!=0)
@@ -1625,8 +1674,10 @@ public final class Check extends Instrumentation {
             try{DailyRules.waitMinutes(new JSONObject(bad));throw new AssertionError("bad wait session");}
             catch(IllegalArgumentException expected){}
         }
-        if(!"sent".equals(Main.orderState(db)))throw new AssertionError("receipt on restart");
+        if(!"sent".equals(Main.orderState(db))||Main.orderBalance(db)!=14)throw new AssertionError("receipt on restart");
         if(new DailyRules.Book(settings,db).allowed(100,12)!=0)throw new AssertionError("daily limit lost");
+        db.edit().putLong("day",Main.dailyDate()-1).commit();
+        if(Main.orderBalance(db)!=-1)throw new AssertionError("yesterday's balance");
     }
     private void checkTour()throws Exception{
         Inspection i=new Inspection(getTargetContext());
@@ -1778,6 +1829,15 @@ public final class Check extends Instrumentation {
         clipped.getJSONArray("lines").getJSONObject(6).put("text","被锁定舰");
         if(Arena.direct(new DailyPage(clipped),"梯形阵")||!Arena.legendMoving(new DailyPage(clipped)))
             throw new AssertionError("short moving legend can only be observed");
+        JSONObject sliding=new JSONObject(clipped.toString());
+        sliding.getJSONArray("lines").getJSONObject(6).put("text","丨被锁定舰");
+        if(Arena.direct(new DailyPage(sliding),"梯形阵")||!Arena.legendMoving(new DailyPage(sliding)))
+            throw new AssertionError("moving separator can only request another frame");
+        for(String unsafe:new String[]{"丨锁定","锁定购买","护卫舰锁定确认","已锁定","锁定舰队","被锁定舰删除"}){
+            sliding.getJSONArray("lines").getJSONObject(6).put("text",unsafe);
+            if(Arena.legendMoving(new DailyPage(sliding))||Arena.direct(new DailyPage(sliding),"梯形阵"))
+                throw new AssertionError("foreign text over a legend");
+        }
         for(String label:new String[]{"是否","支付","大破","中破","锁定","购买","使用道具","2-6 北方地区","网络","确认"}){
             JSONObject foreign=new JSONObject(clipped.toString());hit(foreign,label,900,460);
             if(Arena.legendMoving(new DailyPage(foreign)))throw new AssertionError("unsafe wait after "+label);

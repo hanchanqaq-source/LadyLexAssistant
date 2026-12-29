@@ -473,15 +473,15 @@ final class Arena {
             p.has("敌方")&&p.has("阵")&&p.count("撤退")==1&&p.count("开始战斗")==1&&
             p.only("开始战斗",1530,896,1860,1056)!=null;
     }
+    private static final String MOVING_TEXT="护卫舰将锁定正面的舰船,大幅降低被锁定舰船的回避。";
     static int formation(DailyPage p,String selected){
         // This single blue legend scrolls and can wrap into two separate OCR fragments.
         // A fragment must be a verbatim portion of the legend in its expected rectangle.
-        final String legend="护卫舰将锁定正面的舰船,大幅降低被锁定舰船的回避。";
         Inspection.Line info=null,wrap=null;
         for(Inspection.Line r:p.rows){
             if(r.x<1085||r.x>1614||r.y<778||r.y>841||r.score<.82||!r.text.contains("锁定"))continue;
             String t=Chart.normalize(r.text).replace('.','。');
-            if(t.length()<5||!legend.contains(t))return -1;
+            if(t.length()<5||!MOVING_TEXT.contains(t))return -1;
             if(info==null)info=r;
             else if(wrap==null&&Math.abs(info.x-r.x)>150&&
                 (r.x>info.x?t.startsWith("护卫"):info.text.startsWith("护卫")))wrap=r;
@@ -515,8 +515,11 @@ final class Arena {
         Inspection.Line first=null,other=null;
         for(Inspection.Line r:p.rows){
             if(!r.text.contains("锁定"))continue;
-            if(r.x<1085||r.x>1614||r.y<778||r.y>841||
-               !r.text.matches("[护卫舰将锁定正面的船大幅降低被回避,，。．.]+"))return false;
+            if(r.x<1085||r.x>1614||r.y<778||r.y>841)return false;
+            if(!r.text.matches("[护卫舰将锁定正面的船大幅降低被回避,，。．.]+")){
+                String part=r.text.replaceAll("^[丨|]|[丨|]$","").replace('，',',').replace('.','。');
+                if(part.length()<3||!MOVING_TEXT.contains(part))return false;
+            }
             if(first==null)first=r;
             else if(other==null)other=r;
             else return false;
@@ -613,18 +616,23 @@ final class Arena {
         device.stage("核对演习开战");
         long end=SystemClock.elapsedRealtime()+20000;
         boolean prior=false;
+        int frames=0,scrolling=0,flags=0;
         while(SystemClock.elapsedRealtime()<end&&device.live()){
             DailyPage p=fresh();
             boolean match=encounter(p);
+            frames++;
+            flags=(match?1:0)|(p.at("选择阵型",1710,74)?2:0)|(p.has("适合炮击战")?4:0)|
+                (p.has("反潜用阵型")?8:0)|(p.safe()?16:0)|(p.has("锁定")?32:0);
             if(match&&prior){tap(p,1694,995,1360);choose();return;}
             if(direct(p,rules.formation)){
                 device.stage("演习已到选阵");
                 choose();return;
             }
-            if(legendMoving(p)){prior=false;pause(480);continue;}
+            if(legendMoving(p)){scrolling++;prior=false;pause(480);continue;}
             if(!p.safe()||p.has("确定|确认|大破|中破|损管|是否|战役|迂回|使用道具"))break;
             prior=match;pause(380);
         }
+        android.util.Log.i("LadyLexStatus","arena opening="+flags+" frames="+frames+" scrolling="+scrolling);
         throw new IllegalStateException("未能核对演习开战页，未继续");
     }
     private void choose()throws Exception{

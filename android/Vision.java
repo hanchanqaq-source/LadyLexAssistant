@@ -20,6 +20,7 @@ public final class Vision implements AutoCloseable {
         boolean move(int x,int y,int x2,int y2,int ms);
         void stage(String name);
         default void liftPanel(boolean aboveLabels){}
+        default void clearChapterLabels(boolean reading){}
         default boolean ownLabel(String text,JSONArray box,int w,int h){return false;}
     }
     public interface BoolFn extends Callback { byte invoke(Pointer p); }
